@@ -7,7 +7,7 @@ describe('style badge helpers', () => {
   it('labels and emoji', () => {
     expect(badgeLabel('power')).toBe('Power style')
     expect(badgeLabel('allAround')).toBe('All-Around style')
-    expect(STYLE_EMOJI).toEqual({ smart: '🧠', offense: '⚔️', allAround: '🏀', power: '💪', defensive: '🛡' })
+    expect(STYLE_EMOJI).toEqual({ smart: '🧠', offense: '⚔️', allAround: '🏀', power: '💪', defensive: '🛡️' })
   })
   it('marks only the stats a specialty boosts; All-Around gets a note instead of marks', () => {
     expect(isBoosted('power', 'strength')).toBe(true)

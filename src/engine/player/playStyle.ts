@@ -24,7 +24,7 @@ export const STYLE_EMOJI: Record<PlayStyle, string> = {
   offense: '⚔️',
   allAround: '🏀',
   power: '💪',
-  defensive: '🛡',
+  defensive: '🛡️',
 }
 
 export const isPlayStyle = (v: unknown): v is PlayStyle => typeof v === 'string' && (PLAY_STYLES as readonly string[]).includes(v)

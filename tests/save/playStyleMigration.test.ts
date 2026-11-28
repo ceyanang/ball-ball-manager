@@ -52,3 +52,16 @@ describe('MyCareer chosen style', () => {
     expect(new Set(ovrs).size).toBe(1)
   })
 })
+
+describe('v16 saves missing a style', () => {
+  it('fill in on load and keep valid styles as they are', () => {
+    const raw = JSON.parse(JSON.stringify(createLeague({ seed: 13, userTeamIndex: 2, name: 'T' })))
+    const ids = Object.keys(raw.players)
+    const kept = raw.players[ids[1]].playStyle
+    delete raw.players[ids[0]].playStyle
+    raw.players[ids[2]].playStyle = 'bogus'
+    const m = migrateLeague(raw)
+    for (const id of ids) expect(isPlayStyle(m.players[id].playStyle)).toBe(true)
+    expect(m.players[ids[1]].playStyle).toBe(kept)
+  })
+})

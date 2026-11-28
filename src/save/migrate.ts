@@ -12,7 +12,7 @@ import { emptyEvents } from '../engine/events/state'
 import { emptyRivalry } from '../engine/rivals/state'
 import { backfillHeritage } from '../engine/face/backfill'
 import { liftToFloor, rebudgetBuild } from '../engine/career/build'
-import { backfillPlayStyles } from '../engine/player/playStyle'
+import { backfillPlayStyles, isPlayStyle } from '../engine/player/playStyle'
 
 export const CURRENT_VERSION = 16
 
@@ -211,6 +211,11 @@ export function migrateLeague(raw: any): League {
   if (raw?.version !== CURRENT_VERSION)
     throw new SaveImportError(`This save is version ${String(raw?.version)}, but this app reads versions 1–${CURRENT_VERSION}.`)
   if (!Array.isArray(raw.favoritePlayerIds)) raw = { ...raw, favoritePlayerIds: [] }
+  // Any player still missing a valid style (e.g. a hand-edited or imported v16 save) rolls one, id-seeded.
+  if (raw.players && typeof raw.players === 'object' && !Array.isArray(raw.players) && Object.values(raw.players).some((p) => p && typeof p === 'object' && !isPlayStyle((p as { playStyle?: unknown }).playStyle))) {
+    raw = { ...raw, players: Object.fromEntries(Object.entries(raw.players).map(([id, p]) => [id, p && typeof p === 'object' ? { ...(p as object) } : p])) }
+    backfillPlayStyles(raw)
+  }
   if (!Array.isArray(raw.progress)) raw = { ...raw, progress: [] }
   if (raw.career === undefined) raw = { ...raw, career: null }
   raw = { ...raw, rivalry: { ...emptyRivalry(), ...(raw.rivalry ?? {}) } }
