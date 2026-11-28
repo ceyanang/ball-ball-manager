@@ -1,5 +1,5 @@
 import { storyRng } from '../stories/state'
-import { gameScore } from '../stories/sentiment'
+import { impactScore } from './impact'
 import { RATING_LABELS, weightsForRatings } from '../player/ratings'
 import { ovrOf } from './careerOvr'
 import type { BoxLine, League, Player, Ratings } from '../types'
@@ -66,13 +66,13 @@ export const MINUTES_BONUS: [number, number][] = [[28, 2], [15, 1]]
 /** Each this many moments that went his way (a make, a dime, points at the line) is one bonus SP. */
 export const MOMENTS_PER_SP = 3
 
-/** His average game score so far (this season and last, regular season and playoffs); null before his first game. */
+/** His average impact score (see `impactScore`) so far (this season and last, regular season and playoffs); null before his first game. */
 export function averageGameScore(l: League, playerId: string): number | null {
   let gp = 0, gs = 0
   for (const s of Object.values(l.statLines)) {
     if (s.playerId !== playerId || s.season < l.season - 1 || s.gp <= 0) continue
     gp += s.gp
-    gs += gameScore(s)
+    gs += impactScore(s, s.gp)
   }
   return gp > 0 ? gs / gp : null
 }
@@ -81,7 +81,7 @@ export interface GameSp { total: number; base: number; perf: number; moments: nu
 
 /** The SP one game is worth: 2, plus minutes (+1 at 15, +2 at 28), plus beating his average, plus every few moments that went his way. */
 export function gameSp(l: League, line: BoxLine, goodMoments = 0): GameSp {
-  const gs = gameScore(line)
+  const gs = impactScore(line)
   const avg = averageGameScore(l, line.playerId)
   const perf = avg === null ? 0 : Math.max(0, Math.min(PERF_CAP, Math.floor((gs - avg) / PERF_STEP + 1e-9)))
   const moments = Math.floor(goodMoments / MOMENTS_PER_SP)

@@ -1,3 +1,4 @@
+import { IMPACT } from '../../src/engine/career/impact'
 import { describe, expect, it } from 'vitest'
 import { BUILD_TEMPLATES } from '../../src/engine/career/build'
 import { createCareerLeague } from '../../src/engine/career/create'
@@ -91,7 +92,7 @@ describe('earning SP', () => {
     // Give him an average to beat.
     l.statLines['x'] = { season: l.season, playoffs: false, playerId: id, teamId: 't', gp: 10, gs: 10, min: 300, pts: 100, oreb: 10, dreb: 30, ast: 20, stl: 10, blk: 0, tov: 20, pf: 20, fgm: 40, fga: 90, tpm: 10, tpa: 30, ftm: 10, fta: 20, pm: 0 }
     expect(gameSp(l, box(id, { pts: 2, fgm: 1, fga: 10, min: 10 })).total).toBe(2)
-    expect(gameSp(l, box(id, { pts: 10 + PERF_STEP * 2 })).perf).toBe(2)
+    expect(gameSp(l, box(id, { pts: 10 + Math.ceil((PERF_STEP * 2) / IMPACT.scoring) })).perf).toBe(2) // points count at the impact scoring share
     expect(gameSp(l, box(id, { pts: 80 })).perf).toBe(PERF_CAP)
     expect(gameSp(l, box(id), 6).moments).toBe(2)
   })

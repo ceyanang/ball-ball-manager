@@ -1,4 +1,4 @@
-import { gameScore } from '../stories/sentiment'
+import { impactScore } from './impact'
 import { rescaleMinutes, suggestedMinutes, coachRotation, SLOT_IDX, type CoachOpts } from '../sim/rotation'
 import { GAMES_PER_SEASON, TEAM_MINUTES } from '../constants'
 import { ovrOf } from './careerOvr'
@@ -8,7 +8,8 @@ import type { CareerState } from './types'
 /**
  * MyCareer coach trust: how much the coach believes in him decides his role, and so his minutes. Trust drifts toward a
  * baseline built from how he rates against the players ahead of him, and moves a little with every game he plays
- * better or worse than his own recent average. Roles change slowly (hysteresis) and a young player is brought along.
+ * better or worse than his own recent average (graded by `impactScore`, which values defense, passing and rebounding
+ * about as much as scoring). Roles change slowly (hysteresis) and a young player is brought along.
  * Never edits ratings; only the minutes plan and the starting five read it. Deterministic (no randomness).
  */
 
@@ -43,7 +44,7 @@ export const TRUST = {
   /** Development floor: if his trailing average sits under `floorBelow`, the plan gives him at least `floorMin`. */
   floorBelow: 12, floorMin: 13, floorWindow: 8,
   recentGames: 10, aheadN: 2,
-  /** Per game: pull toward the baseline, and the form kick (scaled game-score gap vs his average, clamped). */
+  /** Per game: pull toward the baseline, and the form kick (scaled impact gap vs his average, clamped). */
   pull: 0.1, formGain: 0.4, formMax: 3,
   /** Baseline: `anchor` + this per OVR he is ahead of (or behind) the players ahead of him. */
   ovrGain: 4, baseMin: 20, baseMax: 90,
@@ -195,7 +196,7 @@ export function recordTrustGame(l: League, line: BoxLine, game: Pick<Game, 'id'>
     t.sinceGames = 0
   }
   t.teamId = p.teamId ?? t.teamId
-  const gs = gameScore(line)
+  const gs = impactScore(line)
   const average = t.recent.length ? avg(t.recent) : null
   const before = t.score
   const roleThen = t.role
@@ -280,8 +281,8 @@ export function nextRoleNeeds(l: League): NextRole {
   const g = c.lastGame
   if (g && g.average !== null) {
     const d = Math.round(g.gameScore - g.average)
-    if (d >= 2) reasons.push(`Playing well: +${d} game score over your average`)
-    else if (d <= -2) reasons.push(`Quiet night: ${d} game score under your average`)
+    if (d >= 2) reasons.push(`Playing well: +${d} impact over your average`)
+    else if (d <= -2) reasons.push(`Quiet night: ${d} impact under your average`)
   }
   if (t.sinceGames < TRUST.minHold && next) reasons.push('Coach wants to see you hold this role a few more games')
   return { next, needs, reasons }

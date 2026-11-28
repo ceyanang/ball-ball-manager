@@ -18,7 +18,7 @@ function StatGrid({ g }: { g: { min: number; pts: number; reb: number; ast: numb
   )
 }
 
-/** His last game: stats, game score against his average, the SP it paid, and the role line. `gameId` pins it to one game. */
+/** His last game: stats, impact score against his average, the SP it paid, and the role line. `gameId` pins it to one game. */
 export function YourGameCard({ league, gameId, compact = false }: { league: League; gameId?: string; compact?: boolean }) {
   const c = league.career
   const g = c?.lastGame
@@ -28,7 +28,7 @@ export function YourGameCard({ league, gameId, compact = false }: { league: Leag
   const chips = sp ? spChips(sp) : []
   return (
     <div className={`yg${compact ? ' yg-compact' : ''}`} aria-label="Your game">
-      <div className="yg-head"><b>⭐ {compact ? 'Last game' : 'Your game'}</b><span className={`yg-vs yg-${vs.tone}`}>Game score <b className="num">{g.gameScore.toFixed(1)}</b> · {vs.label}</span></div>
+      <div className="yg-head"><b>⭐ {compact ? 'Last game' : 'Your game'}</b><span className={`yg-vs yg-${vs.tone}`}>Impact <b className="num">{g.gameScore.toFixed(1)}</b> · {vs.label}</span></div>
       <StatGrid g={g} />
       {chips.length > 0 && (
         <div className="yg-chips" aria-label={`${sp!.total} skill points earned`}>
@@ -78,7 +78,7 @@ export function RoleHub({ league }: { league: League }) {
       {open && (
         <div id="rh-why" className="rh-why" role="region" aria-label="Why these minutes">
           <b>Why these minutes</b>
-          <p className="muted">Your coach plays you by trust ({Math.round(trust)}/100). It moves up when you out-rate the players ahead of you at your spot and when you beat your own average game score, and drifts down when you don’t.</p>
+          <p className="muted">Your coach plays you by trust ({Math.round(trust)}/100). It moves up when you out-rate the players ahead of you at your spot and when you beat your own average impact, and drifts down when you don’t. Impact counts defense (steals, blocks, +/-), passing and rebounding about as much as scoring.</p>
           {nx.reasons.length > 0 && <ul className="rh-reasons">{nx.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
           <div className="rh-ladder" role="list">
             {[...ROLE_ORDER].reverse().map((id) => {

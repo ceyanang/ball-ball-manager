@@ -133,7 +133,7 @@ export function Development() {
         <ul className="muted dev-how">
           <li>Every game you play: <b>2 SP</b>, guaranteed.</li>
           <li>Minutes: <b>+1 SP</b> at 15+, <b>+2 SP</b> at 28+.</li>
-          <li>Beat your own average game score: <b>+1 SP</b> for every {PERF_STEP} points above it (up to +{PERF_CAP}).</li>
+          <li>Beat your own average impact: <b>+1 SP</b> for every {PERF_STEP} points above it (up to +{PERF_CAP}). Impact counts defense, passing and rebounding about as much as scoring.</li>
           <li>Training camp each offseason pays the most while you're young (60 SP at 20-22, down to 15 at 27-28), and your rookie camp pays 50.</li>
           <li>Play by hand: <b>+1 SP</b> for every {MOMENTS_PER_SP} moments that go your way.</li>
           <li>Event cards that go your way pay SP.</li>

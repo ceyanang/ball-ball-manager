@@ -28,7 +28,7 @@ export function roleLine(role: RoleId, min: number, delta: number): string {
   return `${r.emoji} ${r.label} · ${Math.round(min)} min · trust ${trustArrow(delta)}`
 }
 
-/** How the game score compared with his own average: label plus a tone for colouring. */
+/** How the impact score compared with his own average: label plus a tone for colouring. */
 export function versusAverage(gameScore: number, average: number | null): { label: string; tone: 'up' | 'down' | 'flat' } {
   if (average === null) return { label: 'first game on the books', tone: 'flat' }
   const d = Math.round((gameScore - average) * 10) / 10
