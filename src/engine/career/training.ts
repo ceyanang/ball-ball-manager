@@ -151,15 +151,24 @@ export function buyTraining(l: League, groupId: TrainingGroupId, tier: TrainingT
   return out
 }
 
-/** Expected Career OVR gain from one training, averaged over a few seeded dry runs on a copy (never touches `l`). */
+/**
+ * Expected Career OVR gain from one training, averaged over a few seeded dry runs on a copy (never touches `l`).
+ * The copy is a thin shell: `buyTraining` only writes his ratings and the career's sp/trainings/growth, so only those
+ * are copied — cloning the whole league here (6 × 21 times per render) made the Development screen crawl.
+ */
 function expectedGain(l: League, groupId: TrainingGroupId, tier: TrainingTier): number {
-  const id = l.career!.playerId
-  const before = ovrOf(l.players[id])
+  const c = l.career!
+  const id = c.playerId
+  const p = l.players[id]
+  const before = ovrOf(p)
   let sum = 0
   const N = 6
   for (let i = 0; i < N; i++) {
-    const q = structuredClone(l)
-    q.career!.trainings = (q.career!.trainings ?? 0) + i
+    const q: League = {
+      ...l,
+      career: { ...c, trainings: (c.trainings ?? 0) + i, growth: [] },
+      players: { ...l.players, [id]: { ...p, ratings: { ...p.ratings } } },
+    }
     buyTraining(q, groupId, tier)
     sum += ovrOf(q.players[id]) - before
   }

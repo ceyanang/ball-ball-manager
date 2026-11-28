@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { ovrOf } from '../../../engine/career/careerOvr'
 import {
@@ -23,7 +23,7 @@ export function Development() {
   const p = league.players[c.playerId]
   const sp = spOf(c)
   const mult = costMultiplier(ovrOf(p))
-  const best = bestTraining(league)
+  const best = useMemo(() => bestTraining(league), [league])
   const nextStep = [...COST_STEPS].reverse().find(([from]) => from > ovrOf(p))
   const startOvr = p.ratingHistory.find((h) => h.season === league.season)?.ovr
   const seasonDelta = startOvr === undefined ? 0 : ovrOf(p) - startOvr
