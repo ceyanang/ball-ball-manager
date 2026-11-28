@@ -69,9 +69,11 @@ export function GameDayHero({ league, game, team, records }: {
         </span>
       </div>
 
-      <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-        <button className="btn btn-primary" disabled={blocked} onClick={() => void startWatch()}>▶ {league.career ? 'Play game' : 'Watch game'}</button>
-      </div>
+      {!league.career && (
+        <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button className="btn btn-primary" disabled={blocked} onClick={() => void startWatch()}>▶ Watch game</button>
+        </div>
+      )}
 
       <div className="gd-matchup">
         <Link to={`/team/${team.id}`} className="gd-team" style={{ textDecoration: 'none' }}>

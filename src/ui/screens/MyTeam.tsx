@@ -4,6 +4,7 @@ import { STARTERS, ACTIVE_MAX } from '../../engine/constants'
 import { archetypeFor } from '../../engine/player/archetype'
 import { isCareer } from '../../engine/career/state'
 import { slotOvr } from '../../engine/career/careerOvr'
+import { ROLE_INFO, expectedMinutes, roleOf } from '../../engine/career/trust'
 import { rosterSynergy } from '../../engine/gm/synergy'
 import { SLOTS, autoRotation, coachRotation, validateRotation } from '../../engine/sim/rotation'
 import type { Player, Rotation } from '../../engine/types'
@@ -217,12 +218,18 @@ export function MyTeam() {
       <SubNav items={TEAM_SUBNAV} label="Team sections" />
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <h1>{team.name} rotation</h1>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
+        {!career && <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className="btn" disabled={locked} title="Best starters and bench, with the coach's suggested minutes" onClick={() => { setPicked(null); setDraft(autoRotation(roster)) }}>Best lineup</button>
           <button className="btn" disabled={!dirty} onClick={reset}>Reset</button>
           <button className="btn btn-primary" disabled={!dirty || problems.length > 0 || busy} onClick={save}>Save rotation</button>
-        </div>
+        </div>}
       </div>
+      {career ? (
+        <div className="panel cd-coach-note">
+          🧢 Coach sets the rotation — earn trust to move up.
+          <div className="muted" style={{ fontWeight: 400 }}>You’re a {ROLE_INFO[roleOf(league)].emoji} {ROLE_INFO[roleOf(league)].label}, about {Math.round(expectedMinutes(league))} min a game. <Link className="link" to="/">Why these minutes →</Link></div>
+        </div>
+      ) : (<>
       <p className="muted" style={{ margin: 0, maxWidth: '70ch' }}>
         Drag a player onto a spot to swap them in (on a phone, drag by the ⠿ grip), or tap a player and then tap where they go.
         Starters play the listed position; bench order sets who subs in first. Injured players sit and the best fit off the bench takes their spot.
@@ -234,6 +241,7 @@ export function MyTeam() {
           <span className="muted">Before every game he picks the optimal starters, bench and minutes around who’s healthy. Untick to set them yourself.</span>
         </span>
       </label>
+      </>)}
       {problems.length > 0 && <div className="notice" role="status">{problems.join(' ')}</div>}
 
       <section className="panel rot-section" style={{ minWidth: 0 }}>

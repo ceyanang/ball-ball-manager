@@ -13,12 +13,14 @@ export interface RecapRow {
   line: LiveLine
   /** Player rows: in-game energy 0–100 at this break. */
   energy?: number
+  /** MyCareer: his pinned row. */
+  star?: boolean
   /** A bench row expands (on tap) to one row per non-starter. */
   children?: RecapRow[]
 }
 
 /** Recap over the blurred court: after each period, and the final. */
-export function QuarterBreak({ title, scoreText, leader, standout, rows, button, onButton, onPick, dotColors, onBoxScore }: {
+export function QuarterBreak({ title, scoreText, leader, standout, rows, button, onButton, onPick, dotColors, onBoxScore, extra }: {
   title: string
   scoreText: string
   leader: string
@@ -31,6 +33,8 @@ export function QuarterBreak({ title, scoreText, leader, standout, rows, button,
   dotColors?: Record<string, string>
   /** Final only: opens the game's full box score. */
   onBoxScore?: () => void
+  /** Shown above the box score (MyCareer's "Your game" card). */
+  extra?: React.ReactNode
 }) {
   const next = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -42,24 +46,26 @@ export function QuarterBreak({ title, scoreText, leader, standout, rows, button,
       <h3>{title}</h3>
       <div className="w-break-score">{scoreText}</div>
       <div className="muted">{leader}</div>
+      {extra}
       {standout && <div className="w-hl">{standout}</div>}
       <div className="w-lines" role="table" aria-label="Box score so far">
         <div role="row" className="w-lines-head">
           <span role="columnheader" />
-          {['PTS', 'REB', 'AST', 'FG', '3P', 'FT'].map((h) => <span key={h} role="columnheader">{h}</span>)}
+          {['MIN', 'PTS', 'REB', 'AST', 'FG', '3P', 'FT'].map((h) => <span key={h} role="columnheader">{h}</span>)}
           <span role="columnheader" title="Energy (stamina left)">⚡</span>
         </div>
         {rows.flatMap((r) => [{ r, sub: false }, ...(r.children && open.has(r.key) ? r.children.map((c) => ({ r: c, sub: true })) : [])]).map(({ r, sub }, i) => {
           return (
-            <div role="row" key={`${r.key}-${i}`} className={sub ? 'w-sub' : undefined}>
+            <div role="row" key={`${r.key}-${i}`} className={sub ? 'w-sub' : r.star ? 'w-star' : undefined}>
               <span role="cell" className="w-lines-name">
                 <i className="w-dot" style={{ background: dotColors?.[r.team.id] ?? r.team.colors.primary }} aria-hidden="true" />
                 {r.children
                   ? <button className="w-pl w-bench-toggle" aria-expanded={open.has(r.key)} onClick={() => toggle(r.key)}>{r.name} {open.has(r.key) ? '▾' : '▸'}</button>
                   : r.playerId
-                    ? <button className="w-pl" onClick={() => onPick(r.playerId!)}>{r.name}{r.fav ? ' ⭐' : ''}</button>
+                    ? <button className="w-pl" onClick={() => onPick(r.playerId!)}>{r.star ? '⭐ ' : ''}{r.name}{r.fav ? ' ⭐' : ''}</button>
                     : <span className="muted">{r.name}</span>}
               </span>
+              <span role="cell" className="w-min">{r.line.min ? Math.round(r.line.min) : r.children || r.playerId ? '–' : ''}</span>
               <span role="cell">{r.line.pts}</span>
               <span role="cell">{r.line.reb}</span>
               <span role="cell">{r.line.ast}</span>

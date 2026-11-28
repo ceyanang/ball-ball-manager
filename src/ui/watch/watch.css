@@ -106,7 +106,9 @@
 .w-break-score { font: 900 1.5rem var(--display); }
 .w-hl { color: var(--hot); font-weight: 700; font-size: 0.9rem; }
 .w-lines { width: 100%; max-width: 380px; max-height: 44dvh; overflow-y: auto; display: flex; flex-direction: column; font-size: 0.85rem; }
-.w-lines > div { display: grid; grid-template-columns: minmax(0, 1fr) 24px 24px 24px 32px 28px 28px 22px; gap: 3px; align-items: center; text-align: right; white-space: nowrap; font-size: 0.78rem; min-height: 25px; }
+.w-lines > div { display: grid; grid-template-columns: minmax(0, 1fr) 22px 24px 24px 24px 32px 28px 28px 22px; gap: 3px; align-items: center; text-align: right; white-space: nowrap; font-size: 0.78rem; min-height: 25px; }
+.w-min { color: var(--ink-2); }
+.w-star { background: color-mix(in srgb, var(--accent) 24%, transparent); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--accent); margin-bottom: 2px; }
 .w-energy { color: var(--ink-2); }
 .w-energy.tired { color: var(--loss); font-weight: 600; }
 .w-lines-head { color: var(--ink-2); font-size: 0.7rem; letter-spacing: 0.05em; }

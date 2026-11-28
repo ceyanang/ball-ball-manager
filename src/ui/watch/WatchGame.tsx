@@ -24,6 +24,7 @@ import { recapRows } from './recap'
 import { WatchCard } from './WatchCard'
 import { WatchPlayerSheet } from './WatchPlayerSheet'
 import { MomentCard } from '../screens/career/Moment'
+import { YourGameCard } from '../screens/career/RoleHub'
 import './watch.css'
 import { Help } from '../components/Help'
 
@@ -448,7 +449,7 @@ function WatchView({ watch, league, game }: { watch: WatchSession; league: Leagu
     const avg = sid ? m.ppg[sid] ?? null : null
     const standoutText = sp ? `👀 Standout: ${fullName(sp)}, ${lineOf(sid!).pts} pts${avg !== null ? ` (avg ${avg.toFixed(1)})` : ''}` : null
     const dot: Record<string, string> = { [us.id]: us.colors.primary, [them.id]: distinctColor(them.colors, us.colors.primary) }
-    const rows: RecapRow[] = [m.userSide, m.oppSide].flatMap((side) => recapRows(rs, { starters: m.starters[side], bench: m.bench[side] }, m.teamOf[side], m.players, favs))
+    const rows: RecapRow[] = [m.userSide, m.oppSide].flatMap((side) => recapRows(rs, { starters: m.starters[side], bench: m.bench[side] }, m.teamOf[side], m.players, favs, followedId))
     return (
       <QuarterBreak
         title={title}
@@ -461,6 +462,7 @@ function WatchView({ watch, league, game }: { watch: WatchSession; league: Leagu
         onPick={setSheetId}
         dotColors={dot}
         onBoxScore={final ? boxScore : undefined}
+        extra={final && followedId ? <YourGameCard league={league} gameId={game.id} /> : undefined}
       />
     )
   }

@@ -4,6 +4,7 @@ import { spOf } from '../../../engine/career/training'
 import { Face } from '../../face/Face'
 import { useStore } from '../../store'
 import { nextGame, teamFull } from '../../util'
+import { RoleHub, YourGameCard } from './RoleHub'
 
 /** Home card for MyCareer: today's game with Play (watched live, stopping at each moment; moment bonuses) and Sim (base SP only), plus a quick way to skip ahead. */
 export function DayCard() {
@@ -33,8 +34,7 @@ export function DayCard() {
           <div><b>{p.firstName} {p.lastName}</b> <span className="muted">· {p.pos} · {p.age} · Career OVR</span> <b className="num">{ovrOf(p)}</b>
           {team && <div className="muted">#{p.jersey} · {team.city} {team.name}</div>}</div>
         </div>
-        <span className="row cd-links"><Link className="btn" to="/career/dev" title="Spend skill points on trainings">🏋️ {spOf(c)} SP</Link><Link className="link" to={`/player/${p.id}`}>Player page</Link>
-          <button className="btn" disabled={busy} onClick={() => { if (confirm('Retire now? Your career ends and your epilogue is written.')) retire('force') }}>Retire</button></span>
+        <span className="row cd-links"><Link className="btn" to="/career/dev" title="Spend skill points on trainings">🏋️ {spOf(c)} SP</Link><Link className="link" to={`/player/${p.id}`}>Player page</Link></span>
       </div>
       {offseason ? (
         <div>The season is over. The draft, free agency and the summer all happen around you.</div>
@@ -52,6 +52,11 @@ export function DayCard() {
         <button className="btn" disabled={busy} onClick={() => void sim({ type: 'simDays', days: 7 })}>Sim a week</button>
       </div>
       )}
+      <RoleHub league={league} />
+      <YourGameCard league={league} compact />
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button className="link muted" style={{ background: 'none', border: 0, fontSize: '0.8rem' }} disabled={busy} onClick={() => { if (confirm('Retire now? Your career ends and your epilogue is written.')) retire('force') }}>Retire from basketball…</button>
+      </div>
     </div>
   )
 }

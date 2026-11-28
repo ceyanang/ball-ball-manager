@@ -1,6 +1,8 @@
 import { MAX_SALARY } from '../../../engine/constants'
 import { money, teamFull } from '../../util'
 import { useStore } from '../../store'
+import { ROLE_INFO } from '../../../engine/career/trust'
+import { projectRole } from './careerUi'
 
 /** The contract decision: shown over everything, and nothing moves until he picks. */
 export function ContractChoice() {
@@ -18,7 +20,7 @@ export function ContractChoice() {
         <div className="stack">
           {offers.map((o, i) => (
             <button key={i} className="btn" disabled={busy} onClick={() => choose(i)} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', textAlign: 'left' }}>
-              <span><b>{teamFull(league.teams[o.teamId])}</b><br /><span className="muted">{o.note}</span></span>
+              <span><b>{teamFull(league.teams[o.teamId])}</b><br /><span className="muted">{o.note}</span><br /><span className="cd-contract-role" title="A projection from your OVR against the players ahead of you at your spot">Likely role: {ROLE_INFO[projectRole(league, p, o.teamId)].emoji} {ROLE_INFO[projectRole(league, p, o.teamId)].label}</span></span>
               <span className="num">{money(Math.min(o.salary, MAX_SALARY))}/yr<br /><span className="muted">{o.years} yr{o.years > 1 ? 's' : ''}</span></span>
             </button>
           ))}

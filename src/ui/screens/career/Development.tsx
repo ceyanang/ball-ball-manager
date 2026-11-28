@@ -9,6 +9,7 @@ import { RATING_LABELS } from '../../../engine/player/ratings'
 import type { GrowthEntry } from '../../../engine/career/types'
 import { useStore } from '../../store'
 import { ratingColor } from '../../ratingColor'
+import { ovrBySeason } from './careerUi'
 
 /** MyCareer: spend skill points on trainings. Each training adds random points to skills in its group that still have room. */
 export function Development() {
@@ -24,6 +25,9 @@ export function Development() {
   const mult = costMultiplier(ovrOf(p))
   const best = bestTraining(league)
   const nextStep = [...COST_STEPS].reverse().find(([from]) => from > ovrOf(p))
+  const startOvr = p.ratingHistory.find((h) => h.season === league.season)?.ovr
+  const seasonDelta = startOvr === undefined ? 0 : ovrOf(p) - startOvr
+  const bySeason = ovrBySeason(p, league.season)
   const recent = [...(c.spLog ?? [])].reverse().slice(0, 8)
 
   const buy = (g: TrainingGroup, tier: TrainingTier) => {
@@ -48,6 +52,14 @@ export function Development() {
           <span className="dev-bank-num num">{sp}</span>
           <span className="dev-bank-label">SP</span>
         </div>
+      </div>
+
+      <div className="panel dev-season" aria-label="Growth by season">
+        <span className={`dev-season-pill${seasonDelta > 0 ? ' up' : ''}`}>This season {seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} OVR</span>
+        <span className="muted">OVR by season:</span>
+        {bySeason.map((r, i) => (
+          <span key={r.season}>{i > 0 && <span className="muted"> → </span>}<span className="muted">{r.season}</span> <b className="num">{r.ovr}</b></span>
+        ))}
       </div>
 
       {best && (
