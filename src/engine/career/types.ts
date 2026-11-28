@@ -1,4 +1,5 @@
 import type { Ratings } from '../types'
+import type { GameSp } from './training'
 
 export type CareerStatus = 'building' | 'draftNight' | 'active' | 'retired'
 /** One answer to an in-game "you're open" moment. */
@@ -43,4 +44,8 @@ export interface CareerState {
     gameId: string; min: number; pts: number; reb: number; ast: number; stl: number; blk: number; pm?: number
     gameScore: number; average: number | null; role: 'deepBench' | 'rotation' | 'sixthMan' | 'starter' | 'star'; trustDelta: number
   }
+  /** What his latest game paid in SP, and why. */
+  lastGameSp?: GameSp
+  /** The season whose training camp already paid out (so a reload or replay can't pay twice). */
+  campSeason?: number
 }

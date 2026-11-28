@@ -6,6 +6,7 @@ import type { Rng } from '../rng'
 import { storyRng } from '../stories/state'
 import type { DraftSlot, League } from '../types'
 import { careerOvr } from './careerOvr'
+import { awardSp } from './training'
 
 export interface DraftPrompt {
   id: string; omen: string; title: string; text: string
@@ -25,6 +26,9 @@ export const DRAFT_TAGS: Record<string, { stock?: number; wild?: number; contend
   'film-room': { stock: 0.03, contender: 0.8 },
   'rebuild-pitch': { stock: 0.02, contender: -1.0 },
 }
+
+/** One-time SP grant when the career goes active. */
+export const ROOKIE_CAMP_SP = 50
 
 export const DRAFT_PROMPTS: DraftPrompt[] = [
   { id: 'workout', omen: 'A scout you don’t recognise is in the gym.', title: 'The private workout',
@@ -165,5 +169,6 @@ export function resolveCareerDraft(l: League, rng: Rng): { slot: number; teamId:
   log(l, 'draft', [teamId], [p.id], `${tname(l, teamId)} drafted ${pname(p)} (${p.pos}) at #${slot}.`)
   c.log.push({ season: l.season, text: `Drafted #${slot} by ${tname(l, teamId)}.` })
   c.status = 'active'
+  awardSp(l, ROOKIE_CAMP_SP, 'Rookie camp')
   return { slot, teamId }
 }

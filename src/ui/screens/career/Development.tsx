@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { ovrOf } from '../../../engine/career/careerOvr'
 import {
-  MOMENTS_PER_SP, PERF_STEP, TRAINING_GROUPS, TRAINING_TIERS, buyTraining, canTrain, describeGrowth, groupRoom, spOf,
+  COST_STEPS, MOMENTS_PER_SP, PERF_CAP, PERF_STEP, TRAINING_GROUPS, TRAINING_TIERS, bestTraining, buyTraining, canTrain, costMultiplier, trainingCost, describeGrowth, groupRoom, spOf,
   type TrainingGroup, type TrainingTier,
 } from '../../../engine/career/training'
 import { RATING_LABELS } from '../../../engine/player/ratings'
@@ -21,6 +21,9 @@ export function Development() {
   if (!c) return <Navigate to="/" replace />
   const p = league.players[c.playerId]
   const sp = spOf(c)
+  const mult = costMultiplier(ovrOf(p))
+  const best = bestTraining(league)
+  const nextStep = [...COST_STEPS].reverse().find(([from]) => from > ovrOf(p))
   const recent = [...(c.spLog ?? [])].reverse().slice(0, 8)
 
   const buy = (g: TrainingGroup, tier: TrainingTier) => {
@@ -46,6 +49,14 @@ export function Development() {
           <span className="dev-bank-label">SP</span>
         </div>
       </div>
+
+      {best && (
+        <div className="panel row" style={{ justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
+          <span className="muted">Best fit right now: <b>{TRAINING_GROUPS.find((g) => g.id === best.groupId)!.label}</b> +{best.tier.points} for {best.cost} SP</span>
+          <button className="btn btn-primary" disabled={busy}
+            onClick={() => buy(TRAINING_GROUPS.find((g) => g.id === best.groupId)!, best.tier)}>Best fit</button>
+        </div>
+      )}
 
       {last && (
         <div className="panel dev-result" role="status">
@@ -91,7 +102,7 @@ export function Development() {
                     <button key={tier.cost} className={`btn dev-tier${tier.cost === 12 ? ' btn-primary' : ''}`} disabled={busy || !check.ok}
                       title={check.ok ? `${tier.points} random point${tier.points === 1 ? '' : 's'} in ${g.label.toLowerCase()}` : check.reason}
                       onClick={() => buy(g, tier)}>
-                      <b>+{tier.points}</b> <span className="dev-cost">{tier.cost} SP</span>
+                      <b>+{tier.points}</b> <span className="dev-cost">{trainingCost(p, tier)} SP</span>
                     </button>
                   )
                 })}
@@ -101,15 +112,21 @@ export function Development() {
         })}
       </div>
 
+      <div className="muted dev-blurb">
+        {mult > 1 ? `Costs are ×${mult} at your level. ` : ''}Costs rise as you climb{nextStep ? `: ×${nextStep[1]} at ${nextStep[0]}+` : ''}.
+      </div>
+
       <div className="panel stack" style={{ gap: '0.4rem' }}>
         <b>How you earn SP</b>
         <ul className="muted dev-how">
-          <li>Every game you play: <b>1 SP</b>, guaranteed.</li>
-          <li>Beat your own average game score: <b>+1 SP</b> for every {PERF_STEP} points above it (up to +4).</li>
+          <li>Every game you play: <b>2 SP</b>, guaranteed.</li>
+          <li>Minutes: <b>+1 SP</b> at 15+, <b>+2 SP</b> at 28+.</li>
+          <li>Beat your own average game score: <b>+1 SP</b> for every {PERF_STEP} points above it (up to +{PERF_CAP}).</li>
+          <li>Training camp each offseason pays the most while you're young (60 SP at 20-22, down to 15 at 27-28), and your rookie camp pays 50.</li>
           <li>Play by hand: <b>+1 SP</b> for every {MOMENTS_PER_SP} moments that go your way.</li>
           <li>Event cards that go your way pay SP.</li>
         </ul>
-        <div className="muted">Trainings: 3 SP = 1 random point · 7 SP = 3 points · 12 SP = 6 points — only into skills you still have room for.</div>
+        <div className="muted">Trainings: 3 SP = 1 point · 7 SP = 3 points · 12 SP = 6 points (base prices) — random, leaning toward the skills your build leans on, and only into skills you still have room for.</div>
         {recent.length > 0 && (
           <>
             <b style={{ marginTop: '0.4rem' }}>Recent</b>
