@@ -36,4 +36,11 @@ export interface CareerState {
   spEarned?: number
   spLog?: { season: number; day: number; amount: number; source: string }[]
   trainings?: number
+  /** Coach trust (missing on older saves = starts at the default on his next game). `recent`: last ~10 game scores; `recentMin`: last ~8 minutes. */
+  trust?: { score: number; role: 'deepBench' | 'rotation' | 'sixthMan' | 'starter' | 'star'; sinceGames: number; recent: number[]; recentMin: number[]; games?: number; teamId?: string }
+  /** His latest game as the coach saw it. */
+  lastGame?: {
+    gameId: string; min: number; pts: number; reb: number; ast: number; stl: number; blk: number; pm?: number
+    gameScore: number; average: number | null; role: 'deepBench' | 'rotation' | 'sixthMan' | 'starter' | 'star'; trustDelta: number
+  }
 }

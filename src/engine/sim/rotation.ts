@@ -3,12 +3,11 @@ import { ovrOf, slotOvr } from '../career/careerOvr'
 import type { Player, Position, Rotation, Team } from '../types'
 
 /**
- * MyCareer: the coach gives the followed player the benefit of the doubt over teammates of about his OVR, so a rookie
- * gets real minutes (and real moments) instead of sitting 12th. Only the depth-chart pick sees it, never the sim.
+ * MyCareer: how the coach treats the followed player tonight. `starts` (from his trust role) decides whether he is in
+ * the starting five; everything else about him is ranked by his plain OVR. Only the depth-chart pick sees it.
  */
-export const CAREER_COACH_BONUS = 5
-/** The coach's ranking OVR: the MyCareer player gets the bonus, plus half a point so ties go his way. */
-const ovr = (p: Player): number => ovrOf(p) + (p.careerBuild ? CAREER_COACH_BONUS + 0.5 : 0)
+export interface CoachOpts { followedId?: string; starts?: boolean }
+const ovr = (p: Player): number => ovrOf(p)
 
 /** Starting-five slot order: starters[i] plays SLOTS[i]. */
 export const SLOTS: Position[] = ['PG', 'SG', 'SF', 'PF', 'C']
@@ -25,11 +24,14 @@ export function slotFit(p: Player, slot: Position): number {
  * Best PG/SG/SF/PF/C assignment (max total slot fit) from the top candidates. Returns players in slot order,
  * so a much better SG can start at PG, or two great bigs can share the frontcourt.
  */
-export function bestStartingFive(players: Player[]): Player[] {
-  const cands = [...players].sort((a, b) => ovr(b) - ovr(a)).slice(0, 12)
+export function bestStartingFive(players: Player[], opts: CoachOpts = {}): Player[] {
+  // Trust decides his place: a Starter is slotted in whatever his rating, anyone else comes off the bench.
+  const bonus = (p: Player) => (p.id === opts.followedId && opts.starts ? 1000 : 0)
+  const pool = opts.followedId && !opts.starts && players.length > STARTERS + 1 ? players.filter((p) => p.id !== opts.followedId) : players
+  const cands = [...pool].sort((a, b) => ovr(b) + bonus(b) - ovr(a) - bonus(a)).slice(0, 12)
   if (cands.length <= STARTERS) return cands
   const n = cands.length
-  const fit = cands.map((p) => SLOTS.map((s) => slotFit(p, s) + (p.careerBuild ? CAREER_COACH_BONUS + 0.5 : 0)))
+  const fit = cands.map((p) => SLOTS.map((s) => slotFit(p, s) + bonus(p)))
   const best = new Map<number, { v: number; prev: number; pick: number }>([[0, { v: 0, prev: -1, pick: -1 }]])
   let layer = [0]
   for (let slot = 0; slot < STARTERS; slot++) {
@@ -55,8 +57,8 @@ export function bestStartingFive(players: Player[]): Player[] {
 }
 
 /** Best five by slot (PG, SG, SF, PF, C), the next 7 on the bench, the rest inactive. */
-export function autoRotation(players: Player[]): Rotation {
-  const starters = bestStartingFive(players)
+export function autoRotation(players: Player[], opts: CoachOpts = {}): Rotation {
+  const starters = bestStartingFive(players, opts)
   const rest = players.filter((p) => !starters.includes(p)).sort((a, b) => ovr(b) - ovr(a))
   const active = rest.slice(0, ACTIVE_MAX - STARTERS)
   // Keep at least one backup guard and one backup big dressed when possible.
@@ -68,7 +70,7 @@ export function autoRotation(players: Player[]): Rotation {
     if (j >= 0 && active.length) active[active.length - 1] = rest[j]
   }
   // MyCareer: the coach always dresses the followed player so there is a game to play, however low his Career OVR reads.
-  const followed = rest.find((p) => p.careerBuild && !active.includes(p))
+  const followed = rest.find((p) => (opts.followedId ? p.id === opts.followedId : p.careerBuild) && !active.includes(p))
   if (followed && active.length) active[active.length - 1] = followed
   const ids = (ps: Player[]) => ps.map((p) => p.id)
   return { starters: ids(starters), bench: ids(active), inactive: ids(rest.filter((p) => !active.includes(p))) }
@@ -79,10 +81,10 @@ export function autoRotation(players: Player[]): Rotation {
  * players, the hurt parked inactive (unless that would leave too few to play), and no minutes plan, so the sim uses
  * the coach's suggested minutes.
  */
-export function coachRotation(roster: Player[]): Rotation {
+export function coachRotation(roster: Player[], opts: CoachOpts = {}): Rotation {
   const healthy = roster.filter((p) => !p.injury)
-  if (healthy.length < STARTERS + 3) return { ...autoRotation(roster), auto: true }
-  const rot = autoRotation(healthy)
+  if (healthy.length < STARTERS + 3) return { ...autoRotation(roster, opts), auto: true }
+  const rot = autoRotation(healthy, opts)
   return { ...rot, inactive: [...rot.inactive, ...roster.filter((p) => p.injury).map((p) => p.id)], auto: true }
 }
 

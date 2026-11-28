@@ -4,11 +4,12 @@ import { Rng } from '../rng'
 import { simGame } from '../sim/game'
 import { DEFAULT_MOMENT_RATE, momentOutcome, type MomentPlay } from '../sim/moments'
 import { awardGameSp } from '../career/training'
+import { careerCoachRotation, recordTrustGame } from '../career/trust'
 import { rollSuddenMove } from '../career/contracts'
 import { onCareerOffseasonStart } from '../career/offseason'
 import { storyRng } from '../stories/state'
 import type { PlayEvent } from '../sim/playlog'
-import { autoRotation, coachRotation } from '../sim/rotation'
+import { autoRotation } from '../sim/rotation'
 import { advanceOffseason, simFreeAgency, startOffseason } from '../gm/offseason'
 import { aiFillRosters, processWaivers } from '../gm/roster'
 import { aiTrades } from '../gm/trade'
@@ -66,6 +67,7 @@ function playGame(league: League, g: Game, rng: Rng, capture?: Capture, careerAu
         }
       }
       awardGameSp(league, line, good)
+      recordTrustGame(league, line, g)
     }
   }
   if (g.homeId === league.userTeamId || g.awayId === league.userTeamId) tickEffects(league)
@@ -99,7 +101,7 @@ export function refreshAiRotations(league: League): void {
   for (const t of Object.values(league.teams)) {
     if (!byTeam[t.id]) continue
     if (t.id !== league.userTeamId) t.rotation = autoRotation(byTeam[t.id])
-    else if (t.rotation.auto) t.rotation = coachRotation(byTeam[t.id])
+    else if (t.rotation.auto) t.rotation = careerCoachRotation(league, byTeam[t.id])
   }
 }
 
@@ -108,7 +110,7 @@ function autoUserRotation(league: League): void {
   const t = league.teams[league.userTeamId]
   if (!t?.rotation.auto) return
   const roster = Object.values(league.players).filter((p) => p.teamId === t.id)
-  if (roster.length) t.rotation = coachRotation(roster)
+  if (roster.length) t.rotation = careerCoachRotation(league, roster)
 }
 
 /** Mutates `league`: plays the current day and advances the calendar. Returns true when the user should look (a trade offer, or All-Star Weekend just got set). */
