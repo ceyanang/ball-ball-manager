@@ -574,8 +574,16 @@ export function simGame(
     box[id].pf++
   }
 
-  const maybeAssist = (off: Side, o: string[], shooter: string, zone: ShotZone) => {
+  const maybeAssist = (off: Side, o: string[], shooter: string, zone: ShotZone, passedBy: string | null = null) => {
     const oc = sides[off], dc = sides[other(off)]
+    // A career pass answer is the assist: the player who made the pass gets it on almost every make.
+    if (passedBy && passedBy !== shooter && o.includes(passedBy)) {
+      if (rng.chance(0.9)) {
+        box[passedBy].ast++
+        emit({ k: 'ast', side: sideOf[passedBy], player: passedBy })
+      }
+      return
+    }
     const base = zone === 'standDunk' ? 0.68 : zone === 'three' ? 0.78 : zone === 'mid' ? 0.56 : zone === 'post' ? 0.34 : 0.48
     const p = base + oc.syn.playmaking * 8 - dc.syn.passDisrupt * 5 + oc.syn.linkAssistBonus + oc.syn.unitAssistDelta * 0.5
     if (!rng.chance(p)) return
@@ -633,6 +641,7 @@ export function simGame(
         if (zr < 0) { zIdx = k; break }
       }
       let zone = ZONES[zIdx]
+      let passedBy: string | null = null
 
       // Live defensive ratings (accounting for OOP cost, progressive fatigue hurting agility/speed/defense, and quarter consistency)
       let perSum = 0, intSum = 0
@@ -765,6 +774,7 @@ export function simGame(
           } else if (ans.kind === 'pass') {
             const to = ans.to
             if (o.includes(to) && to !== shooter) {
+              passedBy = shooter
               shooter = to
               zone = bestZone(to)
               r = R(shooter)
@@ -793,7 +803,7 @@ export function simGame(
           if (pts === 3) { box[shooter].tpa++; box[shooter].tpm++ }
           addPoints(off, pts, shooter)
           emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })
-          maybeAssist(off, o, shooter, zone)
+          maybeAssist(off, o, shooter, zone, passedBy)
           if (freeThrows(off, shooter, 1) || !rebound(off)) return
           continue
         }
@@ -820,7 +830,7 @@ export function simGame(
         if (pts === 3) box[shooter].tpm++
         addPoints(off, pts, shooter)
         emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })
-        maybeAssist(off, o, shooter, zone)
+        maybeAssist(off, o, shooter, zone, passedBy)
         return
       }
       emitScore({ k: 'fg', side: off, player: shooter, made: false, three: pts === 3 })
