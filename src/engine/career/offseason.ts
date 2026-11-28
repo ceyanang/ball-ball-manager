@@ -2,8 +2,12 @@ import { FA_DAYS } from '../gm/roster'
 import { advanceOffseason, simFreeAgency, startNewSeason } from '../gm/offseason'
 import { contractOffers } from './contracts'
 import { retirementPrompt } from './retirement'
+import { awardSp } from './training'
 import { Rng } from '../rng'
 import type { League } from '../types'
+
+/** Training camp SP by age during the season just played (he ages at the new season): 20-22 -> 60, 23-24 -> 45, 25-26 -> 30, 27-28 -> 15. */
+export const campSp = (age: number): number => (age <= 22 ? 60 : age <= 24 ? 45 : age <= 26 ? 30 : age <= 28 ? 15 : 0)
 
 /** Right after the Finals: if his contract is up, he gets a choice before anything else happens. */
 export function onCareerOffseasonStart(l: League): void {
@@ -13,6 +17,10 @@ export function onCareerOffseasonStart(l: League): void {
   // A retirement prompt comes first; if he refuses, his contract decision follows.
   const r = retirementPrompt(l)
   c.seasonInjury = false
+  if (c.campSeason !== l.season) {
+    c.campSeason = l.season
+    awardSp(l, campSp(p.age), 'Training camp')
+  }
   if (r) c.retirement = r
   else if (p.contract && p.contract.expires <= l.season) c.offers = contractOffers(l)
 }

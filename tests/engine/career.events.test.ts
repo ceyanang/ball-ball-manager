@@ -99,7 +99,7 @@ describe('career event catalog', () => {
     for (const c of gym.choices) for (const o of c.outcomes) {
       const copy = structuredClone(l)
       const lines = applyEffects(copy, o.effects(s, copy))
-      if ((copy.career!.sp ?? 0) > 0) { paid = true; expect(lines.join(' ')).toMatch(/\+\d+ SP/) }
+      if ((copy.career!.sp ?? 0) > (l.career!.sp ?? 0)) { paid = true; expect(lines.join(' ')).toMatch(/\+\d+ SP/) }
       expect(JSON.stringify(Object.values(copy.players).map((p) => p.ratings))).toEqual(all)
     }
     expect(paid).toBe(true)

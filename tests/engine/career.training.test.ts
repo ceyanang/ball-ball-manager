@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { BUILD_TEMPLATES } from '../../src/engine/career/build'
 import { createCareerLeague } from '../../src/engine/career/create'
 import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../src/engine/career/draftNight'
+import { ROOKIE_CAMP_SP } from '../../src/engine/career/draftNight'
+import { campSp, onCareerOffseasonStart } from '../../src/engine/career/offseason'
 import { careerPlayDay } from '../../src/engine/career/play'
 import {
-  TRAINING_GROUPS, TRAINING_TIERS, awardSp, buyTraining, canTrain, gameSp, groupRoom, PERF_STEP,
+  TRAINING_GROUPS, TRAINING_TIERS, awardSp, bestTraining, buyTraining, canTrain, gameSp, groupRoom, PERF_CAP, PERF_STEP, trainingCost,
 } from '../../src/engine/career/training'
+import { ovrOf as ovrOfTest } from '../../src/engine/career/careerOvr'
 import { RATING_KEYS } from '../../src/engine/player/ratings'
 import { Rng } from '../../src/engine/rng'
 import type { BoxLine, League } from '../../src/engine/types'
@@ -28,6 +31,7 @@ describe('training tiers', () => {
   it('3 SP = 1 point, 7 SP = 3 points, 12 SP = 6 points, all inside the chosen group', () => {
     for (const [tier, pts] of [[T3, 1], [T7, 3], [T12, 6]] as const) {
       const l = active()
+      l.career!.sp = 0
       awardSp(l, 20, 'test')
       const g = TRAINING_GROUPS.find((x) => x.id === 'shooting')!
       const before = { ...me(l).ratings }
@@ -63,6 +67,7 @@ describe('training tiers', () => {
 
   it('needs enough SP', () => {
     const l = active()
+    l.career!.sp = 0
     awardSp(l, 11, 'test')
     expect(canTrain(l, 'defense', T12).ok).toBe(false)
     expect(canTrain(l, 'defense', T7).ok).toBe(true)
@@ -82,13 +87,43 @@ describe('earning SP', () => {
   it('every game is worth at least 1; beating his average earns more, capped', () => {
     const l = active()
     const id = me(l).id
-    expect(gameSp(l, box(id)).total).toBe(1) // no average yet
+    expect(gameSp(l, box(id, { min: 10 })).total).toBe(2) // no average yet, no minutes bonus
     // Give him an average to beat.
     l.statLines['x'] = { season: l.season, playoffs: false, playerId: id, teamId: 't', gp: 10, gs: 10, min: 300, pts: 100, oreb: 10, dreb: 30, ast: 20, stl: 10, blk: 0, tov: 20, pf: 20, fgm: 40, fga: 90, tpm: 10, tpa: 30, ftm: 10, fta: 20, pm: 0 }
-    expect(gameSp(l, box(id, { pts: 2, fgm: 1, fga: 10 })).total).toBe(1)
+    expect(gameSp(l, box(id, { pts: 2, fgm: 1, fga: 10, min: 10 })).total).toBe(2)
     expect(gameSp(l, box(id, { pts: 10 + PERF_STEP * 2 })).perf).toBe(2)
-    expect(gameSp(l, box(id, { pts: 80 })).perf).toBe(4)
+    expect(gameSp(l, box(id, { pts: 80 })).perf).toBe(PERF_CAP)
     expect(gameSp(l, box(id), 6).moments).toBe(2)
+  })
+
+  it('minutes pay a bonus: +1 at 15, +2 at 28', () => {
+    const l = active()
+    const id = me(l).id
+    expect(gameSp(l, box(id, { min: 14 })).minutes).toBe(0)
+    expect(gameSp(l, box(id, { min: 15 })).minutes).toBe(1)
+    expect(gameSp(l, box(id, { min: 27 })).minutes).toBe(1)
+    const big = gameSp(l, box(id, { min: 28 }))
+    expect(big.minutes).toBe(2)
+    expect(big.total).toBe(big.base + 2 + big.perf + big.moments)
+  })
+
+  it('a rookie camp pays 50 SP once, and the training camp pays by age once per offseason', () => {
+    const l = active()
+    expect(l.career!.sp).toBe(ROOKIE_CAMP_SP)
+    expect(l.career!.spLog!.at(-1)!.source).toBe('Rookie camp')
+    const ages: [number, number][] = [[19, 60], [22, 60], [23, 45], [24, 45], [25, 30], [26, 30], [27, 15], [28, 15], [29, 0], [35, 0]]
+    for (const [a, sp] of ages) expect(campSp(a)).toBe(sp)
+    me(l).age = 21
+    const before = l.career!.sp!
+    onCareerOffseasonStart(l)
+    expect(l.career!.sp).toBe(before + 60)
+    expect(l.career!.spLog!.at(-1)!.source).toBe('Training camp')
+    onCareerOffseasonStart(l) // reload/replay of the same offseason start
+    expect(l.career!.sp).toBe(before + 60)
+    l.season += 1
+    me(l).age = 25
+    onCareerOffseasonStart(l)
+    expect(l.career!.sp).toBe(before + 90)
   })
 
   it('playing a day by hand pays SP for his game (and the box score is unchanged by it)', () => {
@@ -104,5 +139,58 @@ describe('earning SP', () => {
     const games = l.career!.played + l.career!.simmed
     expect(games).toBeGreaterThan(0)
     expect(sp).toBeGreaterThanOrEqual(games)
+  })
+})
+
+describe('rising training cost', () => {
+  it('costs more as Career OVR climbs, and canTrain/buyTraining charge the effective cost', () => {
+    const l = active()
+    const p = me(l)
+    expect(trainingCost(p, T12)).toBe(12)
+    // Nudge ratings to the build's max so his Career OVR sits in the top bands.
+    p.ratings = { ...p.careerBuild!.max }
+    expect(ovrOfTest(p)).toBeGreaterThanOrEqual(96)
+    expect(trainingCost(p, T3)).toBe(30)
+    expect(trainingCost(p, T12)).toBe(120)
+    l.career!.sp = 14
+    p.ratings.closeShot = p.careerBuild!.max.closeShot - 3
+    const c = canTrain(l, 'shooting', T3)
+    expect(c.ok === false || trainingCost(p, T3) <= 14).toBe(true)
+  })
+
+  it('charges the multiplied price when buying', () => {
+    const l = active()
+    const p = me(l)
+    const g = TRAINING_GROUPS[0]
+    p.ratings = { ...p.careerBuild!.max }
+    p.ratings[g.keys[0]] -= 5
+    const price = trainingCost(p, T3)
+    expect(price).toBeGreaterThan(3)
+    l.career!.sp = price
+    buyTraining(l, g.id, T3)
+    expect(l.career!.sp).toBe(0)
+  })
+})
+
+describe('weighted allocation', () => {
+  it('is deterministic, leans toward weighted skills, and still spreads', () => {
+    const run = () => {
+      const l = active(7)
+      l.career!.sp = 1000
+      const out: string[] = []
+      for (let i = 0; i < 6; i++) out.push(buyTraining(l, 'shooting', T7).map((e) => `${e.key}${e.delta}`).join())
+      return out
+    }
+    expect(run()).toEqual(run())
+  })
+
+  it('bestTraining picks an affordable option', () => {
+    const l = active()
+    l.career!.sp = 12
+    const b = bestTraining(l)!
+    expect(canTrain(l, b.groupId, b.tier).ok).toBe(true)
+    expect(b.cost).toBeLessThanOrEqual(12)
+    l.career!.sp = 0
+    expect(bestTraining(l)).toBeNull()
   })
 })
