@@ -36,7 +36,7 @@ describe('training tiers', () => {
       const g = TRAINING_GROUPS.find((x) => x.id === 'shooting')!
       const before = { ...me(l).ratings }
       const out = buyTraining(l, 'shooting', tier)
-      expect(l.career!.sp).toBe(20 - tier.cost)
+      expect(l.career!.sp).toBe(20 - trainingCost(me(l), tier))
       expect(out.reduce((s, e) => s + e.delta, 0)).toBe(pts)
       for (const k of RATING_KEYS) {
         const d = me(l).ratings[k] - before[k]
@@ -68,7 +68,7 @@ describe('training tiers', () => {
   it('needs enough SP', () => {
     const l = active()
     l.career!.sp = 0
-    awardSp(l, 11, 'test')
+    awardSp(l, trainingCost(me(l), T12) - 1, 'test')
     expect(canTrain(l, 'defense', T12).ok).toBe(false)
     expect(canTrain(l, 'defense', T7).ok).toBe(true)
   })
@@ -146,12 +146,13 @@ describe('rising training cost', () => {
   it('costs more as Career OVR climbs, and canTrain/buyTraining charge the effective cost', () => {
     const l = active()
     const p = me(l)
-    expect(trainingCost(p, T12)).toBe(12)
+    // A fresh rookie trains at a discount (x0.75 below 73 OVR).
+    expect(trainingCost(p, T12)).toBe(9)
     // Nudge ratings to the build's max so his Career OVR sits in the top bands.
     p.ratings = { ...p.careerBuild!.max }
     expect(ovrOfTest(p)).toBeGreaterThanOrEqual(96)
-    expect(trainingCost(p, T3)).toBe(30)
-    expect(trainingCost(p, T12)).toBe(120)
+    expect(trainingCost(p, T3)).toBe(15)
+    expect(trainingCost(p, T12)).toBe(60)
     l.career!.sp = 14
     p.ratings.closeShot = p.careerBuild!.max.closeShot - 3
     const c = canTrain(l, 'shooting', T3)

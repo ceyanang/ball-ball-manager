@@ -45,8 +45,10 @@ export const TRUST = {
   recentGames: 10, aheadN: 2,
   /** Per game: pull toward the baseline, and the form kick (scaled game-score gap vs his average, clamped). */
   pull: 0.1, formGain: 0.4, formMax: 3,
-  /** Baseline: 40 + this per OVR he is ahead of (or behind) the players ahead of him. */
-  ovrGain: 2.5, baseMin: 20, baseMax: 90,
+  /** Baseline: `anchor` + this per OVR he is ahead of (or behind) the players ahead of him. */
+  ovrGain: 4, baseMin: 20, baseMax: 90,
+  /** Baseline centre: where trust settles when he rates level with the coach's fifth-best other player. */
+  anchor: 50, refRank: 5,
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -155,11 +157,13 @@ export function baselineOf(l: League): Baseline | null {
   const peers = peersOf(l, p)
   // The players directly in front of him on the depth chart (the two nearest above him), not the whole top of the roster.
   const ahead = peers.filter((q) => ovrOf(q) > mine).slice(-TRUST.aheadN).reverse()
-  const ref = ahead.length ? avg(ahead.map(ovrOf)) : peers.length ? ovrOf(peers[0]) : mine
+  // The yardstick is the fifth-best other player on the roster (any position): stacked rosters made 'the two above me' unreachable.
+  const mates = Object.values(l.players).filter((q) => q.teamId === p.teamId && q.id !== p.id && !q.retired).map(ovrOf).sort((a, b) => b - a)
+  const ref = mates.length ? mates[Math.min(TRUST.refRank, mates.length) - 1] : mine
   const gap = mine - ref
   const pct = teamPct(l, p.teamId)
   const context = pct === null ? 0 : pct >= 0.575 ? -4 : pct <= 0.425 ? 6 : 0
-  return { baseline: clamp(TRUST.start + TRUST.ovrGain * gap + context, TRUST.baseMin, TRUST.baseMax), gap, ahead, context }
+  return { baseline: clamp(TRUST.anchor + TRUST.ovrGain * gap + context, TRUST.baseMin, TRUST.baseMax), gap, ahead, context }
 }
 
 /**
