@@ -58,7 +58,7 @@ export function Development() {
         <span className={`dev-season-pill${seasonDelta > 0 ? ' up' : ''}`}>This season {seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} OVR</span>
         <span className="muted">OVR by season:</span>
         {bySeason.map((r, i) => (
-          <span key={r.season}>{i > 0 && <span className="muted"> → </span>}<span className="muted">{r.season}</span> <b className="num">{r.ovr}</b></span>
+          <span key={r.season}>{i > 0 && <span className="muted"> → </span>}<span className="muted">S{r.season}</span> <b className="num">{r.ovr}</b></span>
         ))}
       </div>
 

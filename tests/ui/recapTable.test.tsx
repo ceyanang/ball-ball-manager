@@ -16,9 +16,9 @@ const html = renderToStaticMarkup(
 )
 
 describe('QuarterBreak table', () => {
-  it('has headers PTS REB AST FG 3P FT in order', () => {
+  it('has headers MIN PTS REB AST FG 3P FT in order', () => {
     const heads = [...html.matchAll(/role="columnheader">([^<]*)</g)].map((m) => m[1]).filter(Boolean)
-    expect(heads).toEqual(['PTS', 'REB', 'AST', 'FG', '3P', 'FT'])
+    expect(heads).toEqual(['MIN', 'PTS', 'REB', 'AST', 'FG', '3P', 'FT'])
   })
   it('shows free throws made/attempted', () => {
     expect(html).toContain('<span role="cell">2/3</span>')

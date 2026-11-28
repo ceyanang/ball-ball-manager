@@ -227,7 +227,7 @@ export function MyTeam() {
       {career ? (
         <div className="panel cd-coach-note">
           🧢 Coach sets the rotation — earn trust to move up.
-          <div className="muted" style={{ fontWeight: 400 }}>You’re a {ROLE_INFO[roleOf(league)].emoji} {ROLE_INFO[roleOf(league)].label}, about {Math.round(expectedMinutes(league))} min a game. <Link className="link" to="/">Why these minutes →</Link></div>
+          <div className="muted" style={{ fontWeight: 400 }}>You’re a {ROLE_INFO[roleOf(league)].emoji} {ROLE_INFO[roleOf(league)].label}, about {Math.round(expectedMinutes(league))} min a game. <Link className="link" to="/">Trust and next role on Home →</Link></div>
         </div>
       ) : (<>
       <p className="muted" style={{ margin: 0, maxWidth: '70ch' }}>

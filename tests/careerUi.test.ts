@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { roleLine, spChips, trustArrow, versusAverage } from './careerUi'
+import { roleLine, spChips, trustArrow, versusAverage } from '../src/ui/screens/career/careerUi'
 
 describe('career UI helpers', () => {
   it('lists SP chips only for bonuses earned', () => {
