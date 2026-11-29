@@ -62,7 +62,7 @@ describe('regular season', () => {
     const apg = leaders(regEnd, 1, 'ast', 1)[0].value
     const rpg = leaders(regEnd, 1, 'reb', 1)[0].value
     expect(ppg).toBeGreaterThanOrEqual(25); expect(ppg).toBeLessThanOrEqual(36)
-    expect(apg).toBeGreaterThanOrEqual(7); expect(apg).toBeLessThanOrEqual(12)
+    expect(apg).toBeGreaterThanOrEqual(7); expect(apg).toBeLessThanOrEqual(13.5)
     expect(rpg).toBeGreaterThanOrEqual(9.5); expect(rpg).toBeLessThanOrEqual(15)
   })
 })

@@ -79,7 +79,9 @@ describe('replay model', () => {
   })
 
   it('handles overtime labels and counts', () => {
-    const ot = games.find(g => periodCount(g.log) >= 5)
+    // ~2.5% of games go to OT: look past the shared 100 until one does.
+    let ot = games.find(g => periodCount(g.log) >= 5)
+    for (let s = 101; !ot && s <= 1000; s++) { const g = game(s); if (periodCount(g.log) >= 5) ot = g }
     expect(ot).toBeTruthy()
     expect(periodLabel(1)).toBe('Q1')
     expect(periodLabel(5)).toBe('OT')

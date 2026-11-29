@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generatePlayer } from '../../src/engine/player/generate'
 import { Rng } from '../../src/engine/rng'
 import { SLOT_IDX } from '../../src/engine/sim/rotation'
-import { chooseSubs, type SubInput } from '../../src/engine/sim/subs'
+import { chooseSubs, isBlowout, isCrunch, type SubInput } from '../../src/engine/sim/subs'
 import type { Player, Position } from '../../src/engine/types'
 
 const rng = Rng.fromSeed(7)
@@ -98,8 +98,8 @@ describe('chooseSubs', () => {
     for (const s of back) expect(s.in.startsWith('s')).toBe(true)
   })
 
-  it('stays put in a blowout margin between 12 and 20', () => {
-    const i = base({ period: 4, minuteInPeriod: 4, margin: 15, elapsed: 36 })
+  it('stays put in a blowout margin between 12 and 20 (before crunch time)', () => {
+    const i = base({ period: 4, minuteInPeriod: 2, margin: 15, elapsed: 38 })
     i.onCourt = ['b0', 'b1', 'b2', 'b3', 'b4']
     i.sitting = ['s0', 's1', 's2', 's3', 's4', 'b5', 'b6']
     expect(chooseSubs(i)).toEqual([])
@@ -136,8 +136,8 @@ describe('chooseSubs', () => {
     for (const w of swaps) expect(w.in.startsWith('b')).toBe(true)
   })
 
-  it('a close game that was never a blowout does not shove bench players out', () => {
-    const i = base({ period: 4, minuteInPeriod: 5, margin: 5, elapsed: 41 })
+  it('a close Q3 game that was never a blowout does not shove bench players out', () => {
+    const i = base({ period: 3, minuteInPeriod: 5, margin: 5, elapsed: 29 })
     i.onCourt = ['b0', 'b1', 'b2', 'b3', 'b4']
     i.sitting = ['s0', 's1', 's2', 's3', 's4', 'b5', 'b6']
     for (const id of i.onCourt) i.stint[id] = 3
@@ -158,5 +158,80 @@ describe('chooseSubs', () => {
     for (const id of i.onCourt) { i.stint[id] = 14; i.played[id] = 34 }
     rested(i)
     expect(chooseSubs(i)).toEqual([])
+  })
+
+  it('crunch time (Q4, 7 min left, down 12) brings the rested starters back', () => {
+    const i = base({ period: 4, minuteInPeriod: 5, margin: -12, elapsed: 41 })
+    i.onCourt = ['b0', 'b1', 'b2', 'b3', 'b4']
+    i.sitting = ['s0', 's1', 's2', 's3', 's4', 'b5', 'b6']
+    for (const id of i.onCourt) i.stint[id] = 3
+    const swaps = chooseSubs(i)
+    expect(swaps.map((w) => w.in).sort()).toEqual(['s0', 's1', 's2', 's3', 's4'])
+  })
+
+  it('crunch time ignores the minutes plan: starters ahead of plan with long stints stay on', () => {
+    const i = base({ period: 4, minuteInPeriod: 5, margin: 9, elapsed: 41 })
+    for (const id of i.onCourt) { i.stint[id] = 14; i.played[id] = 40 }
+    rested(i)
+    expect(chooseSubs(i)).toEqual([])
+  })
+
+  it('crunch time: a gassed starter sits for the bench player the plan trusts most, not a deep-bench body', () => {
+    const i = base({ period: 4, minuteInPeriod: 5, margin: 3, elapsed: 41 })
+    i.energy = { s2: 30 }
+    rested(i)
+    const swaps = chooseSubs(i)
+    expect(swaps).toEqual([{ slot: 2, out: 's2', in: 'b0' }])
+  })
+
+  it('crunch time: a sitting starter waits until he has his legs back', () => {
+    const i = base({ period: 4, minuteInPeriod: 5, margin: 3, elapsed: 41 })
+    i.onCourt = ['s0', 's1', 'b2', 's3', 's4']
+    i.sitting = ['s2', 'b0', 'b1', 'b3', 'b4', 'b5', 'b6']
+    i.energy = { s2: 45 }
+    expect(chooseSubs(i)).toEqual([])
+    i.energy = { s2: 60 }
+    expect(chooseSubs(i)).toEqual([{ slot: 2, out: 'b2', in: 's2' }])
+  })
+
+  it('crunch time is only for games still in reach', () => {
+    expect(isCrunch(4, 8, 18)).toBe(true)
+    expect(isCrunch(4, 8, 19)).toBe(false)
+    expect(isCrunch(4, 2, 10)).toBe(true)
+    expect(isCrunch(4, 2, 11)).toBe(false)
+    expect(isCrunch(4, 9, 0)).toBe(false)
+    expect(isCrunch(3, 2, 0)).toBe(false)
+  })
+
+  it('a Q4 blowout needs a bigger lead the more time is left', () => {
+    expect(isBlowout(4, 22, 10)).toBe(false)
+    expect(isBlowout(4, 24, 10)).toBe(true)
+    expect(isBlowout(4, 20, 5)).toBe(true)
+    expect(isBlowout(4, 20)).toBe(true)
+  })
+
+  it('never empties the floor of starters outside a blowout', () => {
+    const i = base()
+    i.onCourt = ['s0', 'b1', 'b2', 'b3', 'b4']
+    i.sitting = ['s1', 's2', 's3', 's4', 'b0', 'b5', 'b6']
+    i.stint.s0 = 14
+    i.played.s0 = 20
+    for (const id of ['b1', 'b2', 'b3', 'b4']) i.stint[id] = 2
+    rested(i)
+    for (const w of chooseSubs(i)) expect(w.out === 's0' && w.in.startsWith('b')).toBe(false)
+  })
+
+  it('keeps two starters on while the opponent has its starters out there', () => {
+    const i = base({ oppStarters: 5 })
+    i.onCourt = ['s0', 's1', 'b2', 'b3', 'b4']
+    i.sitting = ['s2', 's3', 's4', 'b0', 'b1', 'b5', 'b6']
+    for (const id of ['s0', 's1']) { i.stint[id] = 14; i.played[id] = 20 }
+    for (const id of ['b2', 'b3', 'b4']) i.stint[id] = 2
+    i.played.b0 = 0
+    i.played.b1 = 0
+    const benchOut = (sw: ReturnType<typeof chooseSubs>) => sw.filter((w) => w.out.startsWith('s') && w.in.startsWith('b')).length
+    expect(benchOut(chooseSubs(i))).toBe(0)
+    // Against a bench unit, one of them can take his breather.
+    expect(benchOut(chooseSubs({ ...i, oppStarters: 1 }))).toBe(1)
   })
 })

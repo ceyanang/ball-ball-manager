@@ -22,6 +22,8 @@ export interface SubInput {
   energy?: Record<string, number>
   /** The GM planned these players for 0 minutes: they never check in (coach's decision), not even in garbage time. */
   dnp?: string[]
+  /** How many of the opponent's starters are on the floor (missing → treated as a normal 2–3). */
+  oppStarters?: number
 }
 export interface Swap { slot: number; out: string; in: string }
 
@@ -46,6 +48,25 @@ export const SUB = {
   /** Clutch: last minutes of Q4/OT within this margin → no resting swaps. */
   clutchMinutes: 4,
   clutchMargin: 8,
+  /**
+   * Crunch time: the last `crunchMinutes` of Q4 while the game is still winnable (|margin| ≤ clutchMargin +
+   * crunchPerMin·minutes left). The minutes plan stops mattering: rested starters return, and one only comes out
+   * if he is gassed (energy under `crunchGassed`) — for the best-planned bench player, never a deep-bench body.
+   */
+  crunchMinutes: 8,
+  crunchPerMin: 1.25,
+  crunchGassed: 40,
+  /** A sitting starter is ready to come back in crunch time once his energy is back to this. */
+  crunchReady: 55,
+  /**
+   * Outside blowouts the coach never goes below `minStarters` starters on the floor (staggers the rests), and
+   * keeps `minStartersVsStarters` on while the opponent has at least `oppStartersHeavy` of theirs out there.
+   */
+  minStarters: 1,
+  minStartersVsStarters: 2,
+  oppStartersHeavy: 4,
+  /** In-score bonus for a starter when the floor is under `minStarters`. */
+  floorPull: 4,
   /** A swap's score cost is the out-of-position penalty divided by this. */
   posCost: 4,
   /** Energy under which a player on the floor wants a breather, and the points per energy under it. */
@@ -56,9 +77,47 @@ export const SUB = {
   tiredInScale: 5,
 }
 
-/** Is the game decided enough (this late) that the coach rests the starters? */
-export const isBlowout = (period: number, lead: number): boolean =>
-  period === 3 ? lead >= SUB.blowoutQ3 : period >= 4 && lead >= SUB.blowoutQ4
+/**
+ * Is the game decided enough (this late) that the coach rests the starters? In Q4 the bar falls with the clock:
+ * `blowoutQ4` from the 6-minute mark on, a point higher per extra minute before that (pass `remaining`).
+ */
+export const isBlowout = (period: number, lead: number, remaining = 0): boolean =>
+  period === 3 ? lead >= SUB.blowoutQ3 : period >= 4 && lead >= SUB.blowoutQ4 + Math.max(0, remaining - 6)
+
+/** Late in Q4 and still a game: the coach plays to win, not to the minutes plan. */
+export const isCrunch = (period: number, remaining: number, lead: number): boolean =>
+  period === 4 && remaining <= SUB.crunchMinutes && lead <= SUB.clutchMargin + SUB.crunchPerMin * remaining
+
+/**
+ * Crunch-time swaps: ready starters come back for the bench players on the floor, and a gassed starter (not in
+ * the last `clutchMinutes`) gets a breather from the sitter the plan trusts most at his spot.
+ */
+function crunchSwaps(i: SubInput, remaining: number): Swap[] {
+  const en = (id: string) => i.energy?.[id] ?? 100
+  const late = remaining <= SUB.clutchMinutes
+  const ready = i.starters.filter((id) => late || en(id) >= SUB.crunchReady)
+  const swaps = returnStarterSwaps(i.onCourt, ready, i.players)
+  if (late) return swaps
+  const court = [...i.onCourt]
+  for (const w of swaps) court[w.slot] = w.in
+  const used = new Set([...court, ...swaps.map((w) => w.out)])
+  for (let slot = 0; slot < court.length && swaps.length < 2; slot++) {
+    const out = court[slot]
+    if (!i.starters.includes(out) || en(out) >= SUB.crunchGassed) continue
+    let best: string | null = null, bestV = -Infinity
+    for (const id of i.sitting) {
+      if (used.has(id) || !i.players[id] || i.dnp?.includes(id) || i.starters.includes(id)) continue
+      if (en(id) < SUB.tiredIn) continue
+      const v = (i.target[id] ?? 0) + slotFit(i.players[id], SLOTS[Math.min(slot, 4)]) / 10
+      if (v > bestV) { best = id; bestV = v }
+    }
+    if (!best) continue
+    swaps.push({ slot, out, in: best })
+    used.add(best)
+    court[slot] = best
+  }
+  return swaps
+}
 
 /** Each sitting starter replaces the non-starter whose slot he fits best (up to `max` swaps). */
 export function returnStarterSwaps(onCourt: string[], starters: string[], players: Record<string, Player>, max = STARTERS): Swap[] {
@@ -88,15 +147,17 @@ export function chooseSubs(i: SubInput): Swap[] {
   const remaining = i.periodMinutes - i.minuteInPeriod
   const lead = Math.abs(i.margin)
   // Late and close (any overtime minute too): the starters play the finish, no resting.
-  if (lead <= SUB.clutchMargin && (i.period >= 5 || (i.period === 4 && remaining <= SUB.clutchMinutes))) {
-    return returnStarterSwaps(i.onCourt, i.starters, i.players)
-  }
+  if (lead <= SUB.clutchMargin && i.period >= 5) return returnStarterSwaps(i.onCourt, i.starters, i.players)
+  if (isCrunch(i.period, remaining, lead)) return crunchSwaps(i, remaining)
 
   const share = i.gameMinutes > 0 ? i.elapsed / i.gameMinutes : 0
   const ahead = (id: string) => (i.played[id] ?? 0) - (i.target[id] ?? 0) * share
   const isStarter = (id: string) => i.starters.includes(id)
-  const rest = isBlowout(i.period, lead)
+  const rest = isBlowout(i.period, lead, remaining)
   const comeback = i.blowoutSeen && i.period >= 3 && lead < SUB.blowoutReturn
+  // Stagger the rests: outside a blowout at least `minStarters` starters stay on the floor.
+  const want = (i.oppStarters ?? 0) >= SUB.oppStartersHeavy ? SUB.minStartersVsStarters : SUB.minStarters
+  const floor = rest ? 0 : Math.min(want, i.starters.length)
 
   const outScore = (id: string) => {
     const stam = i.players[id]?.ratings.stamina ?? 50
@@ -109,15 +170,17 @@ export function chooseSubs(i: SubInput): Swap[] {
     if (comeback && !isStarter(id)) s += SUB.blowoutShove / 2
     return s
   }
-  const inScore = (id: string) => {
+  const inScore = (id: string, bonus = 0) => {
     if (i.dnp?.includes(id)) return -Infinity
     // A starter who has been rested for the blowout stays out; he only returns once the game tightens.
     if (rest && isStarter(id)) return -Infinity
     let s = -ahead(id) - Math.max(0, SUB.tiredIn - (i.energy?.[id] ?? 100)) / SUB.tiredInScale
     if (rest && !isStarter(id)) s += SUB.blowoutShove / 2
     if (comeback && isStarter(id)) s += SUB.blowoutShove
+    s += bonus
     return s >= SUB.minOwed ? s : -Infinity
   }
+  const startersOn = (court: string[]) => court.filter(isStarter).length
 
   const court = [...i.onCourt]
   const sit = [...i.sitting]
@@ -130,12 +193,17 @@ export function chooseSubs(i: SubInput): Swap[] {
       if (used.has(out)) continue
       const o = outScore(out)
       if (!(o > 0)) continue
+      const on = startersOn(court)
       for (let k = 0; k < sit.length; k++) {
         if (used.has(sit[k])) continue
         const p = i.players[sit[k]]
         if (!p) continue
+        // Never drop below the starter floor; under it, a starter checking in is pulled harder.
+        const after = on - (isStarter(out) ? 1 : 0) + (isStarter(sit[k]) ? 1 : 0)
+        if (after < floor && after <= on) continue
+        const pull = on < floor && isStarter(sit[k]) && !isStarter(out) ? SUB.floorPull : 0
         const pen = OFF_POS_PENALTY[Math.abs(SLOT_IDX[p.pos] - SLOT_IDX[SLOTS[Math.min(slot, 4)]])]
-        const base = o + inScore(sit[k]) - pen / SUB.posCost
+        const base = o + inScore(sit[k], pull) - pen / SUB.posCost
         if (base < SUB.threshold) continue
         const v = base + slotFit(p, SLOTS[Math.min(slot, 4)]) / 100
         if (!best || v > best.v) best = { slot, k, v }

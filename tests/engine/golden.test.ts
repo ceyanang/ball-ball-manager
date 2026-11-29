@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('f5825d24') // re-recorded when elite scorers got the star factor (usage + whistle) and All-Around habits grew
+    expect(hash).toBe('ca0ee04d') // re-recorded when the coach got crunch time + staggered rests (3P base and star usage recalibrated)
   })
 })

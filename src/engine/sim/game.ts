@@ -27,7 +27,7 @@ export const K = {
   closeBase: 0.489,
   postBase: 0.47,
   midBase: 0.377,
-  threeBase: 0.298,
+  threeBase: 0.291,
   shooterK: 0.0038,
   defK: 0.0028,
   defenseStyle: 0.015,
@@ -61,7 +61,7 @@ export const K = {
    * the line instead of sharing the ball evenly with good-not-great teammates.
    */
   starFrom: 90,
-  starUsage: 0.4,
+  starUsage: 0.3,
   starWhistle: 0.25,
 }
 
@@ -520,7 +520,7 @@ export function simGame(
     const c = sides[side]
     if (c.onCourt.length !== STARTERS) return
     const margin = score[side] - score[other(side)]
-    if (isBlowout(periodNo, Math.abs(margin))) c.blowoutSeen = true
+    if (isBlowout(periodNo, Math.abs(margin), periodMinutes - minuteInPeriod)) c.blowoutSeen = true
     const out = fouledOut(c)
     if (out.length) applySwaps(side, foulOutSwaps(c))
     const starters = out.length ? c.starters.filter((id) => !out.includes(id)) : c.starters
@@ -533,6 +533,7 @@ export function simGame(
       period: periodNo, minuteInPeriod, periodMinutes, elapsed, gameMinutes: 48 + OT_MIN * ot, margin, onCourt: c.onCourt,
       sitting, stint: c.stint, played: c.played, target: c.target,
       starters, players, blowoutSeen: c.blowoutSeen, energy, dnp: c.dnp,
+      oppStarters: sides[other(side)].onCourt.filter((id) => sides[other(side)].starters.includes(id)).length,
     }))
     if (c.blowoutSeen && Math.abs(margin) < SUB.blowoutReturn && starters.every((id) => c.onCourt.includes(id))) c.blowoutSeen = false
   }
