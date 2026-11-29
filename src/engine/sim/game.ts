@@ -23,11 +23,11 @@ export const K = {
   tovBase: 0.132,
   stealShare: 0.56,
   commonFoul: 0.07,
-  rimBase: 0.585,
-  closeBase: 0.495,
+  rimBase: 0.578,
+  closeBase: 0.489,
   postBase: 0.47,
-  midBase: 0.382,
-  threeBase: 0.302,
+  midBase: 0.377,
+  threeBase: 0.298,
   shooterK: 0.0038,
   defK: 0.0028,
   defenseStyle: 0.015,
@@ -55,7 +55,18 @@ export const K = {
   rubberCap: 25,
   /** Personal fouls that disqualify a player. */
   foulOut: 6,
+  /**
+   * Star factor: a player's sim `scoring` above `starFrom` (0 → 1 at 99) makes him the go-to option. Usage grows by
+   * up to `starUsage` and his foul-drawing by up to `starWhistle`, so a true 99 scorer takes ~20+ shots and lives at
+   * the line instead of sharing the ball evenly with good-not-great teammates.
+   */
+  starFrom: 90,
+  starUsage: 0.4,
+  starWhistle: 0.25,
 }
+
+/** 0 for an ordinary scorer, rising to 1 at a 99 `scoring` composite. */
+export const starOf = (scoring: number): number => Math.max(0, Math.min(1, (scoring - K.starFrom) / (99 - K.starFrom)))
 
 /**
  * In-game energy (0–100). Everyone tips off fresh; minutes on the floor drain it (slower with a high stamina
@@ -324,6 +335,7 @@ export function simGame(
       // Intangibles is intentionally excluded from raw sim usage/shot formulas (affects OVR only).
       const scoring = bestScore * 0.56 + avgScore * 0.22 + creator * 0.14 + r.shotIQ * 0.08
       const iqTilt = (r.shotIQ - K.pivot) * 0.004
+      const star = starOf(scoring)
 
       // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post
       const wLayup = Math.max(1, r.layup * 0.65 + r.speedWithBall * 0.2 + r.agility * 0.15 - 24) * 0.52
@@ -337,7 +349,7 @@ export function simGame(
       const zm = t.zoneMult
 
       prof[id] = {
-        usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult,
+        usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star),
         handlerW: Math.pow(scoring / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
         rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
         rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
@@ -356,7 +368,7 @@ export function simGame(
         offSpread: 0.11 * (1 - (r.offensiveConsistency - 25) / 80),
         defSpread: 6.5 * (1 - (r.defensiveConsistency - 25) / 80),
         paceSkill: r.speed * 0.5 + r.agility * 0.3 + r.speedWithBall * 0.1 + r.hustle * 0.1 + style.paceDelta,
-        foulDrawMult: t.foulDrawMult,
+        foulDrawMult: t.foulDrawMult * (1 + K.starWhistle * star),
         tovDelta: t.tovDelta,
         assistShareDelta: t.assistShareDelta,
         isSlasherOrForce:

@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('bb193259') // re-recorded when play style habits and in-game boosts started shaping games
+    expect(hash).toBe('f5825d24') // re-recorded when elite scorers got the star factor (usage + whistle) and All-Around habits grew
   })
 })

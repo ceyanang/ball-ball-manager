@@ -188,8 +188,8 @@ export const STYLE_HABITS: Record<PlayStyle, StyleHabits> = {
     assistShareDelta: 0, foulDrawMult: 1.04, stealMult: 1, blockMult: 0.97, rebOffMult: 0.95, rebDefMult: 0.95, paceDelta: 8,
   },
   allAround: {
-    zoneMult: [1, 1, 1, 1, 1, 1, 1], usageMult: 1.02, handlerMult: 1.04, passerMult: 1.05, tovDelta: 0,
-    assistShareDelta: 0, foulDrawMult: 1, stealMult: 1, blockMult: 1, rebOffMult: 1, rebDefMult: 1, paceDelta: 0,
+    zoneMult: [1, 1, 1, 1, 1, 1, 1], usageMult: 1.04, handlerMult: 1.1, passerMult: 1.15, tovDelta: 0,
+    assistShareDelta: 0.01, foulDrawMult: 1.04, stealMult: 1.03, blockMult: 1, rebOffMult: 1.12, rebDefMult: 1.3, paceDelta: 0,
   },
   power: {
     zoneMult: [1.1, 1.08, 1.2, 1.15, 1.3, 0.9, 0.7], usageMult: 1.04, handlerMult: 0.92, passerMult: 0.95, tovDelta: 0.002,
