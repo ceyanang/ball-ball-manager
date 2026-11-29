@@ -5,19 +5,23 @@ import { START_OVR, careerOvr } from './careerOvr'
 
 /**
  * Karma rebirth: after a career ends, the next MyCareer player can start further along. A career that peaked at 99
- * earns the full boost (a rookie who reads 80 instead of 68); a lower peak earns a share of it. The boost is real
+ * earns the full boost (a rookie who reads 80 instead of 68); a lower peak still earns a boost: every finished career
+ * carries at least +KARMA_MIN, and the share grows fastest over the first points above 68 (square-root curve), so a
+ * solid career that never got near 99 still pays off. The boost is real
  * strength: his start ratings sit further toward his max build (the 68 anchor of his Career OVR does not move), so a
  * reborn 80 plays like an 80. Training prices read his growth since draft night, not his boosted OVR, so they stay cheap.
  */
 export const KARMA_START_OVR = 80
 export const KARMA_BOOST = KARMA_START_OVR - START_OVR
+/** The smallest boost any finished career earns, however low it peaked. */
+export const KARMA_MIN = 2
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-/** The starting Career OVR a rebirth earns from a finished career's peak (99 → 80, 68 or lower → 68). */
+/** The starting Career OVR a rebirth earns from a finished career's peak (99 → 80, 84 → 76, 75 → 73, 68 or lower → 70). */
 export function karmaStartOvr(peakOvr: number): number {
   const share = clamp((peakOvr - START_OVR) / (RATING_MAX - START_OVR), 0, 1)
-  return START_OVR + Math.round(KARMA_BOOST * share)
+  return START_OVR + Math.max(KARMA_MIN, Math.floor(KARMA_BOOST * Math.sqrt(share)))
 }
 
 /** The peak Career OVR of a league's finished career, or null if it has no career or it is not over yet. */

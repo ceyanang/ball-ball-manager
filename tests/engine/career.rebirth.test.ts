@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BUILD_TEMPLATES, START_OVR } from '../../src/engine/career/build'
 import { careerOvr } from '../../src/engine/career/careerOvr'
 import { createCareerLeague } from '../../src/engine/career/create'
-import { KARMA_START_OVR, finishedCareerPeak, karmaOf, karmaStartOvr } from '../../src/engine/career/rebirth'
+import { KARMA_MIN, KARMA_START_OVR, finishedCareerPeak, karmaOf, karmaStartOvr } from '../../src/engine/career/rebirth'
 import { scoutedPot } from '../../src/engine/career/scouting'
 import { TRAINING_TIERS, trainingCost } from '../../src/engine/career/training'
 import { RATING_KEYS } from '../../src/engine/player/ratings'
@@ -12,13 +12,17 @@ const make = (t: (typeof BUILD_TEMPLATES)[number], karmaOvr?: number) =>
 const me = (l: ReturnType<typeof make>) => l.players[l.career!.playerId]
 
 describe('karma rebirth', () => {
-  it('a 99 peak earns an 80 start; lower peaks earn a share; 68 or lower earns nothing', () => {
+  it('a 99 peak earns an 80 start; lower peaks still earn a boost, at least +KARMA_MIN', () => {
     expect(karmaStartOvr(99)).toBe(KARMA_START_OVR)
-    expect(karmaStartOvr(68)).toBe(START_OVR)
-    expect(karmaStartOvr(40)).toBe(START_OVR)
+    expect(karmaStartOvr(98)).toBeLessThan(KARMA_START_OVR)
+    expect(karmaStartOvr(68)).toBe(START_OVR + KARMA_MIN)
+    expect(karmaStartOvr(40)).toBe(START_OVR + KARMA_MIN)
     const mid = karmaStartOvr(84)
-    expect(mid).toBeGreaterThan(START_OVR)
+    expect(mid).toBeGreaterThan(START_OVR + KARMA_MIN)
     expect(mid).toBeLessThan(KARMA_START_OVR)
+    // more generous than a straight line for middling peaks, and never shrinking as the peak rises
+    expect(karmaStartOvr(80) - START_OVR).toBeGreaterThan(Math.round((80 - START_OVR) * (KARMA_START_OVR - START_OVR) / (99 - START_OVR)))
+    for (let p = 40; p < 99; p++) expect(karmaStartOvr(p + 1)).toBeGreaterThanOrEqual(karmaStartOvr(p))
   })
 
   it('every template reborn reads 80 on draft night, with stronger real ratings still under his maxes', () => {
