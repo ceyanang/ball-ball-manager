@@ -1,4 +1,5 @@
 import { MAX_SALARY, MIN_SALARY } from '../constants'
+import { scoutedPot } from '../career/scouting'
 import { salaryForPlayer } from '../contracts'
 import { performance } from '../player/progress'
 import { computeStandings } from '../standings'
@@ -9,7 +10,7 @@ import { memo, resultsStamp, rosterStamp } from './cache'
 /** Asking salary (thousands): market rate, youth premium, last season's form and mood. */
 export function askSalary(l: League, p: Player, perf?: Record<string, number>): number {
   let s = salaryForPlayer(p)
-  if (p.age <= 24) s += Math.max(0, p.pot - ovr(p)) * 250
+  if (p.age <= 24) s += Math.max(0, scoutedPot(l, p) - ovr(p)) * 250
   const form = (perf ?? formOf(l))[p.id] ?? 0
   s *= 1 + form * 0.2
   s *= 1 + (50 - p.morale) / 500
@@ -57,7 +58,7 @@ export function playerValue(l: League, p: Player, mode: Mode): number {
   // Contenders care about this season, so age bites far more gently than for a rebuilder playing the long game.
   const ageMult = p.age <= 30 ? 1 : mode === 'contend' ? Math.max(0.3, 1 - 0.065 * (p.age - 30)) : Math.max(0.15, 1 - 0.13 * (p.age - 30))
   const now = talent(o) * ageMult
-  const fut = p.age <= 25 ? (talent(Math.max(o, p.pot)) - talent(o)) * Math.min(1, 0.35 + 0.1 * (25 - p.age)) : 0
+  const fut = p.age <= 25 ? (talent(Math.max(o, scoutedPot(l, p))) - talent(o)) * Math.min(1, 0.35 + 0.1 * (25 - p.age)) : 0
   let v = mode === 'contend' ? now * 1.15 + fut * 0.5 : now * 0.85 + fut * 1.1
   if (p.contract) {
     const years = Math.max(1, p.contract.expires - capSeason(l) + 1)
