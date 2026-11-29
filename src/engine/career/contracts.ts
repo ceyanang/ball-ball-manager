@@ -1,10 +1,11 @@
 import { MAX_SALARY, MIN_SALARY, ROSTER_MAX } from '../constants'
 import { capProblem, capSeason, committed, log, ovr, pname, refreshRotation, teamPlayers, tname, tradesOpen } from '../gm/cap'
-import { askSalary, askYears, strengthOrder } from '../gm/value'
+import { askSalary, askYears, strengthOrder, teamMode } from '../gm/value'
+import { AI_AI_FLOOR, AI_AI_MARGIN, type Asset, assetLabel, assetsValue, executeTrade, packageValue, suggestPackage } from '../gm/trade'
 import { ping } from '../stories/inbox'
 import { clamp, storyRng } from '../stories/state'
 import type { Rng } from '../rng'
-import type { DraftPick, League, Player } from '../types'
+import type { League, Player } from '../types'
 import type { CareerOffer } from './types'
 
 export type { CareerOffer }
@@ -83,22 +84,34 @@ export function suddenMoveChance(l: League): { trade: number; cut: number } {
   const morale = clamp((50 - p.morale) / 50, 0, 1)
   const pay = p.contract ? clamp(p.contract.salary / Math.max(MIN_SALARY, askSalary(l, p)) - 1, 0, 1) : 0
   const crowded = clamp((roster.length - 13) / 2, 0, 1)
+  // A core piece (top-4 on his team, fading out by 8th) is rarely shopped: teams build around their starters.
+  const core = clamp((7 - rank) / 4, 0, 1)
   return {
-    trade: 0.012 + 0.05 * bad + 0.02 * morale + 0.015 * pay + 0.01 * crowded,
+    trade: (0.012 + 0.05 * bad + 0.02 * morale + 0.015 * pay + 0.01 * crowded) * (1 - 0.8 * core),
     cut: 0.001 + 0.03 * bad * bad + 0.01 * morale * bad,
   }
 }
 
-/** The earliest pick of `round` that `teamId` still owns and can trade (its draft slot unused), else the other round. */
-function tradePickBack(l: League, teamId: string, round: 1 | 2): DraftPick | null {
-  const live = (k: DraftPick) => k.ownerId === teamId && (!l.draft || k.season > l.draft.season || l.draft.order.some((s) => s.pickId === k.id && !s.playerId))
-  const best = (r: number) => l.picks.filter((k) => k.round === r && live(k)).sort((a, b) => a.season - b.season)[0]
-  return best(round) ?? best(round === 1 ? 2 : 1) ?? null
+/**
+ * A real offer for him: a CPU team that can put together a package his current team accepts on value (the same bar a
+ * GM trade has to clear), cheapest first, and that the buyer itself still comes out ahead on. Tries teams in a random order; null when nobody bids enough.
+ */
+function fairTrade(l: League, from: string, p: Player, rng: Rng): { to: string; back: Asset[] } | null {
+  const wanted: Asset[] = [{ kind: 'player', id: p.id }]
+  const teams = rng.shuffle(Object.keys(l.teams).filter((id) => id !== from))
+  for (const to of teams.slice(0, 10)) {
+    const back = suggestPackage(l, to, from, wanted)
+    if (!back?.length) continue
+    // The buyer has to want it too, by the same bar CPU-to-CPU trades use.
+    const mode = teamMode(l, to)
+    if (packageValue(l, to, wanted, back, mode) >= assetsValue(l, back, mode) * AI_AI_MARGIN + AI_AI_FLOOR) return { to, back }
+  }
+  return null
 }
 
 /**
  * Rolls the weekly sudden move. A cut leaves him unsigned with a pending contract choice; a trade moves him to another
- * CPU team (who sends their weakest player back if they are full). Returns what happened.
+ * CPU team only when one offers a package his current team values above him (no fair offer, no trade). Returns what happened.
  */
 export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
   const c = l.career
@@ -119,21 +132,14 @@ export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
     return 'cut'
   }
   if (r < chance.cut + chance.trade && tradesOpen(l)) {
-    const candidates = Object.keys(l.teams).filter((id) => id !== from)
-    const to = rng.pick(candidates)
-    const star = Object.values(l.players).filter((q) => q.teamId && ovr(q) > ovr(p)).length < 90
-    const pick = tradePickBack(l, to, star ? 1 : 2)
-    const full = teamPlayers(l, to).length >= ROSTER_MAX
-    const back = full || !pick ? [...teamPlayers(l, to)].sort((a, b) => ovr(a) - ovr(b))[0] ?? null : null
-    p.teamId = to
-    if (back) { back.teamId = from; if (!back.contract) back.contract = { salary: MIN_SALARY, expires: capSeason(l) } }
-    else if (pick) pick.ownerId = from
-    const got = back ? pname(back) : pick ? `their ${pick.season} round-${pick.round} pick` : 'nothing'
+    const deal = fairTrade(l, from, p, rng)
+    if (!deal) return null
+    const { to, back } = deal
+    const got = back.map((a) => assetLabel(l, a)).join(', ')
+    executeTrade(l, { a: from, b: to, aGives: [{ kind: 'player', id: p.id }], bGives: back })
     l.userTeamId = to
     l.teams[to].rotation.auto = true
     refreshRotation(l, to)
-    refreshRotation(l, from)
-    log(l, 'trade', [from, to], back ? [p.id, back.id] : [p.id], `${tname(l, from)} traded ${pname(p)} to ${tname(l, to)} for ${got}.`)
     c.log.push({ season: l.season, text: `Traded to ${tname(l, to)} for ${got}.` })
     ping(l, 'morale', `career-trade-${l.season}-${l.day}`, `You were traded to ${tname(l, to)}`, `${tname(l, from)} sent you to ${tname(l, to)} for ${got}. New city, new role.`)
     c.alert = { kind: 'trade', title: `Traded to ${tname(l, to)}!`, lines: [`${tname(l, from)} sent you to ${tname(l, to)}.`, `Coming back: ${got}.`], fromTeamId: from, toTeamId: to, season: l.season, day: l.day }

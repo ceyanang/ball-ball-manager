@@ -6,6 +6,7 @@ import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../src/en
 import { careerAdvanceOffseason } from '../../src/engine/career/offseason'
 import { MAX_SALARY, MIN_SALARY, ROSTER_MAX } from '../../src/engine/constants'
 import { teamPlayers } from '../../src/engine/gm/cap'
+import { pickValue, playerValue, teamMode } from '../../src/engine/gm/value'
 import { Rng } from '../../src/engine/rng'
 import { simDays, simUntil } from '../../src/engine/season/advance'
 import type { League } from '../../src/engine/types'
@@ -152,5 +153,31 @@ describe('career contracts', () => {
       }
     }
     expect(sawCut && sawTrade).toBe(true)
+  })
+
+  it('a starter is shopped far less than a benchwarmer', () => {
+    const star = active(), scrub = active()
+    for (const p of teamPlayers(star, me(star).teamId!)) if (p.id !== me(star).id) p.ratings = Object.fromEntries(Object.keys(p.ratings).map((k) => [k, 30])) as unknown as typeof p.ratings
+    for (const p of teamPlayers(scrub, me(scrub).teamId!)) if (p.id !== me(scrub).id) p.ratings = Object.fromEntries(Object.keys(p.ratings).map((k) => [k, 99])) as unknown as typeof p.ratings
+    expect(suddenMoveChance(star).trade).toBeLessThan(suddenMoveChance(scrub).trade / 3)
+  })
+
+  it('a trade only happens for a package worth more than him to his old team', () => {
+    const base = active()
+    me(base).morale = 5
+    let seen = 0
+    for (let i = 0; i < 3000 && seen < 3; i++) {
+      const l = structuredClone(base)
+      const before = me(l).teamId!
+      if (rollSuddenMove(l, Rng.fromSeed(i)) !== 'trade') continue
+      seen++
+      const mode = teamMode(base, before)
+      const gave = playerValue(base, base.players[me(l).id], mode)
+      const backIds = Object.values(l.players).filter((q) => q.teamId === before && base.players[q.id]?.teamId !== before)
+      const backPicks = l.picks.filter((k) => k.ownerId === before && base.picks.find((o) => o.id === k.id)!.ownerId !== before)
+      const got = backIds.reduce((t, q) => t + playerValue(base, base.players[q.id], mode), 0) + backPicks.reduce((t, k) => t + pickValue(base, k, mode), 0)
+      expect(got).toBeGreaterThanOrEqual(gave * 0.9)
+    }
+    expect(seen).toBeGreaterThan(0)
   })
 })
