@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { exportSave, listSaves, type SaveMeta } from '../../save/db'
+import { karmaStartOvr } from '../../engine/career/rebirth'
 import { useStore } from '../store'
+import type { RebirthState } from './career/Builder'
 import { SoundPanel } from '../components/SoundPanel'
 
 export function Saves() {
@@ -50,6 +52,12 @@ export function Saves() {
                 <td className="m-act">
                   <div className="row" style={{ justifyContent: 'flex-end', gap: '0.4rem', flexWrap: 'wrap' }}>
                     <button className="btn" disabled={s.id === saveId || busy} onClick={async () => { await load(s.id); navigate('/') }}>{s.id === saveId ? 'Playing' : 'Load'}</button>
+                    {s.careerPeak != null && (
+                      <button className="btn" disabled={busy} title={`Karma rebirth: a new rookie who starts at ${karmaStartOvr(s.careerPeak)} OVR`}
+                        onClick={() => navigate('/career/build', { state: { rebirth: { startOvr: karmaStartOvr(s.careerPeak!), from: s.name } } satisfies RebirthState })}>
+                        🔁 Rebirth ({karmaStartOvr(s.careerPeak)})
+                      </button>
+                    )}
                     <button className="btn btn-danger" disabled={busy} onClick={async () => {
                       if (confirm(`Delete “${s.name}”? This can’t be undone.`)) { await remove(s.id); await refresh() }
                     }}>Delete</button>

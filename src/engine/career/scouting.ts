@@ -1,6 +1,7 @@
 import { GAMES_PER_SEASON } from '../constants'
 import type { League, Player } from '../types'
 import { START_OVR, ovrOf } from './careerOvr'
+import { karmaOf } from './rebirth'
 
 /** How front offices project the MyCareer player's ceiling (his displayed POT stays 99 until 30). */
 export const SCOUT = {
@@ -27,7 +28,7 @@ export function scoutedPot(l: League, p: Player): number {
   if (!p.careerBuild || !c || c.playerId !== p.id || p.age >= 30) return p.pot
   const o = ovrOf(p)
   const seasons = (c.trust?.games ?? 0) / GAMES_PER_SEASON
-  const observed = seasons > 0 ? (o - START_OVR) / seasons : SCOUT.priorRate
+  const observed = seasons > 0 ? (o - START_OVR - karmaOf(p)) / seasons : SCOUT.priorRate
   let rate = (SCOUT.priorRate * SCOUT.priorWeight + observed * seasons) / (SCOUT.priorWeight + seasons)
   const recent = c.trust?.recent ?? []
   if (recent.length) {

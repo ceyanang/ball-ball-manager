@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { BUILD_BUDGET, BUILD_TEMPLATES, CAREER_FLOOR, START_OVR, buildCost, makeBuild, startRatings } from '../../../engine/career/build'
 import { mostLikelyStyle, PLAY_STYLES, STYLE_BLURB, STYLE_EMOJI, STYLE_LABEL, type PlayStyle } from '../../../engine/player/playStyle'
 import { HERITAGES, type Heritage } from '../../../engine/face/heritage'
 import { POSITION_HEIGHT_BOUNDS } from '../../../engine/player/generate'
 import { RATING_GROUPS, RATING_MAX } from '../../../engine/player/ratings'
 import type { Position, Ratings } from '../../../engine/types'
+import { KARMA_START_OVR } from '../../../engine/career/rebirth'
 import { useStore } from '../../store'
 import { ratingColor } from '../../ratingColor'
 
@@ -13,11 +14,17 @@ const POSITIONS: Position[] = ['PG', 'SG', 'SF', 'PF', 'C']
 const randomSeed = () => Math.floor(Math.random() * 1_000_000)
 const feet = (inch: number) => `${Math.floor(inch / 12)}'${inch % 12}"`
 
+/** Route state from a karma rebirth (the Ending screen or the Saves list): the OVR he starts at and whose career earned it. */
+export interface RebirthState { rebirth?: { startOvr: number; from: string } }
+
 /** MyCareer step one: set the maximum of every attribute from a shared point pool. */
 export function Builder() {
   const newCareer = useStore((s) => s.newCareer)
   const busy = useStore((s) => s.busy)
   const navigate = useNavigate()
+  const rebirth = (useLocation().state as RebirthState | null)?.rebirth
+  const startOvr = rebirth ? Math.max(START_OVR, Math.min(KARMA_START_OVR, Math.round(rebirth.startOvr))) : START_OVR
+  const reborn = startOvr > START_OVR
   const [seed] = useState(randomSeed)
   const [templateId, setTemplateId] = useState(BUILD_TEMPLATES[0].id)
   const [pos, setPos] = useState<Position>(BUILD_TEMPLATES[0].pos)
@@ -50,13 +57,21 @@ export function Builder() {
   const setKey = (k: keyof Ratings, v: number) => setMax((m) => ({ ...m, [k]: Math.max(CAREER_FLOOR, Math.min(RATING_MAX, Math.min(v, m[k] + left))) }))
 
   const go = async () => {
-    await newCareer({ seed, name: leagueName.trim() || 'My Career', build: { max, pos, first, last, heritage: heritage || undefined, heightIn, playStyle } })
+    await newCareer({ seed, name: leagueName.trim() || 'My Career', build: { max, pos, first, last, heritage: heritage || undefined, heightIn, playStyle, karmaOvr: reborn ? startOvr : undefined } })
     navigate('/career/draft')
   }
 
   return (
     <div className="stack">
       <h1>MyCareer — build your player</h1>
+      {rebirth && (
+        <div className="panel cb-karma" role="status" style={{ borderColor: 'var(--gold, #ffd23f)' }}>
+          <b>🔁 Karma rebirth</b>{' '}
+          {reborn
+            ? <>— karma from {rebirth.from} carries over. Your rookie starts at <b className="num">{startOvr}</b> instead of {START_OVR}: same build, same 99 ceiling, a head start on the climb, and training stays at rookie prices.</>
+            : <>— {rebirth.from} never climbed past {START_OVR}, so there is no karma to carry over this time. Reach 99 to start the next one at {KARMA_START_OVR}.</>}
+        </div>
+      )}
       <p className="muted" style={{ margin: 0, maxWidth: '62ch' }}>
         Set each attribute’s <b>maximum</b>. You spend every point you have, then you start well below those maxes at 19 and grow into them.
         However you build him, a fully maxed player is a 99.
@@ -97,7 +112,7 @@ export function Builder() {
           <span><b>{build.archetype}</b></span>
           <span title="Points left to spend">Points left <b className="num">{left}</b> / {BUILD_BUDGET}</span>
           <span>Max Career OVR <b className="num">{left === 0 ? 99 : '—'}</b></span>
-          <span>Starts at <b className="num">{START_OVR}</b></span>
+          <span>Starts at <b className="num">{startOvr}</b>{reborn ? ' 🔁' : ''}</span>
         </div>
       </div>
       {RATING_GROUPS.map(([group, entries]) => (

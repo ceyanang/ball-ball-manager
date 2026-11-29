@@ -2,6 +2,7 @@ import { storyRng } from '../stories/state'
 import { impactScore } from './impact'
 import { RATING_LABELS, weightsForRatings } from '../player/ratings'
 import { ovrOf } from './careerOvr'
+import { karmaOf } from './rebirth'
 import type { BoxLine, League, Player, Ratings } from '../types'
 import type { CareerState, GrowthEntry } from './types'
 
@@ -37,7 +38,9 @@ export const COST_STEPS: [number, number][] = [[96, 5], [91, 3.2], [86, 2.2], [8
 /** The cost multiplier at a given Career OVR. */
 export const costMultiplier = (ovr: number): number => COST_STEPS.find(([from]) => ovr >= from)![1]
 /** What `tier` costs him right now: its base cost times the multiplier for his current Career OVR (rounded, at least 1). */
-export const trainingCost = (p: Player, tier: TrainingTier): number => Math.max(1, Math.round(tier.cost * costMultiplier(ovrOf(p))))
+export const trainingCost = (p: Player, tier: TrainingTier): number => Math.max(1, Math.round(tier.cost * costMultiplier(priceOvr(p))))
+/** The OVR training prices read: his Career OVR less any karma-rebirth head start, so a reborn 80 pays rookie prices. */
+export const priceOvr = (p: Player): number => ovrOf(p) - karmaOf(p)
 
 export interface SpEntry { season: number; day: number; amount: number; source: string }
 /** How many recent SP entries are kept for the Development screen. */

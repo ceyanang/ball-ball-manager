@@ -7,8 +7,12 @@ import type { League, Player, Position, Ratings } from '../types'
 import { isValidBuild, makeBuild, startRatings } from './build'
 import { careerOvr } from './careerOvr'
 import { emptyCareer } from './state'
+import { KARMA_START_OVR, rebirthRatings } from './rebirth'
+import { START_OVR } from './careerOvr'
 
-export interface CareerBuildInput { max: Ratings; pos: Position; first: string; last: string; heritage?: Heritage; heightIn: number; playStyle?: PlayStyle }
+export interface CareerBuildInput { max: Ratings; pos: Position; first: string; last: string; heritage?: Heritage; heightIn: number; playStyle?: PlayStyle
+  /** Karma rebirth: the Career OVR he starts at (above 68; see `rebirth.ts`). */
+  karmaOvr?: number }
 
 /** A normal league plus the followed player (undrafted, age 19) and `career` in draft-night status. */
 export function createCareerLeague(opts: { seed: number; name: string; build: CareerBuildInput; season?: number }): League {
@@ -19,12 +23,15 @@ export function createCareerLeague(opts: { seed: number; name: string; build: Ca
   // The player rolls from his own seeded stream so the league itself is exactly the normal one for this seed.
   const base = generatePlayer(Rng.fromSeed((opts.seed ^ 0x6d79c0de) >>> 0), { season, age: 19, pos: b.pos, targetOvr: 60 })
   const careerBuild = makeBuild(b.max, b.pos)
+  const karmaOvr = Math.round(Math.min(KARMA_START_OVR, b.karmaOvr ?? START_OVR))
+  const ratings = karmaOvr > START_OVR ? rebirthRatings(b.max, b.pos, karmaOvr) : startRatings(b.max)
+  if (karmaOvr > START_OVR) careerBuild.karma = karmaOvr - START_OVR
   const p: Player = {
     ...base,
     firstName: b.first.trim() || 'Rookie', lastName: b.last.trim() || 'Hooper',
     heightIn: b.heightIn, pos: b.pos, age: 19, pot: 99,
     faceSeed: b.heritage ? encodeHeritage(base.faceSeed, b.heritage) : base.faceSeed,
-    ratings: startRatings(b.max), careerBuild, teamId: null, contract: null, injury: null, morale: 70, draft: null,
+    ratings, careerBuild, teamId: null, contract: null, injury: null, morale: 70, draft: null,
   }
   p.playStyle = isPlayStyle(b.playStyle) ? b.playStyle : rollPlayStyle(b.pos, p.ratings, hashId(p.id))
   p.ratingHistory = [{ season, ovr: careerOvr(p) }]

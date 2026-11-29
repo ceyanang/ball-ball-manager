@@ -1,13 +1,15 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import type { League } from '../engine/types'
 
-export interface SaveMeta { id: string; name: string; teamName: string; season: number; updatedAt: number }
+/** `careerPeak`: the peak Career OVR of a finished MyCareer (null otherwise; missing on metas written before karma rebirth). */
+export interface SaveMeta { id: string; name: string; teamName: string; season: number; updatedAt: number; careerPeak?: number | null }
 
 import { SaveImportError } from './errors'
 import { migrateLeague } from './migrate'
 import { refreshAiRotations } from '../engine/season/advance'
 import { startOffseason } from '../engine/gm/offseason'
 import { Rng } from '../engine/rng'
+import { finishedCareerPeak } from '../engine/career/rebirth'
 
 export { SaveImportError }
 
@@ -21,7 +23,17 @@ const db = () =>
   }))
 
 export async function listSaves(): Promise<SaveMeta[]> {
-  const rows = (await (await db()).getAll('meta')) as SaveMeta[]
+  const d = await db()
+  const rows = (await d.getAll('meta')) as SaveMeta[]
+  // Metas written before karma rebirth don't know whether their career is over: read each league once and fill it in.
+  for (const m of rows) {
+    if (m.careerPeak !== undefined) continue
+    try {
+      const league = (await d.get('leagues', m.id)) as League | undefined
+      m.careerPeak = league ? finishedCareerPeak(league) : null
+      await d.put('meta', m)
+    } catch { m.careerPeak = null }
+  }
   return rows.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
@@ -44,7 +56,7 @@ export function onSaveWritten(fn: (id: string) => void): () => void {
 export async function writeSave(id: string, league: League): Promise<void> {
   const d = await db()
   const team = league.teams[league.userTeamId]
-  const meta: SaveMeta = { id, name: league.name, teamName: `${team.city} ${team.name}`, season: league.season, updatedAt: Date.now() }
+  const meta: SaveMeta = { id, name: league.name, teamName: `${team.city} ${team.name}`, season: league.season, updatedAt: Date.now(), careerPeak: finishedCareerPeak(league) }
   const tx = d.transaction(['meta', 'leagues'], 'readwrite')
   await Promise.all([tx.objectStore('meta').put(meta), tx.objectStore('leagues').put(league, id), tx.done])
   try { channel?.postMessage({ tab: TAB_ID, id }) } catch { /* another tab simply won't refresh */ }

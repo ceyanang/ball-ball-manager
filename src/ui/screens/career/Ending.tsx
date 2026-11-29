@@ -1,13 +1,18 @@
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { buildSummary } from '../../../engine/career/endings'
+import { KARMA_START_OVR, karmaStartOvr } from '../../../engine/career/rebirth'
 import { useStore } from '../../store'
+import type { RebirthState } from './Builder'
 
 /** The epilogue: a templated ending chosen from the career, plus the numbers it was built from. */
 export function Ending() {
   const league = useStore((s) => s.league)!
+  const navigate = useNavigate()
   const c = league.career
   if (!c || c.status !== 'retired' || !c.ending) return <Navigate to="/" replace />
   const s = buildSummary(league)
+  const karma = karmaStartOvr(s.peakOvr)
+  const rebirth = () => navigate('/career/build', { state: { rebirth: { startOvr: karma, from: s.name } } satisfies RebirthState })
   return (
     <div className="stack cd-ending" style={{ maxWidth: '40rem' }}>
       <h1>{c.ending.title}</h1>
@@ -21,10 +26,19 @@ export function Ending() {
         <span>Peak Career OVR <b className="num">{s.peakOvr}</b></span>
         <span>All-League <b className="num">{s.allLeague}</b></span>
       </div>
+      <div className="panel stack cd-karma" style={{ gap: '0.4rem' }}>
+        <b>🔁 Karma rebirth</b>
+        <span className="muted">
+          {karma >= KARMA_START_OVR
+            ? `He reached ${s.peakOvr}. Your next rookie starts at ${karma} OVR instead of 68.`
+            : `Peak ${s.peakOvr} earns a rookie who starts at ${karma} OVR. Reach 99 to start at ${KARMA_START_OVR}.`}
+        </span>
+        <button className="btn btn-primary" onClick={rebirth}>🔁 Rebirth</button>
+      </div>
       <div className="row cd-actions" style={{ flexWrap: 'wrap' }}>
         <Link className="btn" to={`/player/${c.playerId}`}>His player page</Link>
         <Link className="btn" to="/history">League history</Link>
-        <Link className="btn btn-primary" to="/new">Start a new game</Link>
+        <Link className="btn" to="/new">Start a new game</Link>
       </div>
     </div>
   )

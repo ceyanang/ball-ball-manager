@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { ovrOf } from '../../../engine/career/careerOvr'
 import {
-  COST_STEPS, MOMENTS_PER_SP, PERF_CAP, PERF_STEP, TRAINING_GROUPS, TRAINING_TIERS, bestTraining, buyTraining, canTrain, costMultiplier, trainingCost, describeGrowth, groupRoom, spOf,
+  COST_STEPS, MOMENTS_PER_SP, PERF_CAP, PERF_STEP, TRAINING_GROUPS, TRAINING_TIERS, bestTraining, buyTraining, priceOvr, canTrain, costMultiplier, trainingCost, describeGrowth, groupRoom, spOf,
   type TrainingGroup, type TrainingTier,
 } from '../../../engine/career/training'
 import { RATING_LABELS } from '../../../engine/player/ratings'
 import type { GrowthEntry } from '../../../engine/career/types'
+import { karmaOf } from '../../../engine/career/rebirth'
 import { useStore } from '../../store'
 import { ratingColor } from '../../ratingColor'
 import { ovrBySeason } from './careerUi'
@@ -22,9 +23,10 @@ export function Development() {
   if (!c) return <Navigate to="/" replace />
   const p = league.players[c.playerId]
   const sp = spOf(c)
-  const mult = costMultiplier(ovrOf(p))
+  const mult = costMultiplier(priceOvr(p))
+  const karma = karmaOf(p)
   const best = useMemo(() => bestTraining(league), [league])
-  const nextStep = [...COST_STEPS].reverse().find(([from]) => from > ovrOf(p))
+  const nextStep = [...COST_STEPS].reverse().find(([from]) => from > priceOvr(p))
   const startOvr = p.ratingHistory.find((h) => h.season === league.season)?.ovr
   const seasonDelta = startOvr === undefined ? 0 : ovrOf(p) - startOvr
   const bySeason = ovrBySeason(p, league.season)
@@ -125,7 +127,7 @@ export function Development() {
       </div>
 
       <div className="muted dev-blurb">
-        {mult > 1 ? `Costs are ×${mult} at your level. ` : ''}Costs rise as you climb{nextStep ? `: ×${nextStep[1]} at ${nextStep[0]}+` : ''}.
+        {mult > 1 ? `Costs are ×${mult} at your level. ` : ''}Costs rise as you climb{nextStep ? `: ×${nextStep[1]} at ${nextStep[0] + karma}+` : ''}.{karma ? ` 🔁 Karma rebirth: prices follow your growth, not your +${karma} head start.` : ''}
       </div>
 
       <div className="panel stack" style={{ gap: '0.4rem' }}>
