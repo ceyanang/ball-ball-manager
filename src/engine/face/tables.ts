@@ -93,6 +93,38 @@ function baseHairWeights(h: Heritage, skin: number): W {
   }
 }
 
+// New art (46-69): 46-51 textured, 52-57 straight, 58-63 slick/curly/wavy, 64-69 light-hair friendly. All drawn to sit on round and square heads.
+const NEW_HAIR_TEXTURED = w({ 46: 5, 47: 3, 48: 3, 49: 4, 50: 3, 51: 4 })
+const NEW_HAIR_ASIAN = w({ 52: 4, 53: 5, 54: 2, 55: 3, 56: 3, 57: 4 })
+const NEW_HAIR_LATINO = w({ 58: 4, 59: 2, 60: 3, 61: 4, 62: 2, 63: 3 })
+const NEW_HAIR_EUROPEAN = w({ 64: 3, 65: 3, 66: 4, 67: 4, 68: 2, 69: 3 })
+
+/** Weights over the new hairstyles only (indices 46-69), by heritage; american leans on skin tone like `hairWeights`. */
+export function newHairWeights(h: Heritage, skin: number): W {
+  switch (h) {
+    case 'african': return NEW_HAIR_TEXTURED
+    case 'asian': return NEW_HAIR_ASIAN
+    case 'latino': return NEW_HAIR_LATINO
+    case 'european': return NEW_HAIR_EUROPEAN
+    default:
+      if (skin >= 8) return blend(NEW_HAIR_TEXTURED, NEW_HAIR_EUROPEAN, 0.1)
+      if (skin >= 6) return blend(NEW_HAIR_TEXTURED, NEW_HAIR_LATINO, 0.4)
+      if (skin >= 4) return blend(NEW_HAIR_LATINO, NEW_HAIR_EUROPEAN, 0.5)
+      return blend(NEW_HAIR_EUROPEAN, NEW_HAIR_TEXTURED, 0.04)
+  }
+}
+
+const sumW = (t: W) => Object.values(t.map).reduce((a, b) => a + b, 0)
+/** Old + new hairstyles together (new ones carry `share` of the total): used by the customizer's randomizer. */
+export function extendedHairWeights(h: Heritage, skin: number, head: number, share = 0.35): W {
+  const old = hairWeights(h, skin, head)
+  const added = newHairWeights(h, skin)
+  const scale = (sumW(old) * share) / (1 - share) / sumW(added)
+  const map = { ...old.map }
+  for (const [k, v] of Object.entries(added.map)) map[Number(k)] = v * scale
+  return { map, rest: 0 }
+}
+
 /** Natural colours are 0-6; 8-11 are dyes (~2% total). */
 const DYES = { 8: 0.5, 9: 0.5, 10: 0.5, 11: 0.5 }
 export function hairColorWeights(h: Heritage, skin: number): W {

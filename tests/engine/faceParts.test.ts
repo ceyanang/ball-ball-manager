@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FACE_VARIANTS } from '../../src/engine/face/face'
-import { eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, skinWeights } from '../../src/engine/face/tables'
+import { extendedHairWeights, newHairWeights, eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, skinWeights } from '../../src/engine/face/tables'
 import { HERITAGES } from '../../src/engine/face/heritage'
 import { Accessory, Brows, Ears, Eyes, FacialHair, Hair, Mouth, Nose } from '../../src/ui/face/parts'
 
@@ -41,6 +41,30 @@ describe('tables only reference real variants', () => {
     for (const h of ['asian', 'african', 'latino', 'european'] as const) {
       const newHair = Object.entries(hairWeights(h, 8).map).filter(([i, x]) => Number(i) >= 22 && x > 0)
       expect(newHair.length).toBeGreaterThanOrEqual(2)
+    }
+  })
+})
+
+describe('hairstyles 46-69', () => {
+  it('every hairstyle draws at every recede amount', () => {
+    expect(FACE_VARIANTS.hair).toBe(70)
+    for (let v = 46; v < 70; v++)
+      for (const recede of [0, 0.5, 0.9, 1]) expect(render(createElement(Hair, { v, color: '#222', recede }))).toContain('path')
+  })
+  it('newHairWeights only names 46-69 and gives each heritage and skin real choice', () => {
+    for (const h of HERITAGES) for (const skin of [0, 4, 8, 11]) {
+      const t = newHairWeights(h, skin)
+      const live = Object.entries(t.map).filter(([, x]) => x > 0)
+      expect(live.length).toBeGreaterThanOrEqual(4)
+      for (const [i] of live) { expect(Number(i)).toBeGreaterThanOrEqual(46); expect(Number(i)).toBeLessThanOrEqual(69) }
+    }
+  })
+  it('extendedHairWeights mixes old and new styles in range', () => {
+    for (const h of HERITAGES) {
+      const t = extendedHairWeights(h, 5, 0)
+      expect(Object.keys(t.map).some((i) => Number(i) >= 46)).toBe(true)
+      expect(Object.keys(t.map).some((i) => Number(i) < 46)).toBe(true)
+      for (const i of Object.keys(t.map)) expect(Number(i)).toBeLessThan(FACE_VARIANTS.hair)
     }
   })
 })
