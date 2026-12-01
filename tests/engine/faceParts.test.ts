@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FACE_VARIANTS } from '../../src/engine/face/face'
-import { extendedFacialHairWeights, newFacialHairWeights, extendedHairWeights, newHairWeights, eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, skinWeights } from '../../src/engine/face/tables'
+import { NEW_PART_START, newPartWeights, extendedFacialHairWeights, newFacialHairWeights, extendedHairWeights, newHairWeights, eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, skinWeights } from '../../src/engine/face/tables'
 import { HERITAGES } from '../../src/engine/face/heritage'
 import { Accessory, Brows, Ears, Eyes, FacialHair, Hair, Mouth, Nose } from '../../src/ui/face/parts'
 
@@ -85,5 +85,21 @@ describe('beards 14-25', () => {
       for (const i of Object.keys(ext.map)) expect(Number(i)).toBeLessThan(26)
     }
     expect(seen.size).toBe(HERITAGES.length)
+  })
+})
+
+describe('new head, eye, nose, mouth, brow and accessory art', () => {
+  it('variant counts match the targets', () => {
+    expect(FACE_VARIANTS).toMatchObject({ head: 11, eyes: 14, nose: 14, mouth: 15, brows: 11, accessory: 20, ears: 3, skin: 12 })
+  })
+  it('newPartWeights names only the new indices of each part', () => {
+    for (const h of HERITAGES) {
+      const t = newPartWeights(h)
+      for (const part of Object.keys(NEW_PART_START) as (keyof typeof NEW_PART_START)[]) {
+        const live = Object.entries(t[part].map).filter(([, x]) => x > 0)
+        expect(live.length).toBeGreaterThanOrEqual(3)
+        for (const [i] of live) { expect(Number(i)).toBeGreaterThanOrEqual(NEW_PART_START[part]); expect(Number(i)).toBeLessThan(FACE_VARIANTS[part]) }
+      }
+    }
   })
 })

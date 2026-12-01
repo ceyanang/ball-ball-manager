@@ -13,6 +13,9 @@ export const HEADS = [
   'M23,44 Q23,18 50,18 Q77,18 77,44 Q77,70 50,87 Q23,70 23,44 Z',
   'M30,19 L70,19 Q80,19 79,32 L77,62 Q75,86 50,87 Q25,86 23,62 L21,32 Q20,19 30,19 Z',
   'M50,18 C72,18 80,36 78,54 C76,74 64,87 50,87 C36,87 24,74 22,54 C20,36 28,18 50,18 Z',
+  'M50,18 C66,18 76,32 76,52 C76,74 63,86 50,86 C37,86 24,74 24,52 C24,32 34,18 50,18 Z',
+  'M50,19 C70,19 80,36 80,56 C80,76 66,87 50,87 C34,87 20,76 20,56 C20,36 30,19 50,19 Z',
+  'M50,17 C66,17 75,30 75,50 C75,70 66,82 58,90 L42,90 C34,82 25,70 25,50 C25,30 34,17 50,17 Z',
 ]
 
 export function Ears({ v, skin }: { v: number; skin: string }) {
@@ -40,6 +43,9 @@ export function Eyes({ v, color }: { v: number; color: string }) {
     case 4: return pair((x) => <g>{white(x, 5, 4)}{iris(x, 2.8)}{pupil(x, 1.3)}<circle cx={x + 1} cy={50} r={0.7} fill="#fff" /></g>)
     case 5: return pair((x) => <g><path d={`M${x - 5},51 Q${x},46.5 ${x + 5},51 Q${x},54 ${x - 5},51 Z`} fill="#fff" stroke={OUTLINE} strokeWidth={1} />{iris(x, 2.1)}{pupil(x, 1)}</g>)
     case 6: return pair((x) => <path d={`M${x - 4.5},52 Q${x},47.5 ${x + 4.5},52`} fill="none" stroke={OUTLINE} strokeWidth={1.8} strokeLinecap="round" />)
+    case 11: return pair((x) => <g>{white(x, 5.2, 4.4)}{iris(x, 3.3)}{pupil(x, 1.5)}<circle cx={x + 1.2} cy={49.6} r={0.9} fill="#fff" /></g>)
+    case 12: return pair((x) => <g>{white(x, 4.8, 2.6)}{iris(x, 2.2, 0.5)}{pupil(x, 1, 0.5)}<path d={`M${x - 5.2},50.6 Q${x},48.4 ${x + 5.2},50.6`} fill="none" stroke={OUTLINE} strokeWidth={1.8} strokeLinecap="round" /></g>)
+    case 13: return pair((x) => <g>{white(x, 4.6, 3)}{iris(x, 2.3)}{pupil(x, 1.1)}<path d={`M${x - 4.4},56.2 Q${x},58.4 ${x + 4.4},56.2`} fill="none" stroke={OUTLINE} strokeWidth={0.9} opacity={0.6} strokeLinecap="round" /></g>)
     case 8: case 9: case 10: {
       // Soft almond shapes. 8: slightly narrower, gently upturned outer corner. 9: narrower still with a calm lid. 10: softly downturned.
       const up = v === 10 ? -1 : 1
@@ -79,6 +85,9 @@ export function Brows({ v, color }: { v: number; color: string }) {
     case 4: return <g {...s} strokeWidth={2.4}><path d="M33,42 L45,45.5" /><path d="M55,45.5 L67,42" /></g>
     case 5: return <g {...s} strokeWidth={2.8}><path d="M33,44 Q41,41 50,44 Q59,41 67,44" /></g>
     case 6: return <g {...s} strokeWidth={2.6}><path d="M33,46 L45,42" /><path d="M55,42 L67,46" /></g>
+    case 8: return <g {...s} strokeWidth={1.7}><path d="M33,43 Q39,36.5 45,42" /><path d="M55,42 Q61,36.5 67,43" /></g>
+    case 9: return <g {...s} strokeWidth={4.2}><path d="M33,44.5 L45,44.5" /><path d="M55,44.5 L67,44.5" /></g>
+    case 10: return <g {...s} strokeWidth={2.4}><path d="M33,45 L45,45" /><path d="M55,43 Q61,37.5 67,42" /></g>
     default: return <g {...s} strokeWidth={3}><path d="M33,43 Q39,40 45,43" /><path d="M55,43 Q61,40 67,43" /><path d="M35,46 L43,46" strokeWidth={1} /></g>
   }
 }
@@ -96,6 +105,9 @@ export function Nose({ v, skin }: { v: number; skin: string }) {
     case 7: return <path {...s} d="M45,64 Q50,60 55,64" />
     case 9: return <g {...s}><path d="M47,63.5 Q50,66 53,63.5" /><circle cx={50} cy={61.5} r={3} fill="none" opacity={0.7} /></g>
     case 10: return <g {...s}><path d="M44.5,63 Q47,60 50,62 Q53,60 55.5,63" /><path d="M46,64.5 Q50,66.5 54,64.5" /></g>
+    case 11: return <g {...s}><path d="M43,62 Q50,67 57,62" /><path d="M45,63 L43,60.5 M55,63 L57,60.5" /></g>
+    case 12: return <g {...s}><circle cx={50} cy={61.5} r={2.6} /><circle cx={48.4} cy={62.6} r={0.5} fill={OUTLINE} /><circle cx={51.6} cy={62.6} r={0.5} fill={OUTLINE} /></g>
+    case 13: return <path {...s} d="M50,52 L50,60 Q55,64 49,65" />
     default: return <g {...s}><path d="M50,54 L50,62" /><path d="M46,64 Q50,67 54,64" /></g>
   }
 }
@@ -114,6 +126,9 @@ export function Mouth({ v }: { v: number }) {
     case 8: return <g><path {...s} d="M42,72 Q50,78 58,72" /><path {...s} d="M58,72 L60,70" /></g>
     case 10: return <path d="M41,71.5 Q50,68.5 59,71.5 Q50,79.5 41,71.5 Z" fill="#8e4a45" fillOpacity={0.55} stroke={OUTLINE} strokeWidth={1.3} strokeLinejoin="round" />
     case 11: return <path {...s} d="M43,73 Q50,75 57,72.5" strokeWidth={1.4} />
+    case 12: return <path d="M41,70 Q50,77 59,69 Z" fill="#fff" stroke={OUTLINE} strokeWidth={1.3} strokeLinejoin="round" />
+    case 13: return <path d="M46,73 Q50,71 54,73 Q50,75.5 46,73 Z" fill="#7a2e2e" stroke={OUTLINE} strokeWidth={1.1} strokeLinejoin="round" />
+    case 14: return <path d="M41,72 Q45,68.5 50,70.5 Q55,68.5 59,72 Q50,78 41,72 Z" fill="#8e4a45" fillOpacity={0.6} stroke={OUTLINE} strokeWidth={1.2} strokeLinejoin="round" />
     default: return <g><path d="M42,71 Q50,79 58,71 Z" fill="#fff" stroke={OUTLINE} strokeWidth={1.3} strokeLinejoin="round" /><path d="M46,75 L54,75" stroke={OUTLINE} strokeWidth={0.8} /></g>
   }
 }
@@ -258,6 +273,12 @@ export function Accessory({ v, team }: { v: number; team: { primary: string; sec
     case 11: return <g fill="#111"><rect x={30} y={57} width={9} height={2.6} rx={1} /><rect x={61} y={57} width={9} height={2.6} rx={1} /></g>
     case 12: return <g><path d="M24,46 L76,46" stroke={OUTLINE} strokeWidth={2} /><path d="M29,45 L47,45 L46,56 Q38,60 31,56 Z M71,45 L53,45 L54,56 Q62,60 69,56 Z" fill="#161a24" stroke={OUTLINE} strokeWidth={1.2} /><path d="M33,48 L40,48" stroke="#fff" strokeOpacity={0.5} strokeWidth={1.2} /></g>
     case 13: return <g><rect x={58} y={60} width={13} height={6} rx={2} fill="#f2d3a8" stroke={OUTLINE} strokeWidth={0.9} transform="rotate(-18 64 63)" /><path d="M62,61 L62,65 M66,60 L66,64" stroke="#c99a6a" strokeWidth={0.8} /></g>
+    case 14: return <g fill="#111"><rect x={34} y={55.5} width={10} height={2.4} rx={1} /><rect x={56} y={55.5} width={10} height={2.4} rx={1} /></g>
+    case 15: return <g fill="none" stroke="#b5656a" strokeWidth={1.5} strokeLinecap="round"><path d="M60,34 L66,48" /><path d="M58.5,39 L63,37.5 M60.5,43.5 L65,42 M62,47 L66.5,45.5" strokeWidth={0.9} /></g>
+    case 16: return <g fill="none" stroke="#ffd84a" strokeWidth={1.4}><circle cx={21.5} cy={65} r={3.4} /><circle cx={78.5} cy={65} r={3.4} /></g>
+    case 17: return <g stroke={OUTLINE} strokeWidth={1.2} strokeLinejoin="round"><path d="M76,34 L91,55 L84,57 L73,43 Z" fill={team.primary} /><path d="M22,46 Q21,12 50,12 Q79,12 78,46 Q64,31 50,31 Q36,31 22,46 Z" fill={team.primary} /><path d="M50,14 L50,30" stroke={team.secondary} strokeWidth={1} /></g>
+    case 18: return <g stroke={OUTLINE} strokeWidth={1}><rect x={21} y={28} width={58} height={9} rx={3} fill={team.primary} />{[28, 36, 44, 52, 60, 68].map((x) => <circle key={x} cx={x} cy={32.5} r={1.1} fill={team.secondary} stroke="none" />)}<path d="M78,33 L88,28 L88,40 Z" fill={team.primary} /></g>
+    case 19: return <g stroke={OUTLINE} strokeWidth={1}><rect x={20} y={26} width={60} height={11} rx={4} fill={team.primary} /><rect x={20} y={30} width={60} height={3} fill={team.secondary} stroke="none" /></g>
     case 10: return <path d="M22,36 Q22,14 50,13 Q78,14 78,36 Q50,30 22,36 Z M76,30 L86,36 L80,40 Z" fill={team.primary} stroke={OUTLINE} strokeWidth={1.2} />
     default: return null
   }

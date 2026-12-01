@@ -180,3 +180,19 @@ export function extendedFacialHairWeights(h: Heritage, share = 0.35): W {
   for (const [k, v] of Object.entries(added.map)) map[Number(k)] = v * scale
   return { map, rest: 0 }
 }
+
+export type NewPart = 'head' | 'eyes' | 'nose' | 'mouth' | 'brows' | 'accessory'
+/** Where each part's new art starts (the old variant count); new indices run to `FACE_VARIANTS[part] - 1`. */
+export const NEW_PART_START: Record<NewPart, number> = { head: 8, eyes: 11, nose: 11, mouth: 12, brows: 8, accessory: 14 }
+
+/** Weights over the new indices of head, eyes, nose, mouth, brows and accessories. Asian faces lean toward the soft, sleepy eye. */
+export function newPartWeights(h: Heritage): Record<NewPart, W> {
+  return {
+    head: w({ 8: 1, 9: 1, 10: 1 }),
+    eyes: h === 'asian' ? w({ 11: 0.3, 12: 3, 13: 1 }) : w({ 11: 1, 12: 1, 13: 1 }),
+    nose: w({ 11: 1, 12: 1, 13: 1 }),
+    mouth: w({ 12: 1, 13: 1, 14: 1 }),
+    brows: w({ 8: 1, 9: 1, 10: 1 }),
+    accessory: w({ 14: 1, 15: 1, 16: 1, 17: 1, 18: 1, 19: 1 }),
+  }
+}
