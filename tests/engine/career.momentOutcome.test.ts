@@ -10,6 +10,24 @@ const name = (id: string) => id.toUpperCase()
 const fg = (player: string, made: boolean, three = false): PlayEvent => ({ k: 'fg', period: 1, t: 0.5, side: 'home', player, made, three, home: 0, away: 0 })
 const ft = (player: string, made: boolean): PlayEvent => ({ k: 'ft', period: 1, t: 0.5, side: 'home', player, made, home: 0, away: 0 })
 
+const tov = (player: string): PlayEvent => ({ k: 'tov', period: 1, t: 0.5, side: 'home', player })
+const stl = (player: string): PlayEvent => ({ k: 'stl', period: 1, t: 0.5, side: 'away', player })
+
+describe('momentOutcome: failure endings', () => {
+  it('calls a picked-off pass, a strip and a charge', () => {
+    const steal = momentOutcome([tov('me'), stl('thief')], 0, { kind: 'pass', shooter: 'me', zone: 'three', ending: 'steal' }, 'me', name)
+    expect(steal).toMatchObject({ good: false, endAt: 1 })
+    expect(steal!.text).toContain('THIEF')
+    expect(steal!.text.toLowerCase()).toContain('picked off')
+    const strip = momentOutcome([tov('me'), stl('thief')], 0, { kind: 'drive', shooter: 'me', zone: 'layup', ending: 'strip' }, 'me', name)
+    expect(strip).toMatchObject({ good: false, endAt: 1 })
+    expect(strip!.text.toLowerCase()).toContain('stripped')
+    const charge = momentOutcome([tov('me')], 0, { kind: 'drive', shooter: 'me', zone: 'layup', ending: 'charge' }, 'me', name)
+    expect(charge).toMatchObject({ good: false, endAt: 0 })
+    expect(charge!.text.toLowerCase()).toContain('charge')
+  })
+})
+
 describe('momentOutcome', () => {
   it('calls a dunk, a miss, a block, a foul, an and-one and a dime', () => {
     const dunk: MomentPlay = { kind: 'drive', shooter: 'me', zone: 'driveDunk' }

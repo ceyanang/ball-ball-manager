@@ -73,6 +73,13 @@ const MISSED: Record<ShotZone, string> = {
  */
 export function momentOutcome(log: PlayEvent[], at: number, play: MomentPlay, youId: string, name: (id: string) => string): MomentOutcome | null {
   const first = log[at]
+  if (play.ending && first?.k === 'tov' && first.player === play.shooter) {
+    const by = log[at + 1]?.k === 'stl' ? (log[at + 1] as { player: string }).player : null
+    const end = by ? at + 1 : at
+    if (play.ending === 'charge') return { text: '🚧 Charge! You run over the defender', good: false, endAt: end }
+    if (play.ending === 'strip') return { text: `🖐️ Stripped on the drive${by ? ` by ${name(by)}` : ''}`, good: false, endAt: end }
+    return { text: `🪤 Your pass is picked off${by ? ` by ${name(by)}` : ''}`, good: false, endAt: end }
+  }
   if (!first || (first.k !== 'fg' && first.k !== 'ft') || first.player !== play.shooter) return null
   const you = play.shooter === youId
   const who = you ? 'You' : name(play.shooter)
