@@ -19,8 +19,8 @@ const v15 = () => {
 describe('v15 → v16 play style migration', () => {
   it('gives every player (retired and free agents too) a valid style', () => {
     const m = migrateLeague(v15())
-    expect(CURRENT_VERSION).toBe(16)
-    expect(m.version).toBe(16)
+    expect(CURRENT_VERSION).toBe(17)
+    expect(m.version).toBe(17)
     for (const p of Object.values(m.players)) expect(isPlayStyle(p.playStyle)).toBe(true)
   })
   it('is stable across repeated loads of the same save', () => {
@@ -31,7 +31,7 @@ describe('v15 → v16 play style migration', () => {
     for (const id of Object.keys(a.players)) expect(again.players[id].playStyle).toBe(a.players[id].playStyle)
   })
   it('new leagues are already version 16', () => {
-    expect(createLeague({ seed: 1, userTeamIndex: 0, name: 'N' }).version).toBe(16)
+    expect(createLeague({ seed: 1, userTeamIndex: 0, name: 'N' }).version).toBe(17)
   })
 })
 

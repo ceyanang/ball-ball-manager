@@ -12,9 +12,10 @@ import { emptyEvents } from '../engine/events/state'
 import { emptyRivalry } from '../engine/rivals/state'
 import { backfillHeritage } from '../engine/face/backfill'
 import { liftToFloor, rebudgetBuild } from '../engine/career/build'
+import { lookOf, normalizeLook } from '../engine/face/look'
 import { backfillPlayStyles, isPlayStyle } from '../engine/player/playStyle'
 
-export const CURRENT_VERSION = 16
+export const CURRENT_VERSION = 17
 
 const clampRating = (v: number) => Math.max(RATING_MIN, Math.min(RATING_MAX, Math.round(v)))
 const numOr = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
@@ -208,6 +209,7 @@ export function migrateLeague(raw: any): League {
     if (raw.players && typeof raw.players === 'object') raw.players = Object.fromEntries(Object.entries(raw.players).map(([id, p]) => [id, p && typeof p === 'object' ? { ...(p as object) } : p]))
     backfillPlayStyles(raw)
   }
+  if (raw?.version === 16) raw = { ...raw, version: 17 } // chosen faces: Player.face is optional, nothing to add
   if (raw?.version !== CURRENT_VERSION)
     throw new SaveImportError(`This save is version ${String(raw?.version)}, but this app reads versions 1–${CURRENT_VERSION}.`)
   if (!Array.isArray(raw.favoritePlayerIds)) raw = { ...raw, favoritePlayerIds: [] }
@@ -215,6 +217,15 @@ export function migrateLeague(raw: any): League {
   if (raw.players && typeof raw.players === 'object' && !Array.isArray(raw.players) && Object.values(raw.players).some((p) => p && typeof p === 'object' && !isPlayStyle((p as { playStyle?: unknown }).playStyle))) {
     raw = { ...raw, players: Object.fromEntries(Object.entries(raw.players).map(([id, p]) => [id, p && typeof p === 'object' ? { ...(p as object) } : p])) }
     backfillPlayStyles(raw)
+  }
+  // A saved face (MyCareer look) is clamped into range; anything that isn't an object is dropped (idempotent).
+  if (raw.players && typeof raw.players === 'object' && !Array.isArray(raw.players) && Object.values(raw.players).some((p) => p && typeof p === 'object' && 'face' in (p as object))) {
+    raw = { ...raw, players: Object.fromEntries(Object.entries(raw.players).map(([id, p]) => {
+      if (!p || typeof p !== 'object' || !('face' in p)) return [id, p]
+      const { face, ...rest } = p as { face?: unknown; faceSeed?: number }
+      if (typeof face !== 'object' || face === null || Array.isArray(face) || typeof rest.faceSeed !== 'number') return [id, rest]
+      return [id, { ...rest, face: normalizeLook(face, lookOf({ faceSeed: rest.faceSeed })) }]
+    })) }
   }
   if (!Array.isArray(raw.progress)) raw = { ...raw, progress: [] }
   if (raw.career === undefined) raw = { ...raw, career: null }

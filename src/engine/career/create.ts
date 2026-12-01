@@ -1,6 +1,7 @@
 import { createLeague } from '../league/create'
 import { Rng } from '../rng'
 import { encodeHeritage, type Heritage } from '../face/heritage'
+import { lookOf, normalizeLook, type FaceLook } from '../face/look'
 import { generatePlayer } from '../player/generate'
 import { hashId, isPlayStyle, rollPlayStyle, type PlayStyle } from '../player/playStyle'
 import type { League, Player, Position, Ratings } from '../types'
@@ -10,7 +11,7 @@ import { emptyCareer } from './state'
 import { KARMA_START_OVR, rebirthRatings } from './rebirth'
 import { START_OVR } from './careerOvr'
 
-export interface CareerBuildInput { max: Ratings; pos: Position; first: string; last: string; heritage?: Heritage; heightIn: number; playStyle?: PlayStyle
+export interface CareerBuildInput { max: Ratings; pos: Position; first: string; last: string; heritage?: Heritage; look?: FaceLook; heightIn: number; playStyle?: PlayStyle
   /** Karma rebirth: the Career OVR he starts at (above 68; see `rebirth.ts`). */
   karmaOvr?: number }
 
@@ -33,6 +34,7 @@ export function createCareerLeague(opts: { seed: number; name: string; build: Ca
     faceSeed: b.heritage ? encodeHeritage(base.faceSeed, b.heritage) : base.faceSeed,
     ratings, careerBuild, teamId: null, contract: null, injury: null, morale: 70, draft: null,
   }
+  if (b.look) p.face = normalizeLook(b.look, lookOf(p))
   p.playStyle = isPlayStyle(b.playStyle) ? b.playStyle : rollPlayStyle(b.pos, p.ratings, hashId(p.id))
   p.ratingHistory = [{ season, ovr: careerOvr(p) }]
   league.players[p.id] = p
