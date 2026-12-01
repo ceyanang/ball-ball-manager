@@ -113,4 +113,26 @@ describe('situation prompts in simGame', () => {
   it('auto games never pause', () => {
     for (const { star, t } of startersAt('PF', 3)) expect(() => sim(star, t, 5, [], true)).not.toThrow()
   })
+
+  it('anti-spam: auto picks are spread across answers for every position, differ by build, and prompts stay at a sane count', () => {
+    const tops: Record<string, string> = {}
+    for (const pos of ['PG', 'SG', 'SF', 'PF', 'C'] as Position[]) {
+      const count: Record<string, number> = {}
+      let all = 0, games = 0
+      for (const { star, t } of startersAt(pos, 4)) {
+        for (let s = 0; s < 5; s++) {
+          const plays: MomentPlay[] = []
+          sim(star, t, s, [], true, l.players, plays)
+          games++
+          for (const x of plays) { all++; const k = x.kind === 'pass' ? 'pass' : `${x.kind}:${x.zone}`; count[k] = (count[k] ?? 0) + 1 }
+        }
+      }
+      const top = Math.max(...Object.values(count)) / all
+      tops[pos] = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0]
+      expect(top, `${pos} top share ${JSON.stringify(count)}`).toBeLessThan(0.7)
+      expect(all / games, `${pos} prompts per game`).toBeGreaterThan(2)
+      expect(all / games, `${pos} prompts per game`).toBeLessThan(8)
+    }
+    expect(tops.C, 'a center and a point guard favour different answers').not.toBe(tops.PG)
+  })
 })

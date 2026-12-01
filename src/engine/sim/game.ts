@@ -780,15 +780,16 @@ export function simGame(
           const strip = stripChance(R(shooter), R(dm.id))
           const charge = chargeChance(R(shooter), R(dm.id))
           const sit = SITUATIONS[rollSituation(gameSeed, possNo, attempt, situationWeights(players[shooter].pos, { zoneMult: prof[shooter].tendZone }, players[shooter].playStyle))]
-          // Every candidate carries its true value `v`; the player only ever sees the colour. Auto games take the highest `v`.
+          // Every candidate carries its expected points `v`; the player only ever sees the colour. Auto games take the highest `v`.
           const cands: { opt: MomentOption; v: number }[] = []
+          const pts = (z: ShotZone) => (z === 'three' ? 3 : 2)
           for (const def of optionsFor(sit.id, R(shooter))) {
             if (def.group === 'shot') {
               const v = shotProb(shooter, def.zone!, dm)
-              cands.push({ opt: { answer: { kind: 'shoot', zone: def.zone }, label: def.label, look: lookFor(v), group: 'shot' }, v })
+              cands.push({ opt: { answer: { kind: 'shoot', zone: def.zone }, label: def.label, look: lookFor(v), group: 'shot' }, v: v * pts(def.zone!) })
             } else if (def.group === 'move') {
               const v = shotProb(shooter, driveZone, dm) * (1 - strip - charge)
-              cands.push({ opt: { answer: { kind: 'drive' }, label: def.label, look: lookFor(v), group: 'move' }, v })
+              cands.push({ opt: { answer: { kind: 'drive' }, label: def.label, look: lookFor(v), group: 'move' }, v: v * pts(driveZone) })
             }
           }
           const passes = o.filter((id) => id !== shooter).map((id) => {
@@ -797,7 +798,7 @@ export function simGame(
             const steal = stealChance(R(shooter), R(dd.id))
             const v = open * (1 - steal)
             return {
-              v: v * 0.95,
+              v: v * pts(bestZone(id)) * 0.95,
               opt: { answer: { kind: 'pass' as const, to: id }, label: `Pass to ${players[id].lastName}`, look: lookFor(v), group: 'pass' as const, target: id, coverage: coverageFor(open), risk: passRisk(steal) },
             }
           }).sort((a, b) => b.v - a.v)

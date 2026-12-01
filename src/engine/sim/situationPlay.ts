@@ -11,11 +11,11 @@ export const blendDefense = (primary: number, team: number): number => MATCHUP_B
 /** Chance a dribble drive gets stripped: his handle against the defender's hands and feet. */
 export function stripChance(h: Ratings, d: Ratings): number {
   const handle = h.ballHandle * 0.6 + h.speedWithBall * 0.4
-  return clamp(0.05 + ((d.perimeterDefense + d.steal) / 2 - PIVOT) * 0.0025 - (handle - PIVOT) * 0.003)
+  return clamp(0.07 + ((d.perimeterDefense + d.steal) / 2 - PIVOT) * 0.0025 - (handle - PIVOT) * 0.003)
 }
 /** Chance a drive runs into a set defender for a charge. */
 export function chargeChance(h: Ratings, d: Ratings): number {
-  return clamp(0.03 + ((d.helpDefenseIQ + d.interiorDefense) / 2 - PIVOT) * 0.001 - (h.agility - PIVOT) * 0.001 - (h.shotIQ - PIVOT) * 0.0005)
+  return clamp(0.04 + ((d.helpDefenseIQ + d.interiorDefense) / 2 - PIVOT) * 0.001 - (h.agility - PIVOT) * 0.001 - (h.shotIQ - PIVOT) * 0.0005)
 }
 /** Chance a pass is picked off: his accuracy, IQ and vision against the defender's reads and hands. */
 export function stealChance(p: Ratings, d: Ratings): number {
