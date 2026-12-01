@@ -40,4 +40,11 @@ describe('situations', () => {
     expect(low.length).toBeGreaterThanOrEqual(2)
     for (const id of Object.keys(SITUATIONS) as SituationId[]) expect(optionsFor(id, flat(10)).length).toBeGreaterThanOrEqual(2)
   })
+  it('when nothing passes its gate the fallback prefers a shot over a slash for a poor handler', () => {
+    const ids = Object.keys(SITUATIONS) as SituationId[]
+    for (const id of ids) {
+      const o = optionsFor(id, flat(10))
+      expect(o.some((x) => x.id === 'slash'), id).toBe(false)
+    }
+  })
 })

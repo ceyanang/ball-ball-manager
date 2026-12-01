@@ -88,6 +88,7 @@ export function rollSituation(seed: number, possNo: number, attempt: number, w: 
 export function optionsFor(id: SituationId, r: Ratings): OptionDef[] {
   const all = SITUATIONS[id].options
   const ok = all.filter((o) => !o.needs || o.needs(r))
-  for (const o of all) if (ok.length < 2 && !ok.includes(o)) ok.push(o)
+  // Short of two options, fall back to shots first (never hand a poor handler a slash just because it comes first).
+  for (const o of [...all].sort((a, b) => Number(b.group === 'shot') - Number(a.group === 'shot'))) if (ok.length < 2 && !ok.includes(o)) ok.push(o)
   return all.filter((o) => ok.includes(o))
 }

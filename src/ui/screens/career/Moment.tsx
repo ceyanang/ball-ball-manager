@@ -21,7 +21,7 @@ export function Moment() {
   const league = useStore((s) => s.league)
   const watching = useStore((s) => !!s.watch)
   if (!moment || !league?.career || watching) return null
-  return <MomentCard moment={moment} busy={busy} onAnswer={(a) => void answer(a)} />
+  return <MomentCard key={moment.index} moment={moment} busy={busy} onAnswer={(a) => void answer(a)} />
 }
 
 /** The "ball finds you" card itself; the live broadcast shows it when the replay reaches his moment. */
