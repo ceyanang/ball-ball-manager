@@ -1,7 +1,7 @@
 import type { Rng } from '../rng'
 import { FACE_VARIANTS, generateFace, type FaceSpec } from './face'
 import { decodeHeritage, encodeHeritage, type Heritage } from './heritage'
-import { eyeColorWeights, eyeWeights, facialHairWeights, extendedHairWeights, hairColorWeights, skinWeights, type W } from './tables'
+import { eyeColorWeights, eyeWeights, extendedFacialHairWeights, extendedHairWeights, hairColorWeights, skinWeights, type W } from './tables'
 
 /** A chosen face: the 12 part indices (greying and receding come from age). */
 export type FaceLook = Omit<FaceSpec, 'grey' | 'recede'>
@@ -39,7 +39,7 @@ function weightsFor(part: LookPart, h: Heritage, look: FaceLook): W | null {
     case 'eyeColor': return eyeColorWeights(h, look.skin)
     case 'hair': return extendedHairWeights(h, look.skin, look.head)
     case 'hairColor': return hairColorWeights(h, look.skin)
-    case 'facialHair': return facialHairWeights(h)
+    case 'facialHair': return extendedFacialHairWeights(h)
     default: return null
   }
 }

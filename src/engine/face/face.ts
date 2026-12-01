@@ -18,7 +18,7 @@ export const LEGACY_VARIANTS: { [K in VariantKey]: number } = {
 }
 
 /** Everything the customizer can pick from (legacy styles first, new art appended). */
-export const FACE_VARIANTS: { [K in VariantKey]: number } = { ...LEGACY_VARIANTS, hair: 70 }
+export const FACE_VARIANTS: { [K in VariantKey]: number } = { ...LEGACY_VARIANTS, hair: 70, facialHair: 26 }
 
 /** Same as the original roll, frozen. Uses its own RNG seeded from `seed`; never touches the league RNG. */
 export function legacyFace(seed: number): FaceSpec {

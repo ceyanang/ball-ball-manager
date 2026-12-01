@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FACE_VARIANTS } from '../../src/engine/face/face'
-import { extendedHairWeights, newHairWeights, eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, skinWeights } from '../../src/engine/face/tables'
+import { extendedFacialHairWeights, newFacialHairWeights, extendedHairWeights, newHairWeights, eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, skinWeights } from '../../src/engine/face/tables'
 import { HERITAGES } from '../../src/engine/face/heritage'
 import { Accessory, Brows, Ears, Eyes, FacialHair, Hair, Mouth, Nose } from '../../src/ui/face/parts'
 
@@ -66,5 +66,24 @@ describe('hairstyles 46-69', () => {
       expect(Object.keys(t.map).some((i) => Number(i) < 46)).toBe(true)
       for (const i of Object.keys(t.map)) expect(Number(i)).toBeLessThan(FACE_VARIANTS.hair)
     }
+  })
+})
+
+describe('beards 14-25', () => {
+  it('every beard draws, and new weights are heritage-specific in range', () => {
+    expect(FACE_VARIANTS.facialHair).toBe(26)
+    for (let v = 1; v < 26; v++) expect(render(createElement(FacialHair, { v, color: '#222' }))).toMatch(/<(path|g)/)
+    const seen = new Set<string>()
+    for (const h of HERITAGES) {
+      const t = newFacialHairWeights(h)
+      const live = Object.entries(t.map).filter(([, x]) => x > 0)
+      expect(live.length).toBeGreaterThanOrEqual(5)
+      for (const [i] of live) { expect(Number(i)).toBeGreaterThanOrEqual(14); expect(Number(i)).toBeLessThanOrEqual(25) }
+      seen.add(JSON.stringify(t.map))
+      const ext = extendedFacialHairWeights(h)
+      expect(Object.keys(ext.map).some((i) => Number(i) >= 14)).toBe(true)
+      for (const i of Object.keys(ext.map)) expect(Number(i)).toBeLessThan(26)
+    }
+    expect(seen.size).toBe(HERITAGES.length)
   })
 })

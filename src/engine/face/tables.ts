@@ -154,3 +154,29 @@ export function eyeWeights(h: Heritage, skin = 0): W {
 export function facialHairWeights(_h: Heritage): W {
   return w({ 0: 0 }, 1)
 }
+
+/**
+ * New beard styles (14-25): 14 chin-strap, 15 anchor, 16 balbo, 17 mutton chops, 18 handlebar, 19 french fork, 20 long pointed,
+ * 21 braided, 22 light stubble, 23 heavy stubble, 24 soul patch + jaw line, 25 thin jaw-line beard. Unlike the old styles these differ by heritage.
+ */
+export function newFacialHairWeights(h: Heritage): W {
+  switch (h) {
+    case 'african': return w({ 14: 3, 15: 4, 16: 4, 17: 1.5, 18: 1, 19: 2, 20: 0.5, 21: 2, 22: 3, 23: 3, 24: 3, 25: 5 })
+    case 'asian': return w({ 14: 3, 15: 3, 16: 2, 17: 0.5, 18: 1, 19: 2, 20: 0.5, 21: 0.3, 22: 5, 23: 2, 24: 4, 25: 3 })
+    case 'latino': return w({ 14: 3, 15: 4, 16: 3, 17: 2, 18: 3, 19: 3, 20: 1, 21: 0.5, 22: 4, 23: 3, 24: 3, 25: 4 })
+    case 'european': return w({ 14: 2, 15: 3, 16: 3, 17: 3, 18: 3, 19: 2, 20: 3, 21: 2, 22: 4, 23: 4, 24: 1.5, 25: 2 })
+    default: return w({ 14: 3, 15: 3, 16: 3, 17: 2, 18: 2, 19: 2, 20: 1.5, 21: 1.5, 22: 4, 23: 3, 24: 2.5, 25: 3.5 })
+  }
+}
+
+/** Old + new beards together for the customizer's randomizer (new ones carry `share` of the odds). */
+export function extendedFacialHairWeights(h: Heritage, share = 0.35): W {
+  const old = facialHairWeights(h)
+  const oldTotal = Array.from({ length: 14 }, (_, i) => old.map[i] ?? old.rest ?? 0).reduce((a, b) => a + b, 0)
+  const added = newFacialHairWeights(h)
+  const scale = (oldTotal * share) / (1 - share) / Object.values(added.map).reduce((a, b) => a + b, 0)
+  const map = { ...old.map }
+  for (let i = 1; i < 14; i++) map[i] = old.map[i] ?? old.rest ?? 0
+  for (const [k, v] of Object.entries(added.map)) map[Number(k)] = v * scale
+  return { map, rest: 0 }
+}
