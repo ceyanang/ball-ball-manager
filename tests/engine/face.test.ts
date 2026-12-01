@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FACE_VARIANTS, ageFace, generateFace } from '../../src/engine/face/face'
+import { FACE_VARIANTS, ageFace, generateFace, legacyFace } from '../../src/engine/face/face'
 import { Rng } from '../../src/engine/rng'
 
 describe('faces', () => {
@@ -71,7 +71,7 @@ describe('faces', () => {
 import { HERITAGES, encodeHeritage, type Heritage } from '../../src/engine/face/heritage'
 
 describe('heritage-driven faces', () => {
-  const sample = (h: Heritage, n = 4000) => Array.from({ length: n }, (_, i) => generateFace(encodeHeritage(i + 1, h)))
+  const sample = (h: Heritage, n = 4000) => Array.from({ length: n }, (_, i) => legacyFace(encodeHeritage(i + 1, h)))
   const share = (fs: ReturnType<typeof generateFace>[], pred: (f: ReturnType<typeof generateFace>) => boolean) => fs.filter(pred).length / fs.length
 
   it('asian and european never get cornrows/braids/locs', () => {
@@ -131,7 +131,7 @@ describe('no stereotyped facial hair', () => {
 import { CAP_LIKE_HAIR, SQUARE_HAIR, SQUARE_HEADS } from '../../src/engine/face/tables'
 
 describe('square heads get hair that fits them', () => {
-  const faces = (h: Heritage, n = 8000) => Array.from({ length: n }, (_, i) => generateFace(encodeHeritage(i + 1, h)))
+  const faces = (h: Heritage, n = 8000) => Array.from({ length: n }, (_, i) => legacyFace(encodeHeritage(i + 1, h)))
   it('square heads mostly get the boxy styles and almost never round caps; round heads never get boxy styles', () => {
     for (const h of HERITAGES) {
       const all = faces(h).filter((f) => f.hair > 0)
