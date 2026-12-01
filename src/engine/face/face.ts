@@ -1,6 +1,6 @@
 import { Rng } from '../rng'
 import { decodeHeritage } from './heritage'
-import { eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, skinWeights, type W } from './tables'
+import { NEW_PART_START, eyeColorWeights, eyeWeights, facialHairWeights, hairColorWeights, hairWeights, newFacialHairWeights, newHairWeights, newPartWeights, skinWeights, type NewPart, type W } from './tables'
 
 export interface FaceSpec {
   head: number; skin: number; ears: number; eyes: number; eyeColor: number; brows: number
@@ -60,9 +60,35 @@ export function legacyFace(seed: number): FaceSpec {
   }
 }
 
-/** Heritage is read from the seed's low bits. */
+/** Chance, per part, that the new art replaces what the legacy roll picked (tunable). */
+export const NEW_ART_CHANCE = { hair: 0.25, facialHair: 0.25, other: 0.1 } as const
+
+/**
+ * Second, independent roll: some parts swap to new-art styles. Bald / no beard / no accessory stay as they are,
+ * so most faces (and every part not chosen) are exactly what the legacy roll made.
+ */
+function withNewArt(f: FaceSpec, seed: number): FaceSpec {
+  const rng = Rng.fromSeed((seed ^ 0x5eed5ade) >>> 0)
+  const h = decodeHeritage(seed)
+  const out = { ...f }
+  const pickNew = (t: W, from: number, count: number): number => {
+    const items = Array.from({ length: count }, (_, i) => from + i)
+    const wt = (i: number) => t.map[i] ?? 0
+    return items.every((i) => wt(i) <= 0) ? from : rng.weighted(items, wt)
+  }
+  if (f.hair !== 0 && rng.chance(NEW_ART_CHANCE.hair)) out.hair = pickNew(newHairWeights(h, f.skin), LEGACY_VARIANTS.hair, FACE_VARIANTS.hair - LEGACY_VARIANTS.hair)
+  if (f.facialHair !== 0 && rng.chance(NEW_ART_CHANCE.facialHair)) out.facialHair = pickNew(newFacialHairWeights(h), LEGACY_VARIANTS.facialHair, FACE_VARIANTS.facialHair - LEGACY_VARIANTS.facialHair)
+  const np = newPartWeights(h)
+  for (const part of ['head', 'eyes', 'nose', 'mouth', 'brows', 'accessory'] as NewPart[]) {
+    if (part === 'accessory' && f.accessory === 0) continue
+    if (rng.chance(NEW_ART_CHANCE.other)) out[part] = pickNew(np[part], NEW_PART_START[part], FACE_VARIANTS[part] - NEW_PART_START[part])
+  }
+  return out
+}
+
+/** Heritage is read from the seed's low bits. Mostly the legacy face; some parts use the newer art. */
 export function generateFace(seed: number): FaceSpec {
-  return legacyFace(seed)
+  return withNewArt(legacyFace(seed), seed)
 }
 
 /** Deterministic aging: greying after 30, receding (for ~half of players) after a per-seed onset. */
