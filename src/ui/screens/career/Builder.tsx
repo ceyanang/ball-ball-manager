@@ -3,6 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { BUILD_BUDGET, BUILD_TEMPLATES, CAREER_FLOOR, START_OVR, buildCost, makeBuild, startRatings } from '../../../engine/career/build'
 import { mostLikelyStyle, PLAY_STYLES, STYLE_BLURB, STYLE_EMOJI, STYLE_LABEL, type PlayStyle } from '../../../engine/player/playStyle'
 import { HERITAGES, type Heritage } from '../../../engine/face/heritage'
+import { randomLook, type FaceLook } from '../../../engine/face/look'
+import { Rng } from '../../../engine/rng'
+import { LookPicker } from './LookPicker'
 import { POSITION_HEIGHT_BOUNDS } from '../../../engine/player/generate'
 import { RATING_GROUPS, RATING_MAX } from '../../../engine/player/ratings'
 import type { Position, Ratings } from '../../../engine/types'
@@ -33,6 +36,7 @@ export function Builder() {
   const [last, setLast] = useState('')
   const [heritage, setHeritage] = useState<Heritage | ''>('')
   const [heightIn, setHeightIn] = useState(Math.round(POSITION_HEIGHT_BOUNDS[BUILD_TEMPLATES[0].pos][0]))
+  const [look, setLook] = useState<FaceLook>(() => randomLook(Rng.fromSeed((seed ^ 0x100c) >>> 0), 'american'))
   const [leagueName, setLeagueName] = useState('My Career')
   /** Null until the user picks: then the default follows his build (the most likely style for his start ratings). */
   const [chosenStyle, setChosenStyle] = useState<PlayStyle | null>(null)
@@ -57,7 +61,7 @@ export function Builder() {
   const setKey = (k: keyof Ratings, v: number) => setMax((m) => ({ ...m, [k]: Math.max(CAREER_FLOOR, Math.min(RATING_MAX, Math.min(v, m[k] + left))) }))
 
   const go = async () => {
-    await newCareer({ seed, name: leagueName.trim() || 'My Career', build: { max, pos, first, last, heritage: heritage || undefined, heightIn, playStyle, karmaOvr: reborn ? startOvr : undefined } })
+    await newCareer({ seed, name: leagueName.trim() || 'My Career', build: { max, pos, first, last, heritage: heritage || undefined, look, heightIn, playStyle, karmaOvr: reborn ? startOvr : undefined } })
     navigate('/career/draft')
   }
 
@@ -80,13 +84,14 @@ export function Builder() {
         <label className="field">First name<input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={16} /></label>
         <label className="field">Last name<input value={last} onChange={(e) => setLast(e.target.value)} maxLength={20} /></label>
         <label className="field">Heritage
-          <select value={heritage} onChange={(e) => setHeritage(e.target.value as Heritage | '')}>
+          <select value={heritage} onChange={(e) => { const h = e.target.value as Heritage | ''; setHeritage(h); setLook(randomLook(Rng.fromSeed((seed ^ 0x100d) >>> 0), h || 'american')) }}>
             <option value="">Random</option>
             {HERITAGES.map((h) => <option key={h} value={h}>{h}</option>)}
           </select>
         </label>
         <label className="field">League name<input value={leagueName} onChange={(e) => setLeagueName(e.target.value)} maxLength={40} /></label>
       </div>
+      <LookPicker look={look} onChange={setLook} heritage={heritage || 'american'} seed={seed} />
       <div className="chips cb-pos" role="tablist" aria-label="Position">
         {POSITIONS.map((p) => <button key={p} role="tab" aria-selected={pos === p} className={`chip${pos === p ? ' on' : ''}`} onClick={() => pickPos(p)}>{p}</button>)}
         <label className="field cb-height" style={{ marginLeft: '0.6rem' }}>Height {feet(heightIn)}

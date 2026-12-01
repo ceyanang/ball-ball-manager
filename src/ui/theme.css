@@ -912,3 +912,9 @@ table.dt-table tr.group-row th:first-child { background: var(--surface-2); }
 .dev-season-pill.up { color: var(--win); border-color: var(--win); }
 .cd-coach-note { font-weight: 600; }
 .cd-contract-role { display: inline-block; margin-top: 0.15rem; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); }
+
+/* === career builder: look picker === */
+.cb-look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 0.35rem; max-height: 16rem; overflow-y: auto; overflow-x: hidden; padding: 0.2rem; }
+.cb-look-opt { display: flex; justify-content: center; padding: 0.15rem; min-height: 44px; border-radius: 8px; border: 2px solid transparent; background: var(--panel-2, rgba(255,255,255,0.05)); cursor: pointer; }
+.cb-look-opt.on { border-color: var(--gold, #ffd23f); }
+.cb-look-parts { max-width: 100%; }
