@@ -12,7 +12,12 @@ export function FaceGallery() {
   const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
   const part = q.get('part') as LookPart | null
   if (part && part in FACE_VARIANTS) return <PartSheet part={part} from={Number(q.get('from') ?? LEGACY_VARIANTS[part])} recede={Number(q.get('recede') ?? 0)} />
-  const initial = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('h') as Heritage | null
+  return <FaceLab />
+}
+
+function FaceLab() {
+  const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
+  const initial = q.get('h') as Heritage | null
   const [h, setH] = useState<Heritage | 'all'>(initial && HERITAGES.includes(initial) ? initial : 'all')
   const rows = useMemo(() => {
     const rng = Rng.fromSeed(2026)

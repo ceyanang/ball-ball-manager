@@ -43,6 +43,22 @@ describe('randomizers', () => {
   })
 })
 
+describe('randomPart odds', () => {
+  it('can give bald, clean-shaven and no extras, like the league rolls', () => {
+    const rng = Rng.fromSeed(11)
+    const rolls = (part: 'hair' | 'facialHair' | 'accessory') => Array.from({ length: 600 }, () => randomPart(rng, { ...fb, [part]: 3 }, part, 'european')[part])
+    expect(rolls('hair').filter((v) => v === 0).length).toBeGreaterThan(10)
+    const beard0 = rolls('facialHair').filter((v) => v === 0).length
+    expect(beard0).toBeGreaterThan(200); expect(beard0).toBeLessThan(400)
+    expect(rolls('accessory').filter((v) => v === 0).length).toBeGreaterThan(300)
+  })
+  it('asian faces can randomize into the new eyes', () => {
+    const rng = Rng.fromSeed(5)
+    const eyes = Array.from({ length: 600 }, () => randomPart(rng, { ...fb, skin: 2 }, 'eyes', 'asian').eyes)
+    expect(eyes.some((v) => v >= 11)).toBe(true)
+  })
+})
+
 describe('Face look prop', () => {
   const colors = { primary: '#123456', secondary: '#abcdef' }
   const draw = (look?: typeof fb) => renderToStaticMarkup(createElement(Face, { seed, age: 20, colors, look }))

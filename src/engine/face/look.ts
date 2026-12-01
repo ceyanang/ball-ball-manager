@@ -35,7 +35,11 @@ export function randomLook(rng: Rng, heritage: Heritage): FaceLook {
 function weightsFor(part: LookPart, h: Heritage, look: FaceLook): W | null {
   switch (part) {
     case 'skin': return skinWeights(h)
-    case 'eyes': return eyeWeights(h, look.skin)
+    case 'eyes': {
+      const t = eyeWeights(h, look.skin)
+      // Asian odds list only the almond family (rest 0): let the new soft/sleepy eyes in too.
+      return h === 'asian' ? { map: { ...t.map, 11: 1, 12: 4, 13: 1.5 }, rest: 0 } : t
+    }
     case 'eyeColor': return eyeColorWeights(h, look.skin)
     case 'hair': return extendedHairWeights(h, look.skin, look.head)
     case 'hairColor': return hairColorWeights(h, look.skin)
@@ -47,9 +51,12 @@ function weightsFor(part: LookPart, h: Heritage, look: FaceLook): W | null {
 /** Re-rolls a single part with that heritage's odds (uniform for parts without a table). */
 export function randomPart(rng: Rng, look: FaceLook, part: LookPart, heritage: Heritage): FaceLook {
   const n = FACE_VARIANTS[part]
+  // Same "none" odds the league rolls with: ~6% bald, 50% clean-shaven, 70% no extras.
+  const none = part === 'hair' ? 0.06 : part === 'facialHair' ? 0.5 : part === 'accessory' ? 0.7 : 0
+  if (none > 0 && rng.chance(none)) return { ...look, [part]: 0 }
   const t = weightsFor(part, heritage, look)
   const items = Array.from({ length: n }, (_, i) => i)
-  const wt = t ? (i: number) => t.map[i] ?? t.rest ?? 0 : () => 1
+  const wt = t ? (i: number) => (i === 0 && none > 0 ? 0 : t.map[i] ?? t.rest ?? 0) : (i: number) => (i === 0 && none > 0 ? 0 : 1)
   const v = items.every((i) => wt(i) <= 0) ? rng.int(0, n - 1) : rng.weighted(items, wt)
   return { ...look, [part]: v }
 }
