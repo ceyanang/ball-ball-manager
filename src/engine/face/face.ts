@@ -9,18 +9,22 @@ export interface FaceSpec {
   /** 0..1 */ recede: number
 }
 
-type VariantKey = Exclude<keyof FaceSpec, 'grey' | 'recede'>
+export type VariantKey = Exclude<keyof FaceSpec, 'grey' | 'recede'>
 
-export const FACE_VARIANTS: { [K in VariantKey]: number } = {
+/** Variant counts the original roll was written against. Never change: they keep old players' faces identical. */
+export const LEGACY_VARIANTS: { [K in VariantKey]: number } = {
   head: 8, skin: 12, ears: 3, eyes: 11, eyeColor: 8, brows: 8, nose: 11, mouth: 12,
   hair: 46, hairColor: 12, facialHair: 14, accessory: 14,
 }
 
-/** Uses its own RNG seeded from `seed`; never touches the league RNG. Heritage is read from the seed's low bits. */
-export function generateFace(seed: number): FaceSpec {
+/** Everything the customizer can pick from (legacy styles first, new art appended). */
+export const FACE_VARIANTS: { [K in VariantKey]: number } = { ...LEGACY_VARIANTS }
+
+/** Same as the original roll, frozen. Uses its own RNG seeded from `seed`; never touches the league RNG. */
+export function legacyFace(seed: number): FaceSpec {
   const rng = Rng.fromSeed(seed)
   const h = decodeHeritage(seed)
-  const n = (k: VariantKey) => FACE_VARIANTS[k]
+  const n = (k: VariantKey) => LEGACY_VARIANTS[k]
   const any = (k: VariantKey) => rng.int(0, n(k) - 1)
   const pick = (k: VariantKey, t: W): number => {
     const items = Array.from({ length: n(k) }, (_, i) => i)
@@ -52,6 +56,11 @@ export function generateFace(seed: number): FaceSpec {
     grey: 0,
     recede: 0,
   }
+}
+
+/** Heritage is read from the seed's low bits. */
+export function generateFace(seed: number): FaceSpec {
+  return legacyFace(seed)
 }
 
 /** Deterministic aging: greying after 30, receding (for ~half of players) after a per-seed onset. */
