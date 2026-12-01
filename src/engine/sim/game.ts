@@ -766,9 +766,9 @@ export function simGame(
             .sort((a, b) => b.v - a.v)
             .slice(0, 2)
           const options: MomentOption[] = [
-            { answer: { kind: 'shoot' }, label: 'Take the shot', look: lookFor(p) },
-            { answer: { kind: 'drive' }, label: 'Attack the rim', look: lookFor(shotProb(shooter, driveZone)) },
-            ...mates.map((m) => ({ answer: { kind: 'pass' as const, to: m.id }, label: `Pass to ${players[m.id].lastName}`, look: lookFor(m.v) })),
+            { answer: { kind: 'shoot' }, label: 'Take the shot', look: lookFor(p), group: 'shot' },
+            { answer: { kind: 'drive' }, label: 'Attack the rim', look: lookFor(shotProb(shooter, driveZone)), group: 'move' },
+            ...mates.map((m) => ({ answer: { kind: 'pass' as const, to: m.id }, label: `Pass to ${players[m.id].lastName}`, look: lookFor(m.v), group: 'pass' as const, target: m.id })),
           ]
           let ans = cm.answers[idx]
           if (!ans) {
@@ -776,7 +776,7 @@ export function simGame(
               const per = Math.max(1, Math.round((2 * poss48 * QUARTER_MIN) / 48))
               throw new MomentPause({
                 index: idx, period: periodNo, clock: Math.round(Math.max(0, 1 - possInPeriod / per) * QUARTER_MIN * 60),
-                score: { home: score.home, away: score.away }, options, clutch, rival: !!mods?.volatility,
+                score: { home: score.home, away: score.away }, situation: { id: 'keyTop', name: 'Top of the key', scene: '' }, options, clutch, rival: !!mods?.volatility,
               })
             }
             ans = bestOption(options).answer

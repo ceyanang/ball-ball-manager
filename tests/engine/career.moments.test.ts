@@ -114,3 +114,11 @@ describe('moments', () => {
     for (let i = 0; i < 10; i++) expect(() => sim(i, modsFor(matchup(i).star, [], true))).not.toThrow()
   })
 })
+
+describe('moments: old saved answers', () => {
+  it('a pending answer without a zone ({ kind: "shoot" }) still plays out', () => {
+    const { result, moments } = playOut(3, () => ({ kind: 'shoot' }))
+    expect(moments).toBeGreaterThan(0)
+    expect(result.homeScore + result.awayScore).toBeGreaterThan(0)
+  })
+})

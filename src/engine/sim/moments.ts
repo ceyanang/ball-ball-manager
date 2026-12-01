@@ -1,15 +1,24 @@
 import type { MomentAnswer } from '../career/types'
 import type { PlayEvent } from './playlog'
 import type { ShotZone } from './game'
+import type { SituationId } from './situations'
+import type { Coverage } from './situationPlay'
 
 export type { MomentAnswer }
 export type Look = 'green' | 'yellow' | 'red'
-export interface MomentOption { answer: MomentAnswer; label: string; look: Look }
+export interface MomentOption {
+  answer: MomentAnswer; label: string; look: Look
+  /** Shots and moves are buttons; passes open the teammate menu. */
+  group: 'shot' | 'move' | 'pass'
+  /** Passes: the teammate, how well he is covered, and how risky the lane looks. */
+  target?: string; coverage?: Coverage; risk?: Look
+}
 export interface MomentPrompt {
   index: number; period: number
   /** Approximate seconds left in the period. */
   clock: number
   score: { home: number; away: number }
+  situation: { id: SituationId; name: string; scene: string }
   options: MomentOption[]
   clutch: boolean; rival: boolean
 }
@@ -39,7 +48,7 @@ export interface CareerMods {
 }
 
 /** What a moment turned into: his choice, who ended up shooting, and from where. */
-export interface MomentPlay { kind: MomentAnswer['kind']; shooter: string; zone: ShotZone }
+export interface MomentPlay { kind: MomentAnswer['kind']; shooter: string; zone: ShotZone; ending?: 'strip' | 'steal' | 'charge' }
 
 /** The call for how his moment played out, and the last log index it covers (show it once the replay passes there). */
 export interface MomentOutcome { text: string; good: boolean; endAt: number }
