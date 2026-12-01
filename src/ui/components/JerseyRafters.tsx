@@ -17,7 +17,7 @@ export function JerseyRafters({ league, teamId }: { league: League; teamId: stri
         return (
           <Link key={j.playerId} to={`/player/${p.id}`} className="jersey-card" style={{ background: `linear-gradient(180deg, ${team.colors.primary}, color-mix(in srgb, ${team.colors.primary} 70%, #000))`, color: team.colors.secondary }}>
             <div className="jersey-num">{j.number}</div>
-            <Face seed={p.faceSeed} age={p.age} colors={team.colors} size={64} title={fullName(p)} />
+            <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team.colors} size={64} title={fullName(p)} />
             <div className="jersey-name">{fullName(p)}</div>
             <div className="jersey-sub">{j.seasons} season{j.seasons === 1 ? '' : 's'}{j.titles ? ` · ${j.titles} title${j.titles > 1 ? 's' : ''}` : ''}</div>
             <div className="jersey-sub">{j.door === 'star' ? '⭐ Franchise star' : '🤝 Loyal servant'} · retired S{j.season}</div>

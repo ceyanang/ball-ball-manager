@@ -47,7 +47,7 @@ export function Draft() {
       cell: (r) => (
         <div className="pcell">
           <span className="muted" style={{ width: '1.6rem' }}>{r.rank}</span>
-          <Face seed={r.p.faceSeed} age={r.p.age} colors={{ primary: '#555b66', secondary: '#ffffff' }} size={34} />
+          <Face seed={r.p.faceSeed} age={r.p.age} look={r.p.face} colors={{ primary: '#555b66', secondary: '#ffffff' }} size={34} />
           <span className="pcell-text">
             <Link className="link pname" to={`/player/${r.p.id}`}>{fullName(r.p)}</Link>
             <span className="sub">Proj: {projectedArchetype(r.p, r.sc).label}</span>

@@ -90,7 +90,7 @@ export function PlayerPage() {
     <div className="stack">
       <div className="page-head" style={{ background: `linear-gradient(110deg, ${colors.primary} 55%, ${colors.secondary})` }}>
         <div style={{ position: 'relative', background: 'rgba(255,255,255,0.14)', borderRadius: 14, padding: '0.4rem 0.6rem 0' }}>
-          <Face seed={p.faceSeed} age={p.age} colors={colors} size={110} jersey={p.jersey} title={fullName(p)} />
+          <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={110} jersey={p.jersey} title={fullName(p)} />
           <StyleBadge style={p.playStyle} corner="tl" size={22} />
         </div>
         <div style={{ flex: 1, minWidth: 200 }}>

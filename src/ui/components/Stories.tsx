@@ -32,7 +32,7 @@ export function NewsCard({ league, n }: { league: League; n: NewsItem }) {
       </div>
       {p && (
         <Link to={`/player/${p.id}`} aria-label={fullName(p)}>
-          <Face seed={p.faceSeed} age={p.age} colors={p.teamId ? league.teams[p.teamId].colors : NEUTRAL} size={46} title={fullName(p)} />
+          <Face seed={p.faceSeed} age={p.age} look={p.face} colors={p.teamId ? league.teams[p.teamId].colors : NEUTRAL} size={46} title={fullName(p)} />
         </Link>
       )}
     </article>
@@ -47,7 +47,7 @@ export function PostCard({ league, post }: { league: League; post: Post }) {
   if (a.kind === 'player') {
     const p = league.players[a.playerId]
     const colors = p?.teamId ? league.teams[p.teamId].colors : NEUTRAL
-    const avatar = p ? <Face seed={p.faceSeed} age={p.age} colors={colors} size={42} title={fullName(p)} /> : null
+    const avatar = p ? <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={42} title={fullName(p)} /> : null
     face = p ? <Link to={`/player/${p.id}`} aria-label={fullName(p)}>{avatar}</Link> : null
     name = p ? <Link className="link" to={`/player/${p.id}`}>{fullName(p)}</Link> : 'Former player'
     handle = p ? `${p.firstName[0]}${p.lastName}${p.jersey}`.replace(/[^A-Za-z0-9]/g, '') : 'player'
@@ -116,7 +116,7 @@ export function AwardsCeremony({ league, a, reveal = true }: { league: League; a
     const p = league.players[a[k]!]
     cards.push(
       <div key={k} className={`award-card${k === 'mvp' ? ' mvp' : ''}`}>
-        <Face seed={p.faceSeed} age={p.age} colors={p.teamId ? league.teams[p.teamId].colors : NEUTRAL} size={56} title={fullName(p)} />
+        <Face seed={p.faceSeed} age={p.age} look={p.face} colors={p.teamId ? league.teams[p.teamId].colors : NEUTRAL} size={56} title={fullName(p)} />
         <div><div className="award-name">{k === 'mvp' ? '👑 ' : '🏅 '}{AWARD_NAMES[k]}</div><Link className="award-winner link" to={`/player/${p.id}`}>{fullName(p)}</Link><div className="muted">{statSub(league, p.id, a.season)}</div></div>
       </div>,
     )

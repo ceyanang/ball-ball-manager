@@ -205,7 +205,7 @@ export function Home() {
           <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(225px, 100%), 1fr))' }}>
             {performers.map(({ p, line }) => (
               <Link key={p.id} to={`/player/${p.id}`} className="row link">
-                <Face seed={p.faceSeed} age={p.age} colors={team.colors} size={52} jersey={p.jersey} title={fullName(p)} />
+                <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team.colors} size={52} jersey={p.jersey} title={fullName(p)} />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700 }}>{fullName(p)}</div>
                   <div className="muted" style={{ fontSize: '0.86rem', whiteSpace: 'nowrap' }}>{one(line!.pg.pts)} pts · {one(line!.pg.reb)} reb · {one(line!.pg.ast)} ast</div>

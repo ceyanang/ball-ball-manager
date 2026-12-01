@@ -30,7 +30,7 @@ export function DayCard() {
     <div className="panel stack cd-card">
       <div className="row cd-head" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <div className="row cd-who" style={{ gap: '0.75rem' }}>
-          <Face seed={p.faceSeed} age={p.age} colors={team?.colors ?? { primary: '#5b6378', secondary: '#ffffff' }} size={64} jersey={p.jersey} title={`${p.firstName} ${p.lastName}`} />
+          <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team?.colors ?? { primary: '#5b6378', secondary: '#ffffff' }} size={64} jersey={p.jersey} title={`${p.firstName} ${p.lastName}`} />
           <div><b>{p.firstName} {p.lastName}</b> <span className="muted">· {p.pos} · {p.age} · Career OVR</span> <b className="num">{ovrOf(p)}</b>
           {team && <div className="muted">#{p.jersey} · {team.city} {team.name}</div>}</div>
         </div>

@@ -184,7 +184,7 @@ export const WatchCard = memo(function WatchCard({ cardId, player, team, benchCo
         <div className={`w-face${tier ? ` tier-${tier}` : ''}`}>
           {player && <span className={`w-ovr tier-${tier}`} title={`Overall ${ovr}`}>{ovr}</span>}
           {player
-            ? <Face seed={player.faceSeed} age={player.age} colors={team.colors} size={42} jersey={player.jersey} title={fullName(player)} />
+            ? <Face seed={player.faceSeed} age={player.age} look={player.face} colors={team.colors} size={42} jersey={player.jersey} title={fullName(player)} />
             : <span className="w-bench-tag">BENCH</span>}
           {player && <StyleBadge style={player.playStyle} corner="br" size={11} />}
         </div>

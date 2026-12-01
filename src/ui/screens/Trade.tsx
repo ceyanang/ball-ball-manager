@@ -44,7 +44,7 @@ export function AssetList({ league, teamId, assets, picked, toggle, pos, q }: {
           <div key={p.id} className={`asset${on ? ' on' : ''}`}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0, cursor: 'pointer' }}>
               <input type="checkbox" checked={on} onChange={() => toggle(a)} />
-              <Face seed={p.faceSeed} age={p.age} colors={team.colors} size={30} />
+              <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team.colors} size={30} />
               <span className="asset-main">
                 <span className="asset-name">{fullName(p)}{p.injury ? ' 🤕' : ''}</span>
                 {/* Salary sits on the second line so the name keeps the row's width on a phone. */}
@@ -213,7 +213,7 @@ export function Trade() {
             const on = p.teamId === partner && get.has(`player:${p.id}`)
             return (
               <div key={p.id} className={`asset${on ? ' on' : ''}`}>
-                <Face seed={p.faceSeed} age={p.age} colors={t.colors} size={30} />
+                <Face seed={p.faceSeed} age={p.age} look={p.face} colors={t.colors} size={30} />
                 <span className="asset-main">
                   <Link className="asset-name link" to={`/player/${p.id}`}>{fullName(p)}{p.injury ? ' 🤕' : ''}</Link>
                   <span className="asset-sub">{p.pos} · {p.age}y · <Link className="link" to={`/team/${t.id}`}>{t.abbrev}</Link>{p.contract ? ` · ${money(p.contract.salary)}` : ''}<span className="m-hide"> · {archetypeFor(p)}</span></span>

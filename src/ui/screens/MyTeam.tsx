@@ -152,7 +152,7 @@ export function MyTeam() {
       >
         <span className="grip" aria-hidden="true">⠿</span>
         {slotLabel && <span className={`slot-tag${offPos ? ' off' : ''}`}>{slotLabel}</span>}
-        <WithStyle style={p.playStyle} corner="br" size={14}><Face seed={p.faceSeed} age={p.age} colors={team.colors} size={40} title={fullName(p)} /></WithStyle>
+        <WithStyle style={p.playStyle} corner="br" size={14}><Face seed={p.faceSeed} age={p.age} look={p.face} colors={team.colors} size={40} title={fullName(p)} /></WithStyle>
         <span className="rinfo">
           <span className="rname">{fullName(p)}</span>
           <span className="rsub">
@@ -320,7 +320,7 @@ export function MyTeam() {
 
       {ghost && drag && (
         <div className="drag-ghost" style={{ transform: `translate(${drag.x}px, ${drag.y}px)` }} aria-hidden="true">
-          <Face seed={ghost.faceSeed} age={ghost.age} colors={team.colors} size={34} />
+          <Face seed={ghost.faceSeed} age={ghost.age} look={ghost.face} colors={team.colors} size={34} />
           <span>{fullName(ghost)}</span>
           <OvrPill value={ovrOf(ghost)} />
         </div>

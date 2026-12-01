@@ -40,7 +40,7 @@ export function WatchPlayerSheet({ player, team, line, ppg, frac, periods, final
       {player && team && (
         <div className="w-sheet">
           <div className="w-sheet-top">
-            <span className="w-sheet-face"><Face seed={player.faceSeed} age={player.age} colors={team.colors} size={56} jersey={player.jersey} title={fullName(player)} /><StyleBadge style={player.playStyle} corner="tr" /></span>
+            <span className="w-sheet-face"><Face seed={player.faceSeed} age={player.age} look={player.face} colors={team.colors} size={56} jersey={player.jersey} title={fullName(player)} /><StyleBadge style={player.playStyle} corner="tr" /></span>
             <div className="w-sheet-who">
               <div>{player.pos} · #{player.jersey} · {teamFull(team)}</div>
               <div className="muted">{archetypeFor(player)} · <StyleChip style={player.playStyle} /> · {ppg === null ? 'No games yet this season' : `Averages ${ppg.toFixed(1)} ppg`}</div>

@@ -176,7 +176,7 @@ function HallOfFame({ league }: { league: League }) {
         return (
           <div key={h.playerId} className="hof-card">
             <Link to={`/player/${p.id}`} className="hof-card-link">
-              <Face seed={p.faceSeed} age={p.age} colors={colors} size={72} title={fullName(p)} />
+              <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={72} title={fullName(p)} />
               <div className="award-winner">{fullName(p)}</div>
               <div className="muted">{p.pos} · inducted S{h.season} · score {h.score}</div>
             </Link>

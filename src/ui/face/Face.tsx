@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { ageFace, generateFace } from '../../engine/face/face'
+import type { FaceLook } from '../../engine/face/look'
 import { EYE, HAIR, SKIN, greyed, shade } from './colors'
 import { Accessory, Brows, Ears, Eyes, FacialHair, HEADS, Hair, Mouth, Nose, OUTLINE } from './parts'
 
@@ -10,10 +11,12 @@ export interface FaceProps {
   size?: number
   jersey?: number
   title?: string
+  /** A saved look (MyCareer builder); otherwise the face rolls from `seed`. */
+  look?: FaceLook
 }
 
-export function Face({ seed, age, colors, size = 64, jersey, title }: FaceProps) {
-  const f = useMemo(() => ageFace(generateFace(seed), seed, age), [seed, age])
+export function Face({ seed, age, colors, size = 64, jersey, title, look }: FaceProps) {
+  const f = useMemo(() => ageFace(look ? { ...look, grey: 0, recede: 0 } : generateFace(seed), seed, age), [seed, age, look])
   const skin = SKIN[f.skin]
   const hair = greyed(HAIR[f.hairColor], f.grey)
   // Dyed hair (the newer colours) stays on the head; beards and brows stay natural.

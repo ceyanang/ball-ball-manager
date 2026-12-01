@@ -58,7 +58,7 @@ export function Leaders() {
                   <div key={x.playerId} className={`leader-line ${i === 0 ? 'leader-top' : ''}`}>
                     <span className="muted">{i + 1}</span>
                     <Link to={`/player/${p.id}`} aria-label={fullName(p)} style={{ display: 'inline-flex', textDecoration: 'none' }}>
-                      <Face seed={p.faceSeed} age={p.age} colors={colorsOf(p.id)} size={i === 0 ? 40 : 26} />
+                      <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colorsOf(p.id)} size={i === 0 ? 40 : 26} />
                     </Link>
                     <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       <Link className="link" to={`/player/${p.id}`}>{fullName(p)}</Link>

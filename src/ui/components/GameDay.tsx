@@ -25,7 +25,7 @@ function StarterCard({ league, team, p, slot, crowned }: { league: League; team:
       <span className="gd-slot">{slot}</span>
       <span className="gd-face">
         {crowned && <span className="gd-crown" role="img" aria-label="Main guy">👑</span>}
-        <Face seed={p.faceSeed} age={p.age} colors={team.colors} size={64} jersey={p.jersey} title={fullName(p)} />
+        <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team.colors} size={64} jersey={p.jersey} title={fullName(p)} />
         <StyleBadge style={p.playStyle} corner="bl" />
       </span>
       <span className="gd-name">{p.firstName[0]}. {p.lastName}</span>
@@ -111,7 +111,7 @@ export function GameDayHero({ league, game, team, records }: {
         {us.five.map((p, i) => (
           <Link key={p.id} to={`/player/${p.id}`} className="gd-us-p">
             <span className="gd-us-slot">{SLOTS[i]}</span>
-            <Face seed={p.faceSeed} age={p.age} colors={team.colors} size={30} title={fullName(p)} />
+            <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team.colors} size={30} title={fullName(p)} />
             <span>{p.lastName}{p.id === us.star?.id ? ' 👑' : ''}</span>
             <span className="muted">{ovrOf(p)}</span>
           </Link>

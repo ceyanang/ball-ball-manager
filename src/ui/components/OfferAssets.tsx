@@ -28,7 +28,7 @@ export function OfferAssets({ league, assets, colors }: { league: League; assets
         const p = league.players[a.id]
         return (
           <div key={a.id} className="asset">
-            <Face seed={p.faceSeed} age={p.age} colors={colors} size={30} />
+            <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={30} />
             <span className="asset-main">
               <Link to={`/player/${p.id}`} className="asset-name">{fullName(p)}{p.injury ? ' 🤕' : ''}</Link>
               <span className="asset-sub">{p.pos} · {p.age}y · {archetypeFor(p)}</span>

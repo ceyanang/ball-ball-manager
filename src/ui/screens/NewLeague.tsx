@@ -66,7 +66,7 @@ export function NewLeague() {
                 <div className="row" style={{ gap: '0.4rem' }}>
                   {rosterOf(preview, t.id).sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, 3).map((p) => (
                     <div key={p.id} style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
-                      <Face seed={p.faceSeed} age={p.age} colors={t.colors} size={46} title={fullName(p)} />
+                      <Face seed={p.faceSeed} age={p.age} look={p.face} colors={t.colors} size={46} title={fullName(p)} />
                       <div style={{ fontSize: '0.75rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.lastName} <strong>{ovrOf(p)}</strong></div>
                     </div>
                   ))}

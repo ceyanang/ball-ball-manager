@@ -55,6 +55,7 @@ export interface Contract { salary: number; expires: number }
 export interface Injury { type: string; gamesRemaining: number; severity: 'dtd' | 'short' | 'long' | 'season' }
 export interface DraftInfo { season: number; round: number; pick: number; teamId: string }
 import type { PlayStyle } from './player/playStyle'
+import type { FaceLook } from './face/look'
 export interface Player {
   id: string; firstName: string; lastName: string; age: number; heightIn: number; pos: Position
   jersey: number; hometown: string; college: string; ratings: Ratings; pot: number; faceSeed: number
@@ -66,6 +67,8 @@ export interface Player {
   playStyle: PlayStyle
   /** MyCareer: set only on the followed player; his league-visible OVR is the Career OVR. */
   careerBuild?: CareerBuild
+  /** A chosen look (MyCareer builder); absent → the face rolls from `faceSeed`. */
+  face?: FaceLook
 }
 /** Every rostered player id appears exactly once across the three lists. */
 export interface Rotation {

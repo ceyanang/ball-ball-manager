@@ -10,7 +10,7 @@ export function PlayerCell({ league, p, size = 34, showInjury = true, subtitle, 
   return (
     <div className="pcell">
       <WithStyle style={p.playStyle} corner="br" size={Math.max(9, Math.round(size * 0.4))}>
-        <Face seed={p.faceSeed} age={p.age} colors={colors} size={size} title={fullName(p)} />
+        <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={size} title={fullName(p)} />
       </WithStyle>
       <span className="pcell-text">
         {plain ? <span className="pname">{fullName(p)}</span> : <Link className="link pname" to={`/player/${p.id}`}>{fullName(p)}</Link>}

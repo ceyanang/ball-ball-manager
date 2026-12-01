@@ -19,7 +19,7 @@ export function EventPlayer({ league, playerId }: { league: League; playerId: st
   return (
     <div className="event-player">
       <WithStyle style={p.playStyle} corner="tl">
-        <Face seed={p.faceSeed} age={p.age} colors={team?.colors ?? { primary: '#5b6378', secondary: '#ffffff' }} size={56} jersey={p.jersey} title={fullName(p)} />
+        <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team?.colors ?? { primary: '#5b6378', secondary: '#ffffff' }} size={56} jersey={p.jersey} title={fullName(p)} />
       </WithStyle>
       <div className="event-player-info">
         <div className="event-player-name">{fullName(p)}</div>

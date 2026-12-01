@@ -121,7 +121,7 @@ export function BoxScore() {
         {potg && potgLine && (
           <div className="potg">
             <Link to={`/player/${potg.id}`} aria-label={fullName(potg)}>
-              <Face seed={potg.faceSeed} age={potg.age} colors={league.teams[potgLine.teamId].colors} size={56} jersey={potg.jersey} />
+              <Face seed={potg.faceSeed} age={potg.age} look={potg.face} colors={league.teams[potgLine.teamId].colors} size={56} jersey={potg.jersey} />
             </Link>
             <div>
               <div className="muted" style={{ fontSize: '0.85rem' }}>Player of the game</div>
