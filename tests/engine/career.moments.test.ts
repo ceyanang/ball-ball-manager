@@ -96,7 +96,7 @@ describe('moments', () => {
       if (a) {
         expect(a.index).toBe(0)
         expect(a.options.length).toBeGreaterThanOrEqual(2)
-        expect(a.options[0].answer).toEqual({ kind: 'shoot' })
+        expect(a.options.some((o) => o.answer.kind === 'shoot')).toBe(true)
         for (const o of a.options) expect(['green', 'yellow', 'red']).toContain(o.look)
       }
     }

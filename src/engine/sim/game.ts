@@ -8,7 +8,9 @@ import { generatePlayerArchetype } from '../player/archetype'
 import { applyHabits, boostedRatings, smartIqOf } from '../player/playStyle'
 import { gameLineup, lineupPenalties, minutesTargets, SLOTS, slotFit } from './rotation'
 import { chooseSubs, isBlowout, returnStarterSwaps, SUB } from './subs'
-import { MomentPause, bestOption, lookFor, momentTriggers, type MomentOption } from './moments'
+import { MomentPause, lookFor, momentTriggers, type MomentOption } from './moments'
+import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situations'
+import { blendDefense, chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
 
 /** Tuning constants (calibrated by the realism tests). */
 export const K = {
@@ -116,6 +118,8 @@ interface PlayerSim {
   blockW: number
   passerW: number
   shotZoneW: [number, number, number, number, number, number, number]
+  /** His archetype's zone habits with play-style habits applied (drives which situations he is asked about). */
+  tendZone: [number, number, number, number, number, number, number]
   offSpread: number
   defSpread: number
   paceSkill: number
@@ -365,6 +369,7 @@ export function simGame(
           wMid * zm[5],
           wThree * zm[6],
         ],
+        tendZone: zm,
         offSpread: 0.11 * (1 - (r.offensiveConsistency - 25) / 80),
         defSpread: 6.5 * (1 - (r.defensiveConsistency - 25) / 80),
         paceSkill: r.speed * 0.5 + r.agility * 0.3 + r.speedWithBall * 0.1 + r.hustle * 0.1 + style.paceDelta,
@@ -674,7 +679,7 @@ export function simGame(
       const helpCover = Math.max(0, dc.syn.helpAnchor) * 0.25
 
       /** Make probability for `shooter` taking a `zone` shot right now (pure: no Rng), shared by the shot and by moment descriptors. */
-      const shotProb = (shooter: string, zone: ShotZone): number => {
+      const shotProb = (shooter: string, zone: ShotZone, def: { per: number; int: number } = { per: perD, int: intD }): number => {
         const r = R(shooter)
         const sp = prof[shooter]
         const uEff = oc.syn
@@ -686,7 +691,7 @@ export function simGame(
 
         let p: number
         if (zone === 'three') {
-          const contest = (perD - K.pivot) * K.defK * 0.67 * (1 - (r.shotIQ - K.pivot) * 0.004)
+          const contest = (def.per - K.pivot) * K.defK * 0.67 * (1 - (r.shotIQ - K.pivot) * 0.004)
           p =
             K.threeBase +
             (r.threePointShot - K.pivot) * K.shooterK -
@@ -694,15 +699,15 @@ export function simGame(
             oc.syn.playmaking * 0.7 +
             uEff.linkThreeBonus * (sp.isShooterRole ? 1 : 0.45)
         } else if (zone === 'mid') {
-          const contest = (perD - K.pivot) * K.defK * (1 - (r.shotIQ - K.pivot) * 0.004)
+          const contest = (def.per - K.pivot) * K.defK * (1 - (r.shotIQ - K.pivot) * 0.004)
           p = K.midBase + (r.midRangeShot - K.pivot) * K.shooterK - contest + oc.syn.playmaking * 0.4
         } else if (zone === 'layup') {
           const driveSkill = r.layup * 0.72 + r.speedWithBall * 0.14 + r.agility * 0.08 + r.hands * 0.06
-          const rimDef = intD * 0.68 + perD * 0.32 + helpCover
+          const rimDef = def.int * 0.68 + def.per * 0.32 + helpCover
           p = K.rimBase + (driveSkill - K.pivot) * K.shooterK - (rimDef - K.pivot) * K.defK + oc.syn.spacing + oc.syn.playmaking * 0.5 + paintSyn
         } else if (zone === 'driveDunk') {
           const dunkSkill = r.drivingDunk * 0.72 + r.vertical * 0.18 + r.speedWithBall * 0.1
-          const rimDef = intD * 0.75 + perD * 0.25 + helpCover
+          const rimDef = def.int * 0.75 + def.per * 0.25 + helpCover
           p =
             K.rimBase +
             0.03 +
@@ -718,17 +723,17 @@ export function simGame(
             K.rimBase +
             0.04 +
             (finishSkill - K.pivot) * K.shooterK -
-            (intD - K.pivot) * K.defK +
+            (def.int - K.pivot) * K.defK +
             oc.syn.playmaking * 0.7 +
             oc.syn.rollerHands +
             paintSyn +
             uEff.linkDunkBonus * (sp.isLobFinisher ? 1 : 0.4)
         } else if (zone === 'close') {
           const touchSkill = r.closeShot * 0.82 + r.hands * 0.18
-          p = K.closeBase + (touchSkill - K.pivot) * K.shooterK - (intD + helpCover * 0.6 - K.pivot) * K.defK + oc.syn.spacing * 0.7 + paintSyn
+          p = K.closeBase + (touchSkill - K.pivot) * K.shooterK - (def.int + helpCover * 0.6 - K.pivot) * K.defK + oc.syn.spacing * 0.7 + paintSyn
         } else {
           const postSkill = r.postHook * 0.42 + r.postFade * 0.33 + r.postControl * 0.15 + r.strength * 0.1
-          p = K.postBase + (postSkill - K.pivot) * K.shooterK - (intD - K.pivot) * K.defK + oc.syn.spacing * 0.8 + paintSyn
+          p = K.postBase + (postSkill - K.pivot) * K.shooterK - (def.int - K.pivot) * K.defK + oc.syn.spacing * 0.8 + paintSyn
         }
 
         // Shot IQ, athleticism/speed edge, quarter consistency, fatigue, OOP, morale, chemistry, HFA, rubberband
@@ -760,42 +765,87 @@ export function simGame(
             for (let k = 1; k < 7; k++) if (w[k] > w[bi]) bi = k
             return ZONES[bi]
           }
+          /** Who is guarding `id` (the opposing player in the same lineup slot) and the contest he gives, blended with the team's. */
+          const defFor = (id: string) => {
+            const dId = d[o.indexOf(id)] ?? d[0]
+            const dr = R(dId)
+            return {
+              id: dId,
+              per: blendDefense(dr.perimeterDefense * 0.72 + dr.agility * 0.28, perD),
+              int: blendDefense(dr.interiorDefense * 0.68 + dr.strength * 0.18 + dr.vertical * 0.14, intD),
+            }
+          }
+          const dm = defFor(shooter)
           const driveZone: ShotZone = prof[shooter].shotZoneW[1] > prof[shooter].shotZoneW[0] ? 'driveDunk' : 'layup'
-          const mates = o.filter((id) => id !== shooter)
-            .map((id) => ({ id, zn: bestZone(id), v: shotProb(id, bestZone(id)) }))
-            .sort((a, b) => b.v - a.v)
-            .slice(0, 2)
-          const options: MomentOption[] = [
-            { answer: { kind: 'shoot' }, label: 'Take the shot', look: lookFor(p), group: 'shot' },
-            { answer: { kind: 'drive' }, label: 'Attack the rim', look: lookFor(shotProb(shooter, driveZone)), group: 'move' },
-            ...mates.map((m) => ({ answer: { kind: 'pass' as const, to: m.id }, label: `Pass to ${players[m.id].lastName}`, look: lookFor(m.v), group: 'pass' as const, target: m.id })),
-          ]
+          const strip = stripChance(R(shooter), R(dm.id))
+          const charge = chargeChance(R(shooter), R(dm.id))
+          const sit = SITUATIONS[rollSituation(gameSeed, possNo, attempt, situationWeights(players[shooter].pos, { zoneMult: prof[shooter].tendZone }, players[shooter].playStyle))]
+          // Every candidate carries its true value `v`; the player only ever sees the colour. Auto games take the highest `v`.
+          const cands: { opt: MomentOption; v: number }[] = []
+          for (const def of optionsFor(sit.id, R(shooter))) {
+            if (def.group === 'shot') {
+              const v = shotProb(shooter, def.zone!, dm)
+              cands.push({ opt: { answer: { kind: 'shoot', zone: def.zone }, label: def.label, look: lookFor(v), group: 'shot' }, v })
+            } else if (def.group === 'move') {
+              const v = shotProb(shooter, driveZone, dm) * (1 - strip - charge)
+              cands.push({ opt: { answer: { kind: 'drive' }, label: def.label, look: lookFor(v), group: 'move' }, v })
+            }
+          }
+          const passes = o.filter((id) => id !== shooter).map((id) => {
+            const dd = defFor(id)
+            const open = shotProb(id, bestZone(id), dd)
+            const steal = stealChance(R(shooter), R(dd.id))
+            const v = open * (1 - steal)
+            return {
+              v: v * 0.95,
+              opt: { answer: { kind: 'pass' as const, to: id }, label: `Pass to ${players[id].lastName}`, look: lookFor(v), group: 'pass' as const, target: id, coverage: coverageFor(open), risk: passRisk(steal) },
+            }
+          }).sort((a, b) => b.v - a.v)
+          cands.push(...passes)
+          const options = cands.map((c) => c.opt)
           let ans = cm.answers[idx]
           if (!ans) {
             if (!cm.auto) {
               const per = Math.max(1, Math.round((2 * poss48 * QUARTER_MIN) / 48))
               throw new MomentPause({
                 index: idx, period: periodNo, clock: Math.round(Math.max(0, 1 - possInPeriod / per) * QUARTER_MIN * 60),
-                score: { home: score.home, away: score.away }, situation: { id: 'keyTop', name: 'Top of the key', scene: '' }, options, clutch, rival: !!mods?.volatility,
+                score: { home: score.home, away: score.away }, situation: { id: sit.id, name: sit.name, scene: sit.scene },
+                options, clutch, rival: !!mods?.volatility,
               })
             }
-            ans = bestOption(options).answer
+            ans = cands.reduce((a, b) => (b.v > a.v ? b : a)).opt.answer
           }
-          if (ans.kind === 'drive') {
-            zone = driveZone
-            p = shotProb(shooter, zone)
-          } else if (ans.kind === 'pass') {
+          let ending: 'strip' | 'steal' | 'charge' | undefined
+          const lose = (stealer: string | null) => {
+            box[shooter].tov++
+            emit({ k: 'tov', side: off, player: shooter })
+            if (stealer) { box[stealer].stl++; emit({ k: 'stl', side: other(off), player: stealer }) }
+          }
+          if (ans.kind === 'shoot') {
+            // A bare `shoot` (older saves) keeps the sim's own shot untouched; a chosen zone is judged against his matchup.
+            if (ans.zone) { zone = ans.zone; p = shotProb(shooter, zone, dm) }
+          } else if (ans.kind === 'drive') {
+            if (rng.chance(strip)) ending = 'strip'
+            else if (rng.chance(charge)) ending = 'charge'
+            else { zone = driveZone; p = shotProb(shooter, zone, dm) }
+          } else if (ans.kind === 'pass' && o.includes(ans.to) && ans.to !== shooter) {
             const to = ans.to
-            if (o.includes(to) && to !== shooter) {
+            const dd = defFor(to)
+            if (rng.chance(stealChance(R(shooter), R(dd.id)))) { ending = 'steal'; dm.id = dd.id }
+            else {
               passedBy = shooter
               shooter = to
               zone = bestZone(to)
               r = R(shooter)
               sp = prof[shooter]
-              p = shotProb(shooter, zone)
+              p = shotProb(shooter, zone, dd)
             }
           }
-          if (log && cm.plays) cm.plays[idx] = { kind: ans.kind, shooter, zone }
+          if (log && cm.plays) cm.plays[idx] = { kind: ans.kind, shooter, zone, ...(ending && { ending }) }
+          if (ending) {
+            lose(ending === 'charge' ? null : dm.id)
+            return
+          }
         }
       }
 
