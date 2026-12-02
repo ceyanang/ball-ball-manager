@@ -36,7 +36,7 @@ export const K = {
   home: 0.014,
   blockRim: 0.12,
   blockMid: 0.032,
-  foulRim: 0.225,
+  foulRim: 0.205,
   foulPost: 0.18,
   foulMid: 0.08,
   foulThree: 0.032,

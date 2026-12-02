@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('ca0ee04d') // re-recorded when the coach got crunch time + staggered rests (3P base and star usage recalibrated)
+    expect(hash).toBe('3993bc95') // re-recorded when scorers were rated on their best scoring skills (bigs get shots) and rim fouls were trimmed
   })
 })
