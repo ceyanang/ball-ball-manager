@@ -36,7 +36,7 @@ export const K = {
   home: 0.014,
   blockRim: 0.12,
   blockMid: 0.032,
-  foulRim: 0.205,
+  foulRim: 0.19,
   foulPost: 0.18,
   foulMid: 0.08,
   foulThree: 0.032,
@@ -63,8 +63,8 @@ export const K = {
    * the line instead of sharing the ball evenly with good-not-great teammates.
    */
   starFrom: 90,
-  starUsage: 0.3,
-  starWhistle: 0.25,
+  starUsage: 0.45,
+  starWhistle: 0.35,
 }
 
 /** 0 for an ordinary scorer, rising to 1 at a 99 `scoring` composite. */
@@ -334,13 +334,10 @@ export function simGame(
       const rimThreat = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
       const postThreat = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
       const bestScore = Math.max(rimThreat, r.midRangeShot, r.threePointShot, postThreat)
-      // A scorer is judged on what he is good at: his two best ways to score, not an average that punishes a big for not
-      // shooting threes or a shooter for not dunking. Dribbling only helps a little (it is not a requirement to score).
+      // A scorer is judged only on how well he scores: his best skill and his two best together. Dribbling and shot IQ
+      // are not requirements (a dominant big has neither), so a true 99 finisher gets the same go-to usage as a 99 shooter.
       const [score1, score2] = [rimThreat, postThreat, r.midRangeShot, r.threePointShot].sort((a, b) => b - a)
-      const avgScore = (score1 + score2) / 2
-      const creator = (r.ballHandle + r.speedWithBall) * 0.5
-      // Intangibles is intentionally excluded from raw sim usage/shot formulas (affects OVR only).
-      const scoring = bestScore * 0.62 + avgScore * 0.26 + creator * 0.04 + r.shotIQ * 0.08
+      const scoring = bestScore * 0.7 + ((score1 + score2) / 2) * 0.3
       const iqTilt = (r.shotIQ - K.pivot) * 0.004
       const star = starOf(scoring)
 

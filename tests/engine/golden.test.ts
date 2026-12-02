@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('3993bc95') // re-recorded when scorers were rated on their best scoring skills (bigs get shots) and rim fouls were trimmed
+    expect(hash).toBe('195115b8') // re-recorded when scorers were rated purely on scoring skill (bigs get go-to usage), star usage/whistle raised and rim fouls trimmed
   })
 })
