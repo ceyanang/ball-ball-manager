@@ -64,7 +64,7 @@ export const K = {
    */
   starFrom: 90,
   starUsage: 0.45,
-  starWhistle: 0.35,
+  starWhistle: 0.28,
 }
 
 /** 0 for an ordinary scorer, rising to 1 at a 99 `scoring` composite. */
