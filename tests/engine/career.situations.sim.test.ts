@@ -120,7 +120,7 @@ describe('situation prompts in simGame', () => {
       const count: Record<string, number> = {}
       let all = 0, games = 0
       for (const { star, t } of startersAt(pos, 4)) {
-        for (let s = 0; s < 5; s++) {
+        for (let s = 0; s < 10; s++) {
           const plays: MomentPlay[] = []
           sim(star, t, s, [], true, l.players, plays)
           games++
