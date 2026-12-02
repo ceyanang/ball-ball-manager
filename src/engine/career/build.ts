@@ -6,8 +6,8 @@ import type { CareerBuild } from './types'
 
 export { START_OVR, CAREER_FLOOR } from './careerOvr'
 export const START_FRACTION = 0.5
-/** Points spent above the 40 floor across the 35 maxes (intangibles is free, always 99); every template spends it exactly. */
-export const BUILD_BUDGET = 1300
+/** Points spent above the 40 floor across the 35 maxes (intangibles is free, always 99); every template spends it exactly. 1400 matches the median league 93+ OVR player (a 1300 "99" carried fewer total points than an 88). */
+export const BUILD_BUDGET = 1400
 
 export interface BuildTemplate { id: string; label: string; pos: Position; max: Ratings }
 
