@@ -27,14 +27,14 @@ export const TRAINING_GROUPS: TrainingGroup[] = [
 ]
 
 export interface TrainingTier { cost: number; points: number }
-/** 3 SP: one random point · 7 SP: three · 12 SP: six (base prices; see `trainingCost` for what he actually pays). */
-export const TRAINING_TIERS: TrainingTier[] = [{ cost: 3, points: 1 }, { cost: 7, points: 3 }, { cost: 12, points: 6 }]
+/** 3 SP: one random point · 7 SP: four · 12 SP: eight (base prices; see `trainingCost` for what he actually pays). */
+export const TRAINING_TIERS: TrainingTier[] = [{ cost: 3, points: 1 }, { cost: 7, points: 4 }, { cost: 12, points: 8 }]
 
 /**
  * Training gets pricier as he climbs: [lowest Career OVR it applies at, cost multiplier]. Tuned against real sims: with 2 base +
  * minutes + performance SP a game plus camps, income runs ~50% above the first projection, so the bands start lower and bite harder.
  */
-export const COST_STEPS: [number, number][] = [[96, 5], [91, 3.2], [86, 2.2], [81, 1.4], [76, 1], [73, 0.85], [0, 0.75]]
+export const COST_STEPS: [number, number][] = [[96, 4], [91, 3.2], [86, 2.2], [81, 1.4], [76, 1], [73, 0.85], [0, 0.75]]
 /** The cost multiplier at a given Career OVR. */
 export const costMultiplier = (ovr: number): number => COST_STEPS.find(([from]) => ovr >= from)![1]
 /** What `tier` costs him right now: its base cost times the multiplier for his current Career OVR (rounded, at least 1). */

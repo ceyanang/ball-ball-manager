@@ -29,8 +29,8 @@ const box = (id: string, over: Partial<BoxLine> = {}): BoxLine => ({
 })
 
 describe('training tiers', () => {
-  it('3 SP = 1 point, 7 SP = 3 points, 12 SP = 6 points, all inside the chosen group', () => {
-    for (const [tier, pts] of [[T3, 1], [T7, 3], [T12, 6]] as const) {
+  it('3 SP = 1 point, 7 SP = 4 points, 12 SP = 8 points, all inside the chosen group', () => {
+    for (const [tier, pts] of [[T3, 1], [T7, 4], [T12, 8]] as const) {
       const l = active()
       l.career!.sp = 0
       awardSp(l, 20, 'test')
@@ -152,8 +152,8 @@ describe('rising training cost', () => {
     // Nudge ratings to the build's max so his Career OVR sits in the top bands.
     p.ratings = { ...p.careerBuild!.max }
     expect(ovrOfTest(p)).toBeGreaterThanOrEqual(96)
-    expect(trainingCost(p, T3)).toBe(15)
-    expect(trainingCost(p, T12)).toBe(60)
+    expect(trainingCost(p, T3)).toBe(12)
+    expect(trainingCost(p, T12)).toBe(48)
     l.career!.sp = 14
     p.ratings.closeShot = p.careerBuild!.max.closeShot - 3
     const c = canTrain(l, 'shooting', T3)
