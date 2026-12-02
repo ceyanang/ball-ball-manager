@@ -29,7 +29,7 @@ describe('rival volatility in the sim', () => {
   it('neutral volatility widens each player\'s night-to-night swing', () => {
     const top = homeIds.slice(0, 7)
     const spread = (rs: ReturnType<typeof run>) => mean(top.map((id) => sd(rs.map((r) => r.box.find((b) => b.playerId === id)?.pts ?? 0))))
-    expect(spread(run(400, vol(0)))).toBeGreaterThan(spread(run(400)) + 0.3)
+    expect(spread(run(1200, vol(0)))).toBeGreaterThan(spread(run(1200)) + 0.3)
   })
 })
 

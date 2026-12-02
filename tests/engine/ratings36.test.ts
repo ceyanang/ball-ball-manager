@@ -45,13 +45,13 @@ describe('36-attribute schema & OVR', () => {
     const players = { ...a.ps, ...b.ps }
     const rng = Rng.fromSeed(99)
     let diff = 0
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 1600; i++) {
       const flip = i % 2 === 0
       const r = simGame(flip ? a.team : b.team, flip ? b.team : a.team, players, l.coaches, rng)
       diff += flip ? r.homeScore - r.awayScore : r.awayScore - r.homeScore
     }
     // Nearly zero score differential (no artificial stat boost from intangibles)
-    expect(Math.abs(diff / 400)).toBeLessThan(1.5)
+    expect(Math.abs(diff / 1600)).toBeLessThan(1.5)
   })
 })
 
