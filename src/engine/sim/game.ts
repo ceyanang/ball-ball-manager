@@ -334,10 +334,13 @@ export function simGame(
       const rimThreat = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
       const postThreat = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
       const bestScore = Math.max(rimThreat, r.midRangeShot, r.threePointShot, postThreat)
-      const avgScore = (rimThreat + r.midRangeShot + r.threePointShot) / 3
+      // A scorer is judged on what he is good at: his two best ways to score, not an average that punishes a big for not
+      // shooting threes or a shooter for not dunking. Dribbling only helps a little (it is not a requirement to score).
+      const [score1, score2] = [rimThreat, postThreat, r.midRangeShot, r.threePointShot].sort((a, b) => b - a)
+      const avgScore = (score1 + score2) / 2
       const creator = (r.ballHandle + r.speedWithBall) * 0.5
       // Intangibles is intentionally excluded from raw sim usage/shot formulas (affects OVR only).
-      const scoring = bestScore * 0.56 + avgScore * 0.22 + creator * 0.14 + r.shotIQ * 0.08
+      const scoring = bestScore * 0.62 + avgScore * 0.26 + creator * 0.04 + r.shotIQ * 0.08
       const iqTilt = (r.shotIQ - K.pivot) * 0.004
       const star = starOf(scoring)
 
