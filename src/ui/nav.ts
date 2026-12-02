@@ -14,6 +14,7 @@ export const SCHEDULE: NavItem = { to: '/schedule', label: 'Schedule', icon: 'ca
 export const STANDINGS: NavItem = { to: '/standings', label: 'Standings', icon: 'trophy', match: ['/standings'] }
 export const PLAYOFFS: NavItem = { to: '/playoffs', label: 'Playoffs', icon: 'trophy', match: ['/playoffs'] }
 export const LEADERS: NavItem = { to: '/leaders', label: 'Leaders', icon: 'chart', match: ['/leaders'] }
+export const LADDERS: NavItem = { to: '/ladders', label: 'Ladders', icon: 'medal', match: ['/ladders'] }
 export const ALL_STAR: NavItem = { to: '/all-star', label: 'All-Star', icon: 'medal', match: ['/all-star'] }
 export const HIGHLIGHTS: NavItem = { to: '/highlights', label: 'Highlights', icon: 'star', match: ['/highlights'] }
 export const SOCIAL: NavItem = { to: '/social', label: 'Social', icon: 'chat', match: ['/social'] }
@@ -28,7 +29,7 @@ export const OFFSEASON: NavItem = { to: '/offseason', label: 'Offseason', icon: 
 /** Grouped destinations for the desktop sidebar. */
 export const SIDEBAR_GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'My Team', items: [HOME, INBOX, ROSTER, ROTATIONS, OFFICE] },
-  { title: 'League', items: [STANDINGS, PLAYOFFS, SCHEDULE, LEADERS, TEAMS, HIGHLIGHTS, SOCIAL] },
+  { title: 'League', items: [STANDINGS, PLAYOFFS, SCHEDULE, LEADERS, LADDERS, TEAMS, HIGHLIGHTS, SOCIAL] },
   { title: 'Archive & App', items: [ALL_STAR, HISTORY, SAVES] },
 ]
 
@@ -46,6 +47,7 @@ export const LEAGUE_SUBNAV: NavItem[] = [
   PLAYOFFS,
   SCHEDULE,
   LEADERS,
+  LADDERS,
   TEAMS,
 ]
 
@@ -53,14 +55,14 @@ export const LEAGUE_SUBNAV: NavItem[] = [
 export const TABS: (NavItem & { match: string[] })[] = [
   { ...HOME, match: ['/'] },
   { ...ROSTER, label: 'Team', match: ['/roster', '/my-team'] },
-  { ...STANDINGS, label: 'League', match: ['/standings', '/playoffs', '/schedule', '/leaders', '/teams', '/team'] },
+  { ...STANDINGS, label: 'League', match: ['/standings', '/playoffs', '/schedule', '/leaders', '/ladders', '/teams', '/team'] },
   { ...OFFICE, label: 'Office', match: ['/office', '/trade', '/trade-finder', '/free-agents', '/draft', '/offseason'] },
 ]
 
 /** Everything outside the bottom bar, grouped cleanly in the mobile "More" sheet. */
 export const MORE_GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'Team & Inbox', items: [INBOX, ROTATIONS, EVENTS] },
-  { title: 'League & Buzz', items: [SCHEDULE, LEADERS, TEAMS, HIGHLIGHTS, SOCIAL] },
+  { title: 'League & Buzz', items: [SCHEDULE, LEADERS, LADDERS, TEAMS, HIGHLIGHTS, SOCIAL] },
   { title: 'Season & App', items: [PLAYOFFS, ALL_STAR, HISTORY, SAVES] },
 ]
 

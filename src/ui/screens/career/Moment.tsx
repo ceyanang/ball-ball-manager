@@ -1,6 +1,8 @@
 import type { Look, MomentAnswer, MomentPrompt } from '../../../engine/sim/moments'
 import { useState } from 'react'
 import { useStore } from '../../store'
+import { Face } from '../../face/Face'
+import { ovrOf } from '../../util'
 import { passLabel, splitOptions } from './momentMenu'
 
 /** Colour descriptors only — never numbers. */
@@ -27,6 +29,7 @@ export function Moment() {
 /** The "ball finds you" card itself; the live broadcast shows it when the replay reaches his moment. */
 export function MomentCard({ moment, busy, onAnswer }: { moment: MomentPrompt; busy: boolean; onAnswer: (a: MomentAnswer, label: string) => void }) {
   const [passing, setPassing] = useState(false)
+  const league = useStore((s) => s.league)
   const { main, passes } = splitOptions(moment.options)
   return (
     <div role="dialog" aria-modal="true" aria-label={moment.situation.name} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', zIndex: 50, padding: '1rem' }}>
@@ -49,7 +52,20 @@ export function MomentCard({ moment, busy, onAnswer }: { moment: MomentPrompt; b
           )}
           {passing && passes.map((o, i) => (
             <button key={i} className="btn" disabled={busy} onClick={() => onAnswer(o.answer, o.label)} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
-              <b>{passLabel(o)}</b>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                {(() => {
+                  const p = o.target ? league?.players[o.target] : undefined
+                  if (!p) return null
+                  const colors = p.teamId && league ? league.teams[p.teamId].colors : { primary: '#5b6378', secondary: '#fff' }
+                  return (
+                    <>
+                      <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={34} />
+                      <span className="num" aria-label={`${ovrOf(p)} overall`} style={{ fontWeight: 800 }}>{ovrOf(p)}</span>
+                    </>
+                  )
+                })()}
+                <b>{passLabel(o)}</b>
+              </span>
               <span style={{ color: LOOK[o.risk ?? o.look].color, fontWeight: 700 }}>● {LANE[o.risk ?? 'yellow']}</span>
             </button>
           ))}

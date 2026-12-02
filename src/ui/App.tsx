@@ -6,6 +6,7 @@ import { Shell } from './layout/Shell'
 import { BoxScore } from './screens/BoxScore'
 import { Home } from './screens/Home'
 import { Leaders } from './screens/Leaders'
+import { Ladders } from './screens/Ladders'
 import { Playoffs } from './screens/Playoffs'
 import { Schedule } from './screens/Schedule'
 import { Standings } from './screens/Standings'
@@ -101,6 +102,7 @@ export default function App() {
           <Route path="/standings" element={guarded(<Standings />)} />
           <Route path="/playoffs" element={guarded(<Playoffs />)} />
           <Route path="/leaders" element={guarded(<Leaders />)} />
+          <Route path="/ladders" element={guarded(<Ladders />)} />
           <Route path="/office" element={gm(<FrontOffice />)} />
           <Route path="/trade" element={gm(<Trade />)} />
           <Route path="/trade-finder" element={gm(<TradeFinder />)} />
