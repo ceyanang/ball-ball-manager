@@ -107,6 +107,8 @@ export interface Game {
 }
 export interface StatLine extends Omit<BoxLine, 'pm' | 'gs'> {
   season: number; playoffs: boolean; gp: number; gs: number; pm: number
+  /** Defensive-rating pieces summed over his games (`stats/drtg.ts`); absent for seasons with no kept box scores. */
+  stops?: number; dPoss?: number; dOppPts?: number; dScPoss?: number
 }
 export interface Series {
   id: string; round: number; conf: Conference | null; highSeedId: string; lowSeedId: string
@@ -212,7 +214,7 @@ export interface AllStarEvent {
 export interface TrainingSlot { playerId: string; season: number; day: number }
 
 export interface League {
-  version: 17; name: string; seed: number; rng: { s: number }; season: number; phase: Phase; day: number
+  version: 18; name: string; seed: number; rng: { s: number }; season: number; phase: Phase; day: number
   userTeamId: string; teams: Record<string, Team>; players: Record<string, Player>; coaches: Record<string, Coach>
   games: Game[]; statLines: Record<string, StatLine>; playoffs: PlayoffBracket | null
   progress: ProgressEvent[]

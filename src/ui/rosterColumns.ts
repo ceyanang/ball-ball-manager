@@ -2,6 +2,7 @@ import type { League, Player, Team } from '../engine/types'
 import { STARTERS } from '../engine/constants'
 import type { SortDir } from './tableSort'
 import { fullName, money, ovrOf, seasonLine } from './util'
+import { drtgOf } from '../engine/stats/drtg'
 
 /** A table column that knows how to sort/filter itself. React-free; `DataTable` adds optional custom cells. */
 export interface StatCol<T> {
@@ -65,6 +66,11 @@ export function rosterColumns(league: League, mode: StatMode): StatCol<Player>[]
     pctCol('fg', 'FG%', 'Field goal %', (s) => [s.fgm, s.fga]),
     pctCol('tp', '3P%', 'Three-point %', (s) => [s.tpm, s.tpa]),
     pctCol('ft', 'FT%', 'Free throw %', (s) => [s.ftm, s.fta]),
+    {
+      key: 'drtg', label: 'DRtg', title: 'Defensive rating: points allowed per 100 possessions (lower is better)', defaultDir: 'asc',
+      value: (p) => { const l = lineOf(p); return l && l.s.gp > 0 ? drtgOf(l.s) : null },
+      text: (p) => { const l = lineOf(p); const v = l && l.s.gp > 0 ? drtgOf(l.s) : null; return v === null ? '—' : v.toFixed(1) },
+    },
     num('pm', '+/-', stat((s, g) => s.pm / g), 'Plus/minus', (v) => signed(v, digits)),
     { key: 'salary', label: 'Salary', defaultDir: 'desc', value: (p) => p.contract?.salary ?? null, text: (p) => (p.contract ? money(p.contract.salary) : '—') },
     { key: 'through', label: 'Through', defaultDir: 'desc', value: (p) => p.contract?.expires ?? null, text: (p) => (p.contract ? `S${p.contract.expires}` : '—') },

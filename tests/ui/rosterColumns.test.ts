@@ -20,14 +20,14 @@ function giveLine(league: League, p: Player, over: Partial<StatLine>): StatLine 
 describe('rosterColumns', () => {
   it('has the planned keys in order', () => {
     expect(rosterColumns(mk(), 'pg').map((c) => c.key)).toEqual([
-      'player', 'pos', 'age', 'ovr', 'pot', 'gp', 'min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'pf', 'fg', 'tp', 'ft', 'pm', 'salary', 'through',
+      'player', 'pos', 'age', 'ovr', 'pot', 'gp', 'min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'pf', 'fg', 'tp', 'ft', 'drtg', 'pm', 'salary', 'through',
     ])
   })
   it('gives a player with no games null stats but gp 0', () => {
     const league = mk()
     const p = rosterOf(league, league.userTeamId)[0]
     expect(col(league, 'gp').value(p)).toBe(0)
-    for (const k of ['min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'pf', 'fg', 'tp', 'ft', 'pm']) expect(col(league, k).value(p)).toBeNull()
+    for (const k of ['min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'pf', 'fg', 'tp', 'ft', 'drtg', 'pm']) expect(col(league, k).value(p)).toBeNull()
   })
   it('gives null shooting percentages at 0 attempts', () => {
     const league = mk()

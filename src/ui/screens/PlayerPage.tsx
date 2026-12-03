@@ -3,6 +3,7 @@ import { STYLE_EMOJI, STYLE_LABEL } from '../../engine/player/playStyle'
 import { retiredByLines } from '../components/JerseyRafters'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { oppFgPct, perGame, playerSeasonStats } from '../../engine/stats/stats'
+import { drtgOf } from '../../engine/stats/drtg'
 import type { League, StatLine } from '../../engine/types'
 import { RATING_GROUPS } from '../playerFilter'
 import { RATING_MAX, RATING_MIN, groupAverage } from '../../engine/player/ratings'
@@ -24,7 +25,7 @@ const GROUPS = RATING_GROUPS
 function sumLines(lines: StatLine[]): StatLine | null {
   if (!lines.length) return null
   const out = { ...lines[0] }
-  for (const l of lines.slice(1)) for (const k of Object.keys(l) as (keyof StatLine)[]) if (typeof l[k] === 'number' && k !== 'season') (out[k] as number) += l[k] as number
+  for (const l of lines.slice(1)) for (const k of Object.keys(l) as (keyof StatLine)[]) if (typeof l[k] === 'number' && k !== 'season') (out[k] as number) = ((out[k] as number | undefined) ?? 0) + (l[k] as number)
   return out
 }
 
@@ -36,6 +37,7 @@ function seasonsTable(league: League, playerId: string, playoffs: boolean) {
   const line = (label: React.ReactNode, s: StatLine, key: string, teamCell: React.ReactNode) => {
     const pg = perGame(s)
     const ofg = oppFgPct(s)
+    const drtg = drtgOf(s)
     return (
       <tr key={key}>
         <td className="m-main"><span className="m-show muted" style={{ fontSize: '0.78rem', marginRight: '0.3rem' }}>{typeof label === 'number' ? 'Season' : ''}</span><strong>{label}</strong></td>
@@ -49,6 +51,7 @@ function seasonsTable(league: League, playerId: string, playoffs: boolean) {
         <td data-label="STL">{one(pg.stl)}</td>
         <td data-label="BLK">{one(pg.blk)}</td>
         <td data-label="oFG%">{ofg === null ? '—' : (ofg * 100).toFixed(1)}</td>
+        <td data-label="DRtg">{drtg === null ? '—' : drtg.toFixed(1)}</td>
         <td data-label="TO">{one(pg.tov)}</td>
         <td data-label="FG%">{(pg.fgPct * 100).toFixed(1)}</td>
         <td data-label="3P%">{(pg.tpPct * 100).toFixed(1)}</td>
@@ -59,7 +62,7 @@ function seasonsTable(league: League, playerId: string, playoffs: boolean) {
   return (
     <div className="table-wrap">
       <table className="stats m-cards">
-        <thead><tr><th>Season</th><th className="left">Team</th><th>GP</th><th>GS</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th title="Opponents' FG% on shots he contested">oFG%</th><th>TO</th><th>FG%</th><th>3P%</th><th>FT%</th></tr></thead>
+        <thead><tr><th>Season</th><th className="left">Team</th><th>GP</th><th>GS</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th title="Opponents' FG% on shots he contested">oFG%</th><th title="Defensive rating: points allowed per 100 possessions (lower is better)">DRtg</th><th>TO</th><th>FG%</th><th>3P%</th><th>FT%</th></tr></thead>
         <tbody>{rows.map((s) => line(s.season, s, String(s.season), <Link className="link" to={`/team/${s.teamId}`}>{league.teams[s.teamId]?.abbrev ?? '—'}</Link>))}</tbody>
         {career && rows.length > 1 && <tfoot>{line('Career', career, 'career', '')}</tfoot>}
       </table>

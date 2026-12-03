@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { leaders, type LeaderStat } from '../../engine/stats/stats'
+import { leaders, LOWER_IS_BETTER, type LeaderStat } from '../../engine/stats/stats'
 import type { Player, Team } from '../../engine/types'
 import { DataTable, type Column } from '../components/DataTable'
 import { SubNav } from '../components/SubNav'
@@ -12,6 +12,7 @@ import { fullName } from '../util'
 const STATS: [LeaderStat, string][] = [
   ['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists'], ['stl', 'Steals'], ['blk', 'Blocks'],
   ['tpm', '3-pointers made'], ['fgPct', 'Field goal %'], ['tpPct', '3-point %'], ['ftPct', 'Free throw %'],
+  ['drtg', 'Defensive rating'],
 ]
 const fmt = (stat: LeaderStat, v: number) => (stat.endsWith('Pct') ? (v * 100).toFixed(1) + '%' : v.toFixed(1))
 
@@ -32,7 +33,7 @@ export function Leaders() {
     <div className="stack">
       <SubNav items={LEAGUE_SUBNAV} label="League sections" />
       <h1>League leaders</h1>
-      <p className="muted" style={{ margin: 0 }}>Per game, season {league.season}. Players need to have played 70% of their team’s games to qualify.</p>
+      <p className="muted" style={{ margin: 0 }}>Per game, season {league.season}. Players need to have played 70% of their team’s games to qualify (defensive rating also needs 18 minutes a game; lower is better).</p>
       <div className="leader-cards">
         {STATS.map(([stat, label]) => {
           const top = leaders(league, league.season, stat, 5)
@@ -97,5 +98,5 @@ const boardColumns = (stat: LeaderStat): Column<BoardRow>[] => [
   { key: 'rank', label: '#', mobile: 'key', defaultDir: 'asc', value: (r) => r.rank },
   { key: 'player', label: 'Player', align: 'left', mobile: 'main', defaultDir: 'asc', value: (r) => fullName(r.p), cell: (r) => <Link className="link" to={`/player/${r.p.id}`}>{fullName(r.p)}</Link> },
   { key: 'team', label: 'Team', align: 'left', defaultDir: 'asc', value: (r) => r.t?.name ?? 'Free agent', cell: (r) => (r.t ? <Link className="link" to={`/team/${r.t.id}`}>{r.t.abbrev}</Link> : 'Free agent') },
-  { key: 'value', label: 'Value', mobile: 'key', defaultDir: 'desc', value: (r) => r.value, cell: (r) => <span style={{ paddingRight: '0.35rem' }}>{fmt(stat, r.value)}</span> },
+  { key: 'value', label: 'Value', mobile: 'key', defaultDir: LOWER_IS_BETTER.has(stat) ? 'asc' : 'desc', value: (r) => r.value, cell: (r) => <span style={{ paddingRight: '0.35rem' }}>{fmt(stat, r.value)}</span> },
 ]

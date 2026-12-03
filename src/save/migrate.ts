@@ -14,8 +14,9 @@ import { backfillHeritage } from '../engine/face/backfill'
 import { liftToFloor, rebudgetBuild } from '../engine/career/build'
 import { lookOf, normalizeLook } from '../engine/face/look'
 import { backfillPlayStyles, isPlayStyle } from '../engine/player/playStyle'
+import { addDefPartsToStatLines } from '../engine/stats/stats'
 
-export const CURRENT_VERSION = 17
+export const CURRENT_VERSION = 18
 
 const clampRating = (v: number) => Math.max(RATING_MIN, Math.min(RATING_MAX, Math.round(v)))
 const numOr = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
@@ -210,6 +211,14 @@ export function migrateLeague(raw: any): League {
     backfillPlayStyles(raw)
   }
   if (raw?.version === 16) raw = { ...raw, version: 17 } // chosen faces: Player.face is optional, nothing to add
+  if (raw?.version === 17) {
+    // Defensive rating: rate every game whose box score is still kept (this season and last); older seasons show —.
+    raw = { ...raw, version: 18 }
+    if (raw.statLines && typeof raw.statLines === 'object' && Array.isArray(raw.games)) {
+      raw.statLines = Object.fromEntries(Object.entries(raw.statLines).map(([k, s]) => [k, s && typeof s === 'object' ? { ...(s as object) } : s]))
+      for (const g of raw.games) if (g?.result && Array.isArray(g.result.box)) addDefPartsToStatLines(raw.statLines, g)
+    }
+  }
   if (raw?.version !== CURRENT_VERSION)
     throw new SaveImportError(`This save is version ${String(raw?.version)}, but this app reads versions 1–${CURRENT_VERSION}.`)
   if (!Array.isArray(raw.favoritePlayerIds)) raw = { ...raw, favoritePlayerIds: [] }

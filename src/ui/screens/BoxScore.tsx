@@ -7,11 +7,13 @@ import { TeamBadge } from '../components/TeamBadge'
 import { Face } from '../face/Face'
 import { useStore } from '../store'
 import { fullName, teamFull } from '../util'
+import { drtgOf, gameDefParts, teamDrtg, type DefParts } from '../../engine/stats/drtg'
 
 const pctStr = (m: number, a: number) => (a ? ((m / a) * 100).toFixed(1) : '—')
 
-function TeamBox({ league, team, lines, rosterIds, compact, onToggleCompact }: {
+function TeamBox({ league, team, lines, rosterIds, compact, onToggleCompact, def, teamD }: {
   league: League; team: Team; lines: BoxLine[]; rosterIds: string[]; compact: boolean; onToggleCompact: (v: boolean) => void
+  def: Record<string, DefParts>; teamD: number | null
 }) {
   const played = lines.filter((b) => b.min > 0).sort((a, b) => Number(b.gs) - Number(a.gs) || b.min - a.min)
   const dnp = rosterIds.filter((id) => !played.some((b) => b.playerId === id))
@@ -36,7 +38,7 @@ function TeamBox({ league, team, lines, rosterIds, compact, onToggleCompact }: {
               <th>Player</th><th>MIN</th><th>PTS</th><th>REB</th>
               {!compact && <><th>OREB</th><th>DREB</th></>}
               <th>AST</th>
-              {!compact && <><th>STL</th><th>BLK</th><th title="Opponents' shots he contested: made-attempted">oFG</th><th>TO</th><th>PF</th></>}
+              {!compact && <><th>STL</th><th>BLK</th><th title="Opponents' shots he contested: made-attempted">oFG</th><th title="Defensive rating: points allowed per 100 possessions (lower is better)">DRtg</th><th>TO</th><th>PF</th></>}
               <th>FG</th>
               {!compact && <><th>3P</th><th>FT</th></>}
               <th>+/-</th>
@@ -49,7 +51,7 @@ function TeamBox({ league, team, lines, rosterIds, compact, onToggleCompact }: {
                 <td>{b.min}</td><td><strong>{b.pts}</strong></td><td>{b.oreb + b.dreb}</td>
                 {!compact && <><td>{b.oreb}</td><td>{b.dreb}</td></>}
                 <td>{b.ast}</td>
-                {!compact && <><td>{b.stl}</td><td>{b.blk}</td><td>{b.dfga === undefined ? '—' : `${b.dfgm ?? 0}-${b.dfga}`}</td><td>{b.tov}</td><td>{b.pf}</td></>}
+                {!compact && <><td>{b.stl}</td><td>{b.blk}</td><td>{b.dfga === undefined ? '—' : `${b.dfgm ?? 0}-${b.dfga}`}</td><td>{(() => { const v = def[b.playerId] ? drtgOf(def[b.playerId]) : null; return v === null ? '—' : Math.round(v) })()}</td><td>{b.tov}</td><td>{b.pf}</td></>}
                 <td>{b.fgm}-{b.fga}</td>
                 {!compact && <><td>{b.tpm}-{b.tpa}</td><td>{b.ftm}-{b.fta}</td></>}
                 <td>{b.pm > 0 ? `+${b.pm}` : b.pm}</td>
@@ -59,7 +61,7 @@ function TeamBox({ league, team, lines, rosterIds, compact, onToggleCompact }: {
               const p = league.players[id]
               if (!p) return null
               const hurt = lines.every((b) => b.playerId !== id) && p.injury
-              return <tr key={id} className="dnp"><td><PlayerCell league={league} p={p} size={28} showInjury={false} subtitle={p.pos} /></td><td colSpan={compact ? 6 : 15} className="left">{hurt ? 'DNP – Injured' : 'DNP – Coach’s decision'}</td></tr>
+              return <tr key={id} className="dnp"><td><PlayerCell league={league} p={p} size={28} showInjury={false} subtitle={p.pos} /></td><td colSpan={compact ? 6 : 16} className="left">{hurt ? 'DNP – Injured' : 'DNP – Coach’s decision'}</td></tr>
             })}
           </tbody>
           <tfoot>
@@ -67,7 +69,7 @@ function TeamBox({ league, team, lines, rosterIds, compact, onToggleCompact }: {
               <td>Team</td><td>{tot.min}</td><td>{tot.pts}</td><td>{tot.oreb + tot.dreb}</td>
               {!compact && <><td>{tot.oreb}</td><td>{tot.dreb}</td></>}
               <td>{tot.ast}</td>
-              {!compact && <><td>{tot.stl}</td><td>{tot.blk}</td><td></td><td>{tot.tov}</td><td>{tot.pf}</td></>}
+              {!compact && <><td>{tot.stl}</td><td>{tot.blk}</td><td></td><td>{teamD === null ? '' : teamD.toFixed(1)}</td><td>{tot.tov}</td><td>{tot.pf}</td></>}
               <td>{tot.fgm}-{tot.fga}<br /><span className="muted">{pctStr(tot.fgm, tot.fga)}%</span></td>
               {!compact && <>
                 <td>{tot.tpm}-{tot.tpa}<br /><span className="muted">{pctStr(tot.tpm, tot.tpa)}%</span></td>
@@ -89,6 +91,7 @@ export function BoxScore() {
   const g = league.games.find((x) => x.id === id)
   if (!g || !g.result) return <Navigate to="/schedule" replace />
   const r = g.result
+  const def = gameDefParts(r)
   const home = league.teams[g.homeId], away = league.teams[g.awayId]
   const potg = league.players[r.potg]
   const potgLine = r.box.find((b) => b.playerId === r.potg)
@@ -133,8 +136,8 @@ export function BoxScore() {
       </section>
       {r.box.length ? (
         <>
-          <TeamBox league={league} team={away} lines={r.box.filter((b) => b.teamId === away.id)} rosterIds={roster(away)} compact={compact} onToggleCompact={setCompact} />
-          <TeamBox league={league} team={home} lines={r.box.filter((b) => b.teamId === home.id)} rosterIds={roster(home)} compact={compact} onToggleCompact={setCompact} />
+          <TeamBox league={league} team={away} lines={r.box.filter((b) => b.teamId === away.id)} rosterIds={roster(away)} compact={compact} onToggleCompact={setCompact} def={def} teamD={teamDrtg([r], away.id)} />
+          <TeamBox league={league} team={home} lines={r.box.filter((b) => b.teamId === home.id)} rosterIds={roster(home)} compact={compact} onToggleCompact={setCompact} def={def} teamD={teamDrtg([r], home.id)} />
         </>
       ) : <p className="muted">Full box scores are kept for this season and last; this one has been archived.</p>}
     </div>

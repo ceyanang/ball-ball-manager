@@ -1,4 +1,5 @@
 import type { BoxLine, Game, League, StatLine } from '../types'
+import { drtgOf, gameDefParts } from './drtg'
 
 export const statKey = (season: number, playoffs: boolean, playerId: string, teamId: string) =>
   `${season}|${playoffs ? 'p' : 'r'}|${playerId}|${teamId}`
@@ -7,6 +8,8 @@ const SUM_KEYS = ['min', 'pts', 'oreb', 'dreb', 'ast', 'stl', 'blk', 'tov', 'pf'
 
 /** Contested-shot keys (optional: older lines lack them). */
 const D_KEYS = ['dfga', 'dfgm'] as const
+/** Defensive-rating pieces (optional: absent before box scores were rated). */
+const R_KEYS = ['stops', 'dPoss', 'dOppPts', 'dScPoss'] as const
 
 /** Opponents' FG% on shots `s` contested, or null if no tracked contests. */
 export const oppFgPct = (s: { dfga?: number; dfgm?: number }): number | null => (s.dfga ? (s.dfgm ?? 0) / s.dfga : null)
@@ -19,6 +22,7 @@ const blank = (season: number, playoffs: boolean, playerId: string, teamId: stri
 export function addBoxToStatLines(statLines: Record<string, StatLine>, game: Game): void {
   if (!game.result) return
   const playoffs = game.playoff !== null
+  const def = gameDefParts(game.result)
   for (const b of game.result.box) {
     if (b.min <= 0) continue
     const k = statKey(game.season, playoffs, b.playerId, b.teamId)
@@ -27,6 +31,19 @@ export function addBoxToStatLines(statLines: Record<string, StatLine>, game: Gam
     if (b.gs) s.gs++
     for (const key of SUM_KEYS) s[key] += (b as BoxLine)[key]
     for (const key of D_KEYS) s[key] = (s[key] ?? 0) + (b[key] ?? 0)
+    const d = def[b.playerId]
+    if (d) for (const key of R_KEYS) s[key] = (s[key] ?? 0) + d[key]
+  }
+}
+
+/** Adds a past game's defensive-rating pieces to stat lines that already hold its counting stats (save migration). */
+export function addDefPartsToStatLines(statLines: Record<string, StatLine>, game: Game): void {
+  if (!game.result?.box.length) return
+  const def = gameDefParts(game.result)
+  for (const b of game.result.box) {
+    const s = statLines[statKey(game.season, game.playoff !== null, b.playerId, b.teamId)]
+    const d = def[b.playerId]
+    if (s && d) for (const key of R_KEYS) s[key] = (s[key] ?? 0) + d[key]
   }
 }
 
@@ -63,6 +80,7 @@ export function playerSeasonStats(league: League, playerId: string, season: numb
     out.gs += l.gs
     for (const key of SUM_KEYS) out[key] += l[key]
     for (const key of D_KEYS) out[key] = (out[key] ?? 0) + (l[key] ?? 0)
+    for (const key of R_KEYS) if (l[key] !== undefined) out[key] = (out[key] ?? 0) + l[key]
   }
   return out
 }
@@ -78,7 +96,11 @@ export function perGame(s: StatLine): PerGame {
   }
 }
 
-export type LeaderStat = 'pts' | 'reb' | 'ast' | 'stl' | 'blk' | 'tpm' | 'fgPct' | 'tpPct' | 'ftPct'
+export type LeaderStat = 'pts' | 'reb' | 'ast' | 'stl' | 'blk' | 'tpm' | 'fgPct' | 'tpPct' | 'ftPct' | 'drtg'
+/** Stats where lower leads (defensive rating: points allowed per 100). */
+export const LOWER_IS_BETTER: ReadonlySet<LeaderStat> = new Set(['drtg'])
+/** DRtg leaders also need real minutes, like Basketball-Reference's qualifier (~1,500 min over 82 games). */
+const DRTG_MIN_MPG = 18
 const MIN_ATTEMPTS: Partial<Record<LeaderStat, ['fga' | 'tpa' | 'fta', number]>> = {
   fgPct: ['fga', 5], tpPct: ['tpa', 1.5], ftPct: ['fta', 1.5],
 }
@@ -98,9 +120,15 @@ export function leaders(league: League, season: number, stat: LeaderStat, n: num
     if (s.gp < minGp || s.gp === 0) continue
     const att = MIN_ATTEMPTS[stat]
     if (att && s[att[0]] / s.gp < att[1]) continue
+    if (stat === 'drtg') {
+      const v = drtgOf(s)
+      if (v !== null && s.min / s.gp >= DRTG_MIN_MPG) rows.push({ playerId: id, value: v })
+      continue
+    }
     const pg = perGame(s)
     const value = stat === 'tpm' ? s.tpm / s.gp : pg[stat as keyof PerGame]
     rows.push({ playerId: id, value })
   }
-  return rows.sort((a, b) => b.value - a.value).slice(0, n)
+  const dir = LOWER_IS_BETTER.has(stat) ? -1 : 1
+  return rows.sort((a, b) => dir * (b.value - a.value)).slice(0, n)
 }
