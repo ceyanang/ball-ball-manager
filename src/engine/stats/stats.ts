@@ -5,6 +5,12 @@ export const statKey = (season: number, playoffs: boolean, playerId: string, tea
 
 const SUM_KEYS = ['min', 'pts', 'oreb', 'dreb', 'ast', 'stl', 'blk', 'tov', 'pf', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'pm'] as const
 
+/** Contested-shot keys (optional: older lines lack them). */
+const D_KEYS = ['dfga', 'dfgm'] as const
+
+/** Opponents' FG% on shots `s` contested, or null if no tracked contests. */
+export const oppFgPct = (s: { dfga?: number; dfgm?: number }): number | null => (s.dfga ? (s.dfgm ?? 0) / s.dfga : null)
+
 const blank = (season: number, playoffs: boolean, playerId: string, teamId: string): StatLine => ({
   playerId, teamId, season, playoffs, gp: 0, gs: 0, min: 0, pts: 0, oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, tov: 0,
   pf: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pm: 0,
@@ -20,6 +26,7 @@ export function addBoxToStatLines(statLines: Record<string, StatLine>, game: Gam
     s.gp++
     if (b.gs) s.gs++
     for (const key of SUM_KEYS) s[key] += (b as BoxLine)[key]
+    for (const key of D_KEYS) s[key] = (s[key] ?? 0) + (b[key] ?? 0)
   }
 }
 
@@ -55,6 +62,7 @@ export function playerSeasonStats(league: League, playerId: string, season: numb
     out.gp += l.gp
     out.gs += l.gs
     for (const key of SUM_KEYS) out[key] += l[key]
+    for (const key of D_KEYS) out[key] = (out[key] ?? 0) + (l[key] ?? 0)
   }
   return out
 }

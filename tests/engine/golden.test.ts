@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('4aa292e9') // re-recorded for position parity: rim anchor, best-blocker/rebounder share, bigger rebound and block effects, fewer threes
+    expect(hash).toBe('36addd77') // re-recorded for matchup defense: man-to-man contests, help, height edges, oFG% box fields
   })
 })

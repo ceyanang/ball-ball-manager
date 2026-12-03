@@ -6,11 +6,12 @@ import type { GameMods } from '../events/mods'
 import { drawRivalForms } from '../rivals/tilt'
 import { generatePlayerArchetype } from '../player/archetype'
 import { applyHabits, boostedRatings, smartIqOf } from '../player/playStyle'
-import { gameLineup, lineupPenalties, minutesTargets, SLOTS, slotFit } from './rotation'
+import { courtSlots, gameLineup, lineupPenalties, minutesTargets, SLOTS, slotFit } from './rotation'
+import { assignMatchups, helpFor, helpNeighbours } from './matchups'
 import { chooseSubs, isBlowout, returnStarterSwaps, SUB } from './subs'
 import { MomentPause, lookFor, momentTriggers, type MomentOption } from './moments'
 import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situations'
-import { blendDefense, chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
+import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
 
 /** Tuning constants (calibrated by the realism tests). */
 export const K = {
@@ -109,6 +110,31 @@ export const FATIGUE = {
   tov: 0.0012,
 }
 
+/**
+ * Man-to-man defence (see `sim/matchups.ts`): how each shot's contest splits between the shooter's own man and the team.
+ * Spec: docs/superpowers/specs/2026-12-03-matchup-defense-design.md
+ */
+export const DEF = {
+  /** Share of a shot's contest from the man guarding him (+ his help); the rest is the team's defence. */
+  matchup: 0.75,
+  /** How far the man's own rating is stretched away from the team's (1 = as is): one stopper or one sieve stands out. */
+  spread: 1.3,
+  /** On drives (layups, driving dunks): share of the man's interior contest taken over by the rim anchor. */
+  anchorDrive: 0.6,
+  /** Interior rating per inch the defender is taller than the shooter on post / close / standing-dunk shots. */
+  postInch: 1.5,
+  /** Cap on any height edge (rating points). */
+  postCap: 10,
+  /** Height edge per inch on drives (the defender meeting him at the rim). */
+  driveInch: 0.75,
+  /** Height edge per inch contesting a jumper, and its cap. */
+  jumpInch: 0.4,
+  jumpCap: 3,
+  /** Average help a defender gets, taken back out so league scoring stays where the team-average model had it. */
+  perCenter: 3.5,
+  intCenter: 0,
+}
+
 /** Shooting/turnover weight of `under` energy points below the line: gentle at first, steep when exhausted. */
 export const fatigueCost = (under: number): number => under * (1 + under / FATIGUE.ramp)
 
@@ -180,6 +206,8 @@ interface Ctx {
   starters: string[]
   onCourt: string[]
   pen: Record<string, number>
+  /** The PG..C slot each on-court player is playing (parallel to `onCourt`). */
+  slots: number[]
   played: Record<string, number>
   /** Consecutive game-minutes each player has been on the floor (0 when sitting). */
   stint: Record<string, number>
@@ -456,11 +484,11 @@ export function simGame(
       qDefMod[id] = 0
       box[id] = {
         playerId: id, teamId: team.id, gs: lu.starters.includes(id), min: 0, pts: 0, oreb: 0, dreb: 0, ast: 0, stl: 0,
-        blk: 0, tov: 0, pf: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pm: 0,
+        blk: 0, tov: 0, pf: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pm: 0, dfga: 0, dfgm: 0,
       }
     }
     return {
-      team, style: coaches[team.coachId]?.style ?? 'balanced', ids, starters: lu.starters, onCourt: [], pen: {},
+      team, style: coaches[team.coachId]?.style ?? 'balanced', ids, starters: lu.starters, onCourt: [], pen: {}, slots: [],
       played: Object.fromEntries(ids.map((id) => [id, 0])), stint: Object.fromEntries(ids.map((id) => [id, 0])),
       blowoutSeen: false, plan: team.rotation.minutes,
       dnp: team.rotation.minutes ? ids.filter((id) => team.rotation.minutes![id] === 0 && !lu.starters.includes(id)) : undefined,
@@ -506,8 +534,23 @@ export function simGame(
   }
   const refreshPen = (c: Ctx) => {
     c.pen = lineupPenalties(c.onCourt, c.starters, players)
+    c.slots = courtSlots(c.onCourt, c.starters, players)
     c.syn = computeSynergy(c.onCourt)
   }
+  /** Who guards whom for this offence vs defence lineup (cached per pairing) and the defenders' help neighbours. */
+  const matchCache = new Map<string, { match: number[]; nb: number[][] }>()
+  const matchupsFor = (o: string[], d: string[], oc: Ctx, dc: Ctx) => {
+    const key = o.join(',') + '|' + d.join(',')
+    let m = matchCache.get(key)
+    if (!m) {
+      const body = (ids: string[], c: Ctx) => ids.map((id, i) => ({ slot: c.slots[i] ?? i, height: players[id].heightIn }))
+      const db = body(d, dc)
+      m = { match: assignMatchups(body(o, oc), db), nb: helpNeighbours(db) }
+      matchCache.set(key, m)
+    }
+    return m
+  }
+  const perL: number[] = [], intL: number[] = [], iqL: number[] = []
   /** Apply swaps (logging each one) and refresh the out-of-position costs + lineup synergy. */
   const applySwaps = (side: Side, swaps: { slot: number; out: string; in: string }[]) => {
     if (!swaps.length) return
@@ -680,7 +723,7 @@ export function simGame(
       let passedBy: string | null = null
 
       // Live defensive ratings (accounting for OOP cost, progressive fatigue hurting agility/speed/defense, and quarter consistency)
-      let perSum = 0, intSum = 0, intBest = 0
+      let perSum = 0, intSum = 0, intBest = 0, anchor = 0
       const clutchDefBoost = clutch ? 1 : 0
       for (let di = 0; di < d.length; di++) {
         const id = d[di]
@@ -688,19 +731,50 @@ export function simGame(
         const t = energy[id] < FATIGUE.line ? FATIGUE.line - energy[id] : 0
         const modD = mods?.defense[id] ?? 0
         const cost = (dPen[id] ?? 0) * K.oopDef + t * FATIGUE.def - modD - qDefMod[id] - clutchDefBoost * ((dr.defensiveConsistency - 70) * 0.1)
-        perSum += dr.perimeterDefense * 0.72 + dr.agility * 0.28 - cost
+        const perOne = dr.perimeterDefense * 0.72 + dr.agility * 0.28 - cost
+        perSum += perOne
+        perL[di] = perOne
         const intOne = dr.interiorDefense * 0.68 + dr.strength * 0.18 + dr.vertical * 0.14 - cost
         intSum += intOne
-        if (intOne > intBest) intBest = intOne
+        intL[di] = intOne
+        iqL[di] = dr.helpDefenseIQ
+        if (intOne > intBest) { intBest = intOne; anchor = di }
       }
       const perD = perSum / d.length
       // A true rim anchor is felt beyond his 1/5 share: the best interior defender counts extra, so a dominant big deters the paint.
       const intD = intSum / d.length * (1 - K.anchorShare) + intBest * K.anchorShare
       // Weak perimeter defenders are partially covered by high helpDefenseIQ / rim anchor teammates
       const helpCover = Math.max(0, dc.syn.helpAnchor) * 0.25
+      const mu = matchupsFor(o, d, oc, dc)
+
+      /**
+       * Man-to-man contest on `shooter` for a `zone` shot: his man (plus help from that defender's neighbours) blended
+       * with the team's defence; drives are mostly the rim anchor's, post/close shots carry a height edge. `by` is the
+       * defender credited with the contest (oFG%). Pure: no Rng.
+       */
+      const contestFor = (shooter: string, zone: ShotZone): { per: number; int: number; by: string } => {
+        const oi = o.indexOf(shooter)
+        const di = oi >= 0 ? mu.match[oi] : 0
+        const hS = players[shooter].heightIn
+        const edge = (j: number, k: number, cap: number) => Math.max(-cap, Math.min(cap, (players[d[j]].heightIn - hS) * k))
+        const M = DEF.matchup
+        const perMan = perD + (perL[di] + helpFor(di, perL, iqL, mu.nb) - DEF.perCenter - perD) * DEF.spread
+        const intMan = intD + (intL[di] + helpFor(di, intL, iqL, mu.nb) - DEF.intCenter - intD) * DEF.spread
+        if (zone === 'three' || zone === 'mid') {
+          return { per: M * (perMan + edge(di, DEF.jumpInch, DEF.jumpCap)) + (1 - M) * perD, int: intD, by: d[di] }
+        }
+        const per = M * perMan + (1 - M) * perD
+        if (zone === 'layup' || zone === 'driveDunk') {
+          const manRim = intMan + edge(di, DEF.driveInch, DEF.postCap)
+          const anchorRim = intD + (intL[anchor] - DEF.intCenter - intD) * DEF.spread + edge(anchor, DEF.driveInch, DEF.postCap)
+          const rim = anchor === di ? manRim : manRim * (1 - DEF.anchorDrive) + anchorRim * DEF.anchorDrive
+          return { per, int: M * rim + (1 - M) * intD, by: d[anchor !== di && intL[anchor] > intL[di] ? anchor : di] }
+        }
+        return { per, int: M * (intMan + edge(di, DEF.postInch, DEF.postCap)) + (1 - M) * intD, by: d[di] }
+      }
 
       /** Make probability for `shooter` taking a `zone` shot right now (pure: no Rng), shared by the shot and by moment descriptors. */
-      const shotProb = (shooter: string, zone: ShotZone, def: { per: number; int: number } = { per: perD, int: intD }): number => {
+      const shotProb = (shooter: string, zone: ShotZone, def: { per: number; int: number } = contestFor(shooter, zone)): number => {
         const r = R(shooter)
         const sp = prof[shooter]
         const uEff = oc.syn
@@ -786,16 +860,8 @@ export function simGame(
             for (let k = 1; k < 7; k++) if (w[k] > w[bi]) bi = k
             return ZONES[bi]
           }
-          /** Who is guarding `id` (the opposing player in the same lineup slot) and the contest he gives, blended with the team's. */
-          const defFor = (id: string) => {
-            const dId = d[o.indexOf(id)] ?? d[0]
-            const dr = R(dId)
-            return {
-              id: dId,
-              per: blendDefense(dr.perimeterDefense * 0.72 + dr.agility * 0.28, perD),
-              int: blendDefense(dr.interiorDefense * 0.68 + dr.strength * 0.18 + dr.vertical * 0.14, intD),
-            }
-          }
+          /** Who is guarding `id` (his matchup from the man-to-man assignment). */
+          const defFor = (id: string) => ({ id: d[mu.match[o.indexOf(id)] ?? 0] ?? d[0] })
           const dm = defFor(shooter)
           const driveZone: ShotZone = prof[shooter].shotZoneW[1] > prof[shooter].shotZoneW[0] ? 'driveDunk' : 'layup'
           const strip = stripChance(R(shooter), R(dm.id))
@@ -806,16 +872,16 @@ export function simGame(
           const pts = (z: ShotZone) => (z === 'three' ? 3 : 2)
           for (const def of optionsFor(sit.id, R(shooter))) {
             if (def.group === 'shot') {
-              const v = shotProb(shooter, def.zone!, dm)
+              const v = shotProb(shooter, def.zone!)
               cands.push({ opt: { answer: { kind: 'shoot', zone: def.zone }, label: def.label, look: lookFor(v), group: 'shot' }, v: v * pts(def.zone!) })
             } else if (def.group === 'move') {
-              const v = shotProb(shooter, driveZone, dm) * (1 - strip - charge)
+              const v = shotProb(shooter, driveZone) * (1 - strip - charge)
               cands.push({ opt: { answer: { kind: 'drive' }, label: def.label, look: lookFor(v), group: 'move' }, v: v * pts(driveZone) })
             }
           }
           const passes = o.filter((id) => id !== shooter).map((id) => {
             const dd = defFor(id)
-            const open = shotProb(id, bestZone(id), dd)
+            const open = shotProb(id, bestZone(id))
             const steal = stealChance(R(shooter), R(dd.id))
             const v = open * (1 - steal)
             return {
@@ -845,11 +911,11 @@ export function simGame(
           }
           if (ans.kind === 'shoot') {
             // A bare `shoot` (older saves) keeps the sim's own shot untouched; a chosen zone is judged against his matchup.
-            if (ans.zone) { zone = ans.zone; p = shotProb(shooter, zone, dm) }
+            if (ans.zone) { zone = ans.zone; p = shotProb(shooter, zone) }
           } else if (ans.kind === 'drive') {
             if (rng.chance(strip)) ending = 'strip'
             else if (rng.chance(charge)) ending = 'charge'
-            else { zone = driveZone; p = shotProb(shooter, zone, dm) }
+            else { zone = driveZone; p = shotProb(shooter, zone) }
           } else if (ans.kind === 'pass' && o.includes(ans.to) && ans.to !== shooter) {
             const to = ans.to
             const dd = defFor(to)
@@ -860,7 +926,7 @@ export function simGame(
               zone = bestZone(to)
               r = R(shooter)
               sp = prof[shooter]
-              p = shotProb(shooter, zone, dd)
+              p = shotProb(shooter, zone)
             }
           }
           if (log && cm.plays) cm.plays[idx] = { kind: ans.kind, shooter, zone, ...(ending && { ending }) }
@@ -873,6 +939,8 @@ export function simGame(
 
       const isRim = zone === 'layup' || zone === 'driveDunk' || zone === 'standDunk' || zone === 'close'
       const pts = zone === 'three' ? 3 : 2
+      /** The defender credited with this contest (oFG%). */
+      const cb = box[contestFor(shooter, zone).by]
       const baseFoul =
         zone === 'three' ? K.foulThree
         : zone === 'mid' ? K.foulMid
@@ -885,6 +953,8 @@ export function simGame(
         if (rng.chance(p * K.andOne)) {
           box[shooter].fga++
           box[shooter].fgm++
+          cb.dfga!++
+          cb.dfgm!++
           if (pts === 3) { box[shooter].tpa++; box[shooter].tpm++ }
           addPoints(off, pts, shooter)
           emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })
@@ -897,6 +967,7 @@ export function simGame(
       }
 
       box[shooter].fga++
+      cb.dfga!++
       if (pts === 3) box[shooter].tpa++
       const blockP =
         isRim ? Math.max(0.01, K.blockRim + (dc.syn.rimBlock - K.pivot) * K.blockK - (r.vertical - K.pivot) * 0.0005)
@@ -912,6 +983,7 @@ export function simGame(
       }
       if (rng.chance(p)) {
         box[shooter].fgm++
+        cb.dfgm!++
         if (pts === 3) box[shooter].tpm++
         addPoints(off, pts, shooter)
         emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })

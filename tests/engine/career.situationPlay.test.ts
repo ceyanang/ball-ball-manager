@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { LOOK_CUTOFF, lookFor } from '../../src/engine/sim/moments'
-import { blendDefense, chargeChance, coverageFor, passRisk, stealChance, stripChance } from '../../src/engine/sim/situationPlay'
+import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from '../../src/engine/sim/situationPlay'
 import type { Ratings } from '../../src/engine/types'
 
 const mk = (v: number, over: Partial<Ratings> = {}): Ratings => new Proxy({} as Ratings, { get: (_t, k) => (k in over ? (over as Record<string | symbol, number>)[k] : v) })
 
 describe('situationPlay', () => {
-  it('blendDefense weights the primary defender 60/40', () => {
-    expect(blendDefense(80, 40)).toBeCloseTo(64)
-  })
   it('steal chance rises for worse passers and better defenders', () => {
     const d = mk(70)
     expect(stealChance(mk(40), d)).toBeGreaterThan(stealChance(mk(80), d))

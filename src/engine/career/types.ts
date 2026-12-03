@@ -45,6 +45,8 @@ export interface CareerState {
   /** His latest game as the coach saw it. */
   lastGame?: {
     gameId: string; min: number; pts: number; reb: number; ast: number; stl: number; blk: number; pm?: number
+    /** Shots he contested on defence and how many went in (absent before matchup defence). */
+    dfga?: number; dfgm?: number
     /** His impact score (`impactScore`; field name kept from when it was game score) and his average before this game. */
     gameScore: number; average: number | null; role: 'deepBench' | 'rotation' | 'sixthMan' | 'starter' | 'star'; trustDelta: number
   }

@@ -1,12 +1,8 @@
 import type { Ratings } from '../types'
 import { LOOK_CUTOFF, type Look } from './moments'
 
-/** Share of a prompt's contest taken from the man actually guarding him (the rest is the team's defence). */
-export const MATCHUP_BLEND = 0.6
 const PIVOT = 70
 const clamp = (v: number) => Math.min(0.35, Math.max(0.01, v))
-
-export const blendDefense = (primary: number, team: number): number => MATCHUP_BLEND * primary + (1 - MATCHUP_BLEND) * team
 
 /** Chance a dribble drive gets stripped: his handle against the defender's hands and feet. */
 export function stripChance(h: Ratings, d: Ratings): number {

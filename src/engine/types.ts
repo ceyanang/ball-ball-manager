@@ -90,6 +90,8 @@ export interface BoxLine {
   playerId: string; teamId: string; gs: boolean; min: number; pts: number; oreb: number; dreb: number
   ast: number; stl: number; blk: number; tov: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number
   ftm: number; fta: number; pm: number
+  /** Shots this player contested on defence, and how many went in (oFG%). Absent in games from before matchup defence. */
+  dfga?: number; dfgm?: number
 }
 export interface GameResult {
   homeScore: number; awayScore: number; quarters: { home: number[]; away: number[] }

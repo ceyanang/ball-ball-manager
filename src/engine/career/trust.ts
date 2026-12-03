@@ -210,7 +210,7 @@ export function recordTrustGame(l: League, line: BoxLine, game: Pick<Game, 'id'>
   const next = stepRole(t.role, effectiveTrust(t.score, p.age, t.games), t.sinceGames)
   if (next !== t.role) { t.role = next; t.sinceGames = 0 }
   c.lastGame = {
-    gameId: game.id, min: line.min, pts: line.pts, reb: line.oreb + line.dreb, ast: line.ast, stl: line.stl, blk: line.blk, pm: line.pm,
+    gameId: game.id, min: line.min, pts: line.pts, reb: line.oreb + line.dreb, ast: line.ast, stl: line.stl, blk: line.blk, pm: line.pm, dfga: line.dfga, dfgm: line.dfgm,
     gameScore: Math.round(gs * 10) / 10, average: average === null ? null : Math.round(average * 10) / 10,
     role: roleThen, trustDelta: Math.round((t.score - before) * 10) / 10,
   }

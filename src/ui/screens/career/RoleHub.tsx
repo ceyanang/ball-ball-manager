@@ -4,10 +4,12 @@ import type { League } from '../../../engine/types'
 import { ROLE_MARKS, bandText, roleLine, spChips, trustArrow, versusAverage } from './careerUi'
 
 /** "Your game" numbers: one box line in a grid. */
-function StatGrid({ g }: { g: { min: number; pts: number; reb: number; ast: number; stl: number; blk: number; pm?: number } }) {
+function StatGrid({ g }: { g: { min: number; pts: number; reb: number; ast: number; stl: number; blk: number; pm?: number; dfga?: number; dfgm?: number } }) {
   const cells: [string, string][] = [
     ['MIN', String(Math.round(g.min))], ['PTS', String(g.pts)], ['REB', String(g.reb)], ['AST', String(g.ast)],
-    ['STL', String(g.stl)], ['BLK', String(g.blk)], ['+/-', g.pm === undefined ? '–' : g.pm > 0 ? `+${g.pm}` : String(g.pm)],
+    ['STL', String(g.stl)], ['BLK', String(g.blk)],
+    ...(g.dfga !== undefined ? [['oFG', `${g.dfgm ?? 0}/${g.dfga}`] as [string, string]] : []),
+    ['+/-', g.pm === undefined ? '–' : g.pm > 0 ? `+${g.pm}` : String(g.pm)],
   ]
   return (
     <div className="yg-stats" role="table" aria-label="Your box line">

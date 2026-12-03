@@ -98,6 +98,7 @@ export function RosterTable({ league, team, players, mode: initial = 'pg', view:
       ['AST', s ? (mode === 'pg' ? pg!.ast.toFixed(1) : s.ast) : '—'],
       ['STL', s ? (mode === 'pg' ? pg!.stl.toFixed(1) : s.stl) : '—'],
       ['BLK', s ? (mode === 'pg' ? pg!.blk.toFixed(1) : s.blk) : '—'],
+      ['oFG%', s?.dfga ? pct(s.dfgm ?? 0, s.dfga) : '—'],
       ['TOV', s ? (mode === 'pg' ? pg!.tov.toFixed(1) : s.tov) : '—'],
       ['PF', s ? (mode === 'pg' ? (s.pf / (s.gp || 1)).toFixed(1) : s.pf) : '—'],
       ['FG%', s ? pct(s.fgm, s.fga) : '—'],
