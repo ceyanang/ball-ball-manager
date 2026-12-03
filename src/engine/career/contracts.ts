@@ -7,6 +7,7 @@ import { clamp, storyRng } from '../stories/state'
 import type { Rng } from '../rng'
 import type { League, Player } from '../types'
 import type { CareerOffer } from './types'
+import { impactScore } from './impact'
 
 export type { CareerOffer }
 
@@ -74,21 +75,60 @@ export function acceptOffer(l: League, offer: CareerOffer): void {
   c.offers = null
 }
 
-/** Weekly odds that the league moves him: bad play, an overpaid deal, a crowded roster and low morale all raise them. */
+/** Tunables for the weekly trade-or-cut roll. */
+export const MOVE = {
+  /** Games (this season and last) before his production counts toward where he stands on the team. */
+  minGames: 6,
+  /** A first-round pick's rookie deal is guaranteed: no cut for this many seasons after his draft. */
+  guaranteedSeasons: 2,
+  /** Under this age teams would rather stash or move a prospect than waive him: cut odds scale by `youngCut`. */
+  youngAge: 24, youngCut: 0.2,
+  /** A second-round pick in his first season is cheap to keep: cut odds scale by this. */
+  secondRoundRookieCut: 0.4,
+}
+
+/** Where he ranks on his team (0 = best) by average impact per game, this season and last; null until he has `MOVE.minGames`. */
+export function productionRank(l: League, p: Player): number | null {
+  if (!p.teamId) return null
+  const roster = new Set(teamPlayers(l, p.teamId).map((q) => q.id))
+  const sum = new Map<string, { gp: number; score: number }>()
+  for (const s of Object.values(l.statLines)) {
+    if (!roster.has(s.playerId) || s.season < l.season - 1 || s.gp <= 0) continue
+    const a = sum.get(s.playerId) ?? { gp: 0, score: 0 }
+    a.gp += s.gp
+    a.score += impactScore(s, s.gp)
+    sum.set(s.playerId, a)
+  }
+  const mine = sum.get(p.id)
+  if (!mine || mine.gp < MOVE.minGames) return null
+  const per = mine.score / mine.gp
+  return [...sum.entries()].filter(([id, a]) => id !== p.id && a.gp >= MOVE.minGames && a.score / a.gp > per).length
+}
+
+/**
+ * Weekly odds that the league moves him: bad play, an overpaid deal, a crowded roster and low morale all raise them.
+ * "Bad" is judged on the better of his OVR rank and his production rank, so a low-rated kid who is putting up numbers
+ * counts as the contributor he is. Cuts are rare for a guaranteed first-round rookie (never) and for young prospects.
+ */
 export function suddenMoveChance(l: League): { trade: number; cut: number } {
   const p = followed(l)
   if (!p.teamId) return { trade: 0, cut: 0 }
   const roster = teamPlayers(l, p.teamId).sort((a, b) => ovr(b) - ovr(a))
-  const rank = roster.findIndex((q) => q.id === p.id)
+  const prod = productionRank(l, p)
+  const rank = Math.min(roster.findIndex((q) => q.id === p.id), prod ?? Infinity)
   const bad = clamp((rank - 4) / 8, 0, 1)
   const morale = clamp((50 - p.morale) / 50, 0, 1)
   const pay = p.contract ? clamp(p.contract.salary / Math.max(MIN_SALARY, askSalary(l, p)) - 1, 0, 1) : 0
   const crowded = clamp((roster.length - 13) / 2, 0, 1)
   // A core piece (top-4 on his team, fading out by 8th) is rarely shopped: teams build around their starters.
   const core = clamp((7 - rank) / 4, 0, 1)
+  const d = p.draft
+  const since = d ? l.season - d.season : Infinity
+  const protect = d?.round === 1 && since < MOVE.guaranteedSeasons ? 0
+    : (p.age < MOVE.youngAge ? MOVE.youngCut : 1) * (d?.round === 2 && since < 1 ? MOVE.secondRoundRookieCut : 1)
   return {
     trade: (0.012 + 0.05 * bad + 0.02 * morale + 0.015 * pay + 0.01 * crowded) * (1 - 0.8 * core),
-    cut: 0.001 + 0.03 * bad * bad + 0.01 * morale * bad,
+    cut: (0.001 + 0.03 * bad * bad + 0.01 * morale * bad) * protect,
   }
 }
 
@@ -110,8 +150,9 @@ function fairTrade(l: League, from: string, p: Player, rng: Rng): { to: string; 
 }
 
 /**
- * Rolls the weekly sudden move. A cut leaves him unsigned with a pending contract choice; a trade moves him to another
- * CPU team only when one offers a package his current team values above him (no fair offer, no trade). Returns what happened.
+ * Rolls the weekly sudden move. A trade moves him to another CPU team only when one offers a package his current team
+ * values above him (no fair offer, no trade). A rolled cut is tried as a trade first; only when nobody bids (or the
+ * deadline has passed) is he waived, unsigned with a pending contract choice. Returns what happened.
  */
 export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
   const c = l.career
@@ -120,7 +161,9 @@ export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
   const chance = suddenMoveChance(l)
   const r = rng.next()
   const from = p.teamId
-  if (r < chance.cut) {
+  // A team ready to let him go shops him first: a cut only happens when nobody will give anything for him.
+  const deal = r < chance.cut + chance.trade && tradesOpen(l) ? fairTrade(l, from, p, rng) : null
+  if (r < chance.cut && !deal) {
     p.teamId = null
     p.contract = null
     refreshRotation(l, from)
@@ -131,9 +174,7 @@ export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
     ping(l, 'morale', `career-cut-${l.season}-${l.day}`, `You were cut by ${tname(l, from)}`, 'Your agent has a few teams on the line. Pick one — or take the minimum and prove yourself.')
     return 'cut'
   }
-  if (r < chance.cut + chance.trade && tradesOpen(l)) {
-    const deal = fairTrade(l, from, p, rng)
-    if (!deal) return null
+  if (deal) {
     const { to, back } = deal
     const got = back.map((a) => assetLabel(l, a)).join(', ')
     executeTrade(l, { a: from, b: to, aGives: [{ kind: 'player', id: p.id }], bGives: back })

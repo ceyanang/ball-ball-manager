@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILD_TEMPLATES } from '../../src/engine/career/build'
-import { acceptOffer, contractOffers, rollSuddenMove, suddenMoveChance } from '../../src/engine/career/contracts'
+import { acceptOffer, contractOffers, productionRank, rollSuddenMove, suddenMoveChance } from '../../src/engine/career/contracts'
 import { createCareerLeague } from '../../src/engine/career/create'
 import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../src/engine/career/draftNight'
 import { careerAdvanceOffseason } from '../../src/engine/career/offseason'
@@ -19,6 +19,19 @@ function active(seed = 14): League {
   return l
 }
 const me = (l: League) => l.players[l.career!.playerId]
+/** Makes him (by default) a 27-year-old journeyman off an old draft, so nothing about his contract or age protects him from a cut. */
+const vet = (l: League, age = 27) => { me(l).age = age; me(l).draft = { ...me(l).draft!, season: l.season - 6, round: 2 } }
+const buryHim = (l: League) => {
+  for (const p of teamPlayers(l, me(l).teamId!)) if (p.id !== me(l).id) p.ratings = { ...p.ratings, shotIQ: 99, threePointShot: 99, layup: 99, perimeterDefense: 99, passVision: 99, ballHandle: 99, steal: 99, interiorDefense: 99, midRangeShot: 99, closeShot: 99 }
+}
+/** Gives every player on his team a stat line this season: him `mine` impact-ish points a game, everyone else `others`. */
+function statsFor(l: League, mine: number, others: number) {
+  for (const p of teamPlayers(l, me(l).teamId!)) {
+    const pts = p.id === me(l).id ? mine : others
+    l.statLines[`${p.id}-x`] = { playerId: p.id, teamId: p.teamId!, season: l.season, playoffs: false, gp: 20, gs: 0, pm: 0, min: 20 * 22,
+      pts: 20 * pts, fgm: 20 * pts * 0.4, fga: 20 * pts * 0.8, ftm: 0, fta: 0, tpm: 0, tpa: 0, oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0 } as unknown as League['statLines'][string]
+  }
+}
 /** Plays the season out, answering any mid-season cut by taking the first offer, with his contract ending this season. */
 function expiring(seed = 14): League {
   let l = active(seed)
@@ -126,7 +139,8 @@ describe('career contracts', () => {
 
   it('a cut leaves him unsigned with a pending choice; a trade moves him and userTeamId together', () => {
     const base = active()
-    for (const p of teamPlayers(base, me(base).teamId!)) if (p.id !== me(base).id) p.ratings = { ...p.ratings, shotIQ: 99, threePointShot: 99, layup: 99, perimeterDefense: 99, passVision: 99, ballHandle: 99, steal: 99, interiorDefense: 99, midRangeShot: 99, closeShot: 99 }
+    vet(base, 22)
+    buryHim(base)
     me(base).morale = 5
     let sawCut = false, sawTrade = false
     for (let i = 0; i < 4000 && !(sawCut && sawTrade); i++) {
@@ -179,5 +193,49 @@ describe('career contracts', () => {
       expect(got).toBeGreaterThanOrEqual(gave * 0.9)
     }
     expect(seen).toBeGreaterThan(0)
+  })
+
+  it('a first-round pick is never cut in his first two seasons, and a young prospect rarely is', () => {
+    const l = active()
+    buryHim(l)
+    me(l).morale = 5
+    me(l).draft = { ...me(l).draft!, round: 1, season: l.season }
+    expect(suddenMoveChance(l).cut).toBe(0)
+    me(l).draft = { ...me(l).draft!, season: l.season - 1 }
+    expect(suddenMoveChance(l).cut).toBe(0)
+    me(l).draft = { ...me(l).draft!, season: l.season - 2 }
+    me(l).age = 20
+    const young = suddenMoveChance(l).cut
+    me(l).age = 27
+    const old = suddenMoveChance(l).cut
+    expect(young).toBeGreaterThan(0)
+    expect(young).toBeLessThan(old / 4)
+  })
+
+  it('a low-rated player who is producing counts as a contributor, not a cut candidate', () => {
+    const l = active()
+    vet(l)
+    buryHim(l)
+    me(l).morale = 5
+    const buried = suddenMoveChance(l)
+    statsFor(l, 20, 6)
+    expect(productionRank(l, me(l))).toBe(0)
+    const producing = suddenMoveChance(l)
+    expect(producing.cut).toBeLessThan(buried.cut / 10)
+    expect(producing.trade).toBeLessThan(buried.trade / 3)
+  })
+
+  it('a rolled cut is a trade whenever some team bids for him', () => {
+    const base = active()
+    vet(base, 22)
+    buryHim(base)
+    me(base).morale = 5
+    let cuts = 0, trades = 0
+    for (let i = 0; i < 3000; i++) {
+      const kind = rollSuddenMove(structuredClone(base), Rng.fromSeed(i))
+      if (kind === 'cut') cuts++
+      else if (kind === 'trade') trades++
+    }
+    expect(trades).toBeGreaterThan(cuts)
   })
 })
