@@ -74,7 +74,7 @@ export const K = {
   /** Make-probability per point of (offence rebound power - defence rebound power). */
   rebK: 0.005,
   starFrom: 90,
-  starUsage: 0.45,
+  starUsage: 0.52,
   starWhistle: 0.28,
 }
 

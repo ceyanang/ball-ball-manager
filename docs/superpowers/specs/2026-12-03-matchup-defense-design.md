@@ -51,6 +51,7 @@ individual defense to matter in results **and** be visible (an oFG% stat next to
   0.75/in on drives, 0.4/in on jumpers (cap 3).
 - `DEF.perCenter` 3.5 takes back the average help so league scoring matches the old model
   (600-game check: 107.2 pts, 44.8% FG, 35.5% 3P vs 107.1 / 44.6% / 35.5% before).
+- `K.starUsage` 0.45 → 0.52: a max scorer is now guarded by a real guard, not a team mean with slow bigs in it, which cost him ~1.5 ppg; this keeps him a 27+ go-to star.
 - Effect: a 99 vs 40 defender on one starter moves his man's FG% about 5 points (was about 1 under team averages).
 - oFG% shows in the box score (made-attempted), player page season table, roster pop-up, and the MyCareer game card.
   The live Watch sheet does not show it (the play log carries no contest data).
