@@ -29,12 +29,14 @@ export const K = {
   closeBase: 0.489,
   postBase: 0.47,
   midBase: 0.377,
-  threeBase: 0.291,
+  threeBase: 0.287,
+  /** Three-point shot-zone volume weight per point above 32 (lower = fewer threes taken). */
+  threeVol: 1.3,
   shooterK: 0.0038,
   defK: 0.0028,
   defenseStyle: 0.015,
   home: 0.014,
-  blockRim: 0.12,
+  blockRim: 0.14,
   blockMid: 0.032,
   foulRim: 0.19,
   foulPost: 0.18,
@@ -62,6 +64,14 @@ export const K = {
    * up to `starUsage` and his foul-drawing by up to `starWhistle`, so a true 99 scorer takes ~20+ shots and lives at
    * the line instead of sharing the ball evenly with good-not-great teammates.
    */
+  /** Share of the team's interior defence taken from its single best interior defender (rest is the 5-man mean). */
+  anchorShare: 0.55,
+  /** Share of block/rebound power taken from the lineup's single best player (one dominant big is felt, not diluted 5 ways). */
+  starShare: 0.5,
+  /** Block probability per point of the defence's rim-block rating above the pivot. */
+  blockK: 0.004,
+  /** Make-probability per point of (offence rebound power - defence rebound power). */
+  rebK: 0.005,
   starFrom: 90,
   starUsage: 0.45,
   starWhistle: 0.28,
@@ -247,6 +257,8 @@ export function simGame(
     let three = 0, playSum = 0, playMax = 0, hands = 0, dunks = 0
     let help = 0, intD = 0, blk = 0, stl = 0, passPerc = 0, vert = 0
     let oreb = 0, dreb = 0, str = 0, hus = 0
+    let blkMax = 0, orebMax = 0, drebMax = 0
+    const mix = (mean: number, best: number) => mean * (1 - K.starShare) + best * K.starShare
     let unitAssistDelta = 0
     let shooters80 = 0, nonShooters = 0, stretchBigs = 0, playmakers = 0
     let shooterTargets = 0, lobTargets = 0, rimProtectors = 0, weakPerim = 0, lockdowns = 0
@@ -270,6 +282,12 @@ export function simGame(
       dreb += r.defensiveRebound
       str += r.strength
       hus += r.hustle
+      const blkOne = r.block * 0.78 + r.vertical * 0.22
+      const orebOne = r.offensiveRebound * 0.64 + r.vertical * 0.14 + r.strength * 0.12 + r.hustle * 0.10
+      const drebOne = r.defensiveRebound * 0.64 + r.vertical * 0.14 + r.strength * 0.12 + r.hustle * 0.10
+      if (blkOne > blkMax) blkMax = blkOne
+      if (orebOne > orebMax) orebMax = orebOne
+      if (drebOne > drebMax) drebMax = drebOne
       const pr = prof[id]
       if (pr) {
         if (pr.assistShareDelta > unitAssistDelta) unitAssistDelta = pr.assistShareDelta
@@ -305,9 +323,9 @@ export function simGame(
       helpAnchor: (help * 0.5 + intD * 0.25 + blk * 0.25) / n - K.pivot,
       stealThreat: (stl * 0.58 + passPerc * 0.28 + help * 0.14) / n,
       passDisrupt: ((passPerc * 0.6 + help * 0.4) / n - K.pivot) * 0.0007,
-      rimBlock: (blk * 0.78 + vert * 0.22) / n,
-      orebPower: (oreb * 0.64 + vert * 0.14 + str * 0.12 + hus * 0.10) / n,
-      drebPower: (dreb * 0.64 + vert * 0.14 + str * 0.12 + hus * 0.10) / n,
+      rimBlock: mix((blk * 0.78 + vert * 0.22) / n, blkMax),
+      orebPower: mix((oreb * 0.64 + vert * 0.14 + str * 0.12 + hus * 0.10) / n, orebMax),
+      drebPower: mix((dreb * 0.64 + vert * 0.14 + str * 0.12 + hus * 0.10) / n, drebMax),
       hustleMean: hus / n,
       spacingRimBonus: spacingActive ? 0.026 : 0,
       linkThreeBonus: hasShooterPair ? 0.014 : 0,
@@ -349,7 +367,7 @@ export function simGame(
       const wPost = Math.max(0.4, r.postControl * 0.48 + r.strength * 0.22 + Math.max(r.postHook, r.postFade) * 0.3 - 44) * 0.32
       // Higher shotIQ curbs forced mid-range jumpers and low-skill 3PA chucking
       const wMid = Math.max(1, r.midRangeShot - 30) * 0.5 * Math.max(0.6, 1 - iqTilt * (r.midRangeShot < 72 ? 1.2 : 0.4))
-      const wThree = Math.max(1, r.threePointShot - 32) * 1.48 * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
+      const wThree = Math.max(1, r.threePointShot - 32) * K.threeVol * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
       const zm = t.zoneMult
 
       prof[id] = {
@@ -558,7 +576,7 @@ export function simGame(
   const rebound = (off: Side): boolean => {
     const oc = sides[off], dc = sides[other(off)]
     const o = oc.onCourt, d = dc.onCourt
-    const p = K.orebBase + (oc.syn.orebPower - dc.syn.drebPower) * 0.0028 + (oc.syn.hustleMean - dc.syn.hustleMean) * 0.0006
+    const p = K.orebBase + (oc.syn.orebPower - dc.syn.drebPower) * K.rebK + (oc.syn.hustleMean - dc.syn.hustleMean) * 0.0006
     if (rng.chance(p)) {
       const id = rng.weighted(o, (id) => prof[id].rebOffW)
       box[id].oreb++
@@ -662,7 +680,7 @@ export function simGame(
       let passedBy: string | null = null
 
       // Live defensive ratings (accounting for OOP cost, progressive fatigue hurting agility/speed/defense, and quarter consistency)
-      let perSum = 0, intSum = 0
+      let perSum = 0, intSum = 0, intBest = 0
       const clutchDefBoost = clutch ? 1 : 0
       for (let di = 0; di < d.length; di++) {
         const id = d[di]
@@ -671,10 +689,13 @@ export function simGame(
         const modD = mods?.defense[id] ?? 0
         const cost = (dPen[id] ?? 0) * K.oopDef + t * FATIGUE.def - modD - qDefMod[id] - clutchDefBoost * ((dr.defensiveConsistency - 70) * 0.1)
         perSum += dr.perimeterDefense * 0.72 + dr.agility * 0.28 - cost
-        intSum += dr.interiorDefense * 0.68 + dr.strength * 0.18 + dr.vertical * 0.14 - cost
+        const intOne = dr.interiorDefense * 0.68 + dr.strength * 0.18 + dr.vertical * 0.14 - cost
+        intSum += intOne
+        if (intOne > intBest) intBest = intOne
       }
       const perD = perSum / d.length
-      const intD = intSum / d.length
+      // A true rim anchor is felt beyond his 1/5 share: the best interior defender counts extra, so a dominant big deters the paint.
+      const intD = intSum / d.length * (1 - K.anchorShare) + intBest * K.anchorShare
       // Weak perimeter defenders are partially covered by high helpDefenseIQ / rim anchor teammates
       const helpCover = Math.max(0, dc.syn.helpAnchor) * 0.25
 
@@ -878,7 +899,7 @@ export function simGame(
       box[shooter].fga++
       if (pts === 3) box[shooter].tpa++
       const blockP =
-        isRim ? Math.max(0.01, K.blockRim + (dc.syn.rimBlock - K.pivot) * 0.002 - (r.vertical - K.pivot) * 0.0005)
+        isRim ? Math.max(0.01, K.blockRim + (dc.syn.rimBlock - K.pivot) * K.blockK - (r.vertical - K.pivot) * 0.0005)
         : zone === 'mid' || zone === 'post' ? Math.max(0.005, K.blockMid + (dc.syn.rimBlock - K.pivot) * 0.0005)
         : 0
       if (blockP > 0 && rng.chance(blockP)) {
