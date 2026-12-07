@@ -22,7 +22,7 @@ import { afterUserGame, beforeUserGame, onOffDay } from '../events/hooks'
 import { buildMods, tickEffects, type GameMods } from '../events/mods'
 import { advancePlayoffs, seedPlayoffs } from './playoffs'
 import { pruneTraining } from '../gm/training'
-import { afterDay, afterGame, onBreakout, afterOffseason, onInjury, onRegularSeasonEnd, onReturn, onSeasonEnd, onSeriesDecided } from '../stories/hooks'
+import { afterDay, afterGame, onBadgeEarned, onBreakout, afterOffseason, onInjury, onRegularSeasonEnd, onReturn, onSeasonEnd, onSeriesDecided } from '../stories/hooks'
 
 /** In-season rating changes happen every this many days of the regular season. */
 const PROGRESS_EVERY = 10
@@ -152,7 +152,7 @@ export function stepDay(league: League, rng: Rng, capture?: Capture, pause = fal
       league.progress.push(...evs)
       for (const e of evs) if (e.breakout) onBreakout(league, league.players[e.playerId], e.breakout.potFrom)
       pruneTraining(league)
-      judgeInSeason(league)
+      onBadgeEarned(league, judgeInSeason(league))
       refreshAiRotations(league)
     }
     if (!league.games.some((g) => !g.playoff && !g.result)) {

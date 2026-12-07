@@ -209,3 +209,17 @@ export function moodPost(l: League, p: Player, kind: 'complaint' | 'tradeRequest
 function trimSocial(l: League): void {
   if (l.social.length > MAX_POSTS) l.social = l.social.slice(-MAX_POSTS)
 }
+
+/** Badge news (Gold and Hall of Fame) gets a stats-persona post; a HoF badge also gets a fan. Story Rng only. */
+export function badgePosts(l: League, news: NewsItem[]): void {
+  const rng = storyRng(l, 913)
+  for (const n of news) {
+    const p = n.playerIds[0] ? l.players[n.playerIds[0]] : undefined
+    if (!p) continue
+    const hof = n.weight >= 6
+    if (!hof && !rng.chance(0.35)) continue
+    const base = { playerIds: n.playerIds, teamIds: n.teamIds, pop: popularity(l, p), size: n.weight }
+    post(l, rng, { kind: 'persona', id: 'stats' }, `${n.emoji} ${n.title}. ${lineOf(n)}.`, base)
+    if (hof) post(l, rng, fan(rng, l, p.teamId), rng.pick([`${pname(p)} is HIM. Hall of Fame level. 🐐`, `Put ${pname(p)} in the museum already 🏛️`, `Nobody in this league does it like ${pname(p)}. Nobody.`]), { ...base, tone: 'hype' })
+  }
+}

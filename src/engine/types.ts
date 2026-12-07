@@ -157,7 +157,7 @@ export type TradeAsset = { kind: 'player'; id: string } | { kind: 'pick'; id: st
 
 export type NewsKind =
   | 'bigGame' | 'tripleDouble' | 'nearTriple' | 'gameWinner' | 'rookie' | 'careerHigh' | 'record' | 'streak'
-  | 'comeback' | 'overtime' | 'injury' | 'series' | 'champion' | 'award' | 'hof'
+  | 'comeback' | 'overtime' | 'injury' | 'series' | 'champion' | 'award' | 'hof' | 'badge'
 export interface NewsItem {
   id: string; season: number; day: number; playoffs: boolean; kind: NewsKind; emoji: string; title: string; text: string
   playerIds: string[]; teamIds: string[]; gameId?: string; weight: number

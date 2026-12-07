@@ -8,7 +8,9 @@ import { recordRivalShowing } from '../rivals/showing'
 import { addSeriesHeat, isRivalGame, rolloverRivalry } from '../rivals/rivalry'
 import { recomputeFanBase, updateFans, weeklyMorale } from './sentiment'
 import { evaluateJerseys } from './jerseys'
-import { socialDay, socialOffseason } from './social'
+import { badgePosts, socialDay, socialOffseason } from './social'
+import { BADGES, TIER_NAME } from '../badges/catalog'
+import type { BadgeEvent } from '../badges/judge'
 
 /**
  * The only entry points the season engine calls. Everything here is flavour and bookkeeping: none of it draws from
@@ -171,4 +173,30 @@ export function onNewSeason(l: League): void {
   for (const k of Object.keys(l.fans.teams)) l.fans.teams[k] = Math.round(l.fans.teams[k] * 0.3)
   recomputeFanBase(l)
   for (const k of Object.keys(l.careerHighs)) if (!l.players[k]) delete l.careerHighs[k]
+}
+
+/**
+ * Badges just earned: a Gold or Hall of Fame badge makes the news (with a social post); the user's own players get an
+ * inbox note for any gain. Story Rng only.
+ */
+export function onBadgeEarned(l: League, evs: BadgeEvent[]): void {
+  const news: NewsItem[] = []
+  for (const e of evs) {
+    const p = l.players[e.playerId]
+    if (!p) continue
+    const b = BADGES[e.id]
+    const name = pname(p)
+    const tier = TIER_NAME[e.tier]
+    const when = e.inSeason ? 'on what he has shown this season' : 'after his season'
+    if (e.tier >= 3) {
+      news.push(addNews(l, {
+        kind: 'badge', emoji: b.emoji, title: `${name} earns ${tier} ${b.name}`,
+        text: `${name} earned a ${tier} ${b.name} badge ${when}. ${b.what}`,
+        playerIds: [p.id], teamIds: p.teamId ? [p.teamId] : [], weight: e.tier === 4 ? 7 : 3,
+      }))
+    }
+    if (p.teamId && p.teamId === l.userTeamId)
+      ping(l, 'roster', `badge:${p.id}:${e.id}:${e.tier}`, `${b.emoji} ${name}: ${tier} ${b.name}`, `${name} earned a ${tier} ${b.name} badge ${when}. ${b.what}`, `/player/${p.id}`)
+  }
+  if (news.length) badgePosts(l, news)
 }

@@ -6,6 +6,8 @@ import { computeStandings } from '../standings'
 import type { DraftPick, League, Player } from '../types'
 import { capSeason, ovr, teamPlayers } from './cap'
 import { memo, resultsStamp, rosterStamp } from './cache'
+import { badgesOf } from '../badges/seed'
+import { pointsUsed } from '../badges/budget'
 
 /** Asking salary (thousands): market rate, youth premium, last season's form and mood. */
 export function askSalary(l: League, p: Player, perf?: Record<string, number>): number {
@@ -14,6 +16,7 @@ export function askSalary(l: League, p: Player, perf?: Record<string, number>): 
   const form = (perf ?? formOf(l))[p.id] ?? 0
   s *= 1 + form * 0.2
   s *= 1 + (50 - p.morale) / 500
+  s *= 1 + BADGE_ASK * badgeShare(p)
   return Math.max(MIN_SALARY, Math.min(MAX_SALARY, Math.round(s / 100) * 100))
 }
 
@@ -52,12 +55,17 @@ export function teamMode(l: League, teamId: string): Mode {
 
 const talent = (o: number) => Math.max(0, o - 50) ** 2.3 / 100
 
+/** Badges move value only a little: a full 40-point set is worth about +2 OVR of talent, and up to +3% on the ask. */
+const BADGE_OVR = 2, BADGE_ASK = 0.03
+const badgeShare = (p: Player) => Math.min(1, pointsUsed(badgesOf(p)) / 40)
+export const badgeValueBonus = (p: Player, o = ovr(p)): number => talent(o + BADGE_OVR * badgeShare(p)) - talent(o)
+
 /** Trade value of a player to a team in `mode`. Deterministic so the same ask always gets the same answer. */
 export function playerValue(l: League, p: Player, mode: Mode): number {
   const o = ovr(p)
   // Contenders care about this season, so age bites far more gently than for a rebuilder playing the long game.
   const ageMult = p.age <= 30 ? 1 : mode === 'contend' ? Math.max(0.3, 1 - 0.065 * (p.age - 30)) : Math.max(0.15, 1 - 0.13 * (p.age - 30))
-  const now = talent(o) * ageMult
+  const now = (talent(o) + badgeValueBonus(p, o)) * ageMult
   const fut = p.age <= 25 ? (talent(Math.max(o, scoutedPot(l, p))) - talent(o)) * Math.min(1, 0.35 + 0.1 * (25 - p.age)) : 0
   let v = mode === 'contend' ? now * 1.15 + fut * 0.5 : now * 0.85 + fut * 1.1
   if (p.contract) {

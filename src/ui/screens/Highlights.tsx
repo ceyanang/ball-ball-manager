@@ -5,7 +5,7 @@ import { useStore } from '../store'
 
 const FILTERS: [string, NewsKind[] | null][] = [
   ['All', null], ['Big games', ['bigGame', 'tripleDouble', 'nearTriple', 'careerHigh', 'rookie']], ['Clutch', ['gameWinner', 'comeback', 'overtime']],
-  ['Records', ['record']], ['Streaks', ['streak']], ['Injuries', ['injury']], ['Playoffs & awards', ['series', 'champion', 'award', 'hof']],
+  ['Records', ['record']], ['Streaks', ['streak']], ['Injuries', ['injury']], ['Playoffs & awards', ['series', 'champion', 'award', 'hof']], ['Badges', ['badge']],
 ]
 
 export function Highlights() {

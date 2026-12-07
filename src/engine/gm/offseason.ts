@@ -14,7 +14,7 @@ import { aiDevIds, breakoutBump, breakoutChance, coachFactor, isTraining, pruneT
 import { strengthOrder } from './value'
 import { ageCareerPlayer } from '../career/growth'
 import { applyRivalBumps } from '../rivals/showing'
-import { afterOffseason, onBreakout, onNewSeason, onOffseasonStart, onRetired } from '../stories/hooks'
+import { afterOffseason, onBadgeEarned, onBreakout, onNewSeason, onOffseasonStart, onRetired } from '../stories/hooks'
 import { judgeOffseason } from '../badges/judge'
 
 /** Offseason rating change: growth toward potential when young, peak plateau 27-29, decline with age, some variance. */
@@ -157,7 +157,7 @@ export function startOffseason(l: League, rng: Rng): void {
   updateMorale(l)
   applyRivalBumps(l, rng)
   // Badges: the season's full judgment, on end-of-season OVR budgets, before anyone ages.
-  judgeOffseason(l)
+  onBadgeEarned(l, judgeOffseason(l))
   const mins = seasonMinutes(l)
   const aiDev = aiDevIds(l)
   for (const p of Object.values(l.players)) {
