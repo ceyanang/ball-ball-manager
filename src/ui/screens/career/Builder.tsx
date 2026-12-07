@@ -9,7 +9,8 @@ import { LookPicker } from './LookPicker'
 import { POSITION_HEIGHT_BOUNDS } from '../../../engine/player/generate'
 import { RATING_GROUPS, RATING_MAX } from '../../../engine/player/ratings'
 import type { Position, Ratings } from '../../../engine/types'
-import { KARMA_START_OVR } from '../../../engine/career/rebirth'
+import { KARMA_START_OVR, finishedCareerPeak, karmaStartOvr, rebirthAllowed } from '../../../engine/career/rebirth'
+import { pname } from '../../../engine/gm/cap'
 import { useStore } from '../../store'
 import { ratingColor } from '../../ratingColor'
 
@@ -23,9 +24,14 @@ export interface RebirthState { rebirth?: { startOvr: number; from: string } }
 /** MyCareer step one: set the maximum of every attribute from a shared point pool. */
 export function Builder() {
   const newCareer = useStore((s) => s.newCareer)
+  const rebirthIn = useStore((s) => s.rebirth)
+  const league = useStore((s) => s.league)
   const busy = useStore((s) => s.busy)
   const navigate = useNavigate()
-  const rebirth = (useLocation().state as RebirthState | null)?.rebirth
+  // Rebirth happens in the loaded league (pre-draft offseason only); its karma comes from that league's finished career.
+  const rebirth = (useLocation().state as RebirthState | null)?.rebirth && league && rebirthAllowed(league)
+    ? { from: pname(league.players[league.career!.playerId]), startOvr: karmaStartOvr(finishedCareerPeak(league)!) }
+    : null
   const startOvr = rebirth ? Math.max(START_OVR, Math.min(KARMA_START_OVR, Math.round(rebirth.startOvr))) : START_OVR
   const reborn = startOvr > START_OVR
   const [seed] = useState(randomSeed)
@@ -61,6 +67,10 @@ export function Builder() {
   const setKey = (k: keyof Ratings, v: number) => setMax((m) => ({ ...m, [k]: Math.max(CAREER_FLOOR, Math.min(RATING_MAX, Math.min(v, m[k] + left))) }))
 
   const go = async () => {
+    if (rebirth) {
+      if (rebirthIn({ max, pos, first, last, heritage: heritage || undefined, look, heightIn, playStyle })) navigate('/career/draft')
+      return
+    }
     await newCareer({ seed, name: leagueName.trim() || 'My Career', build: { max, pos, first, last, heritage: heritage || undefined, look, heightIn, playStyle, karmaOvr: reborn ? startOvr : undefined } })
     navigate('/career/draft')
   }
@@ -72,7 +82,7 @@ export function Builder() {
         <div className="panel cb-karma" role="status" style={{ borderColor: 'var(--gold, #ffd23f)' }}>
           <b>🔁 Karma rebirth</b>{' '}
           {reborn
-            ? <>— karma from {rebirth.from} carries over. Your rookie starts at <b className="num">{startOvr}</b> instead of {START_OVR}: same build, same 99 ceiling, a head start on the climb, and training stays at rookie prices.</>
+            ? <>— karma from {rebirth.from} carries over. Your rookie enters this year’s draft in the same league and starts at <b className="num">{startOvr}</b> instead of {START_OVR}: same build, same 99 ceiling, a head start on the climb, and training stays at rookie prices.</>
             : <>— {rebirth.from} never climbed past {START_OVR}, so there is no karma to carry over this time. Reach 99 to start the next one at {KARMA_START_OVR}.</>}
         </div>
       )}
@@ -89,7 +99,7 @@ export function Builder() {
             {HERITAGES.map((h) => <option key={h} value={h}>{h}</option>)}
           </select>
         </label>
-        <label className="field">League name<input value={leagueName} onChange={(e) => setLeagueName(e.target.value)} maxLength={40} /></label>
+        {!rebirth && <label className="field">League name<input value={leagueName} onChange={(e) => setLeagueName(e.target.value)} maxLength={40} /></label>}
       </div>
       <LookPicker look={look} onChange={setLook} heritage={heritage || 'american'} seed={seed} />
       <div className="chips cb-pos" role="tablist" aria-label="Position">

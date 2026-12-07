@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { exportSave, listSaves, type SaveMeta } from '../../save/db'
 import { karmaStartOvr } from '../../engine/career/rebirth'
 import { useStore } from '../store'
-import type { RebirthState } from './career/Builder'
 import { SoundPanel } from '../components/SoundPanel'
 
 export function Saves() {
@@ -53,8 +52,8 @@ export function Saves() {
                   <div className="row" style={{ justifyContent: 'flex-end', gap: '0.4rem', flexWrap: 'wrap' }}>
                     <button className="btn" disabled={s.id === saveId || busy} onClick={async () => { await load(s.id); navigate('/') }}>{s.id === saveId ? 'Playing' : 'Load'}</button>
                     {s.careerPeak != null && (
-                      <button className="btn" disabled={busy} title={`Karma rebirth: a new rookie who starts at ${karmaStartOvr(s.careerPeak)} OVR`}
-                        onClick={() => navigate('/career/build', { state: { rebirth: { startOvr: karmaStartOvr(s.careerPeak!), from: s.name } } satisfies RebirthState })}>
+                      <button className="btn" disabled={busy} title={`Karma rebirth: a new rookie in this league who starts at ${karmaStartOvr(s.careerPeak)} OVR`}
+                        onClick={async () => { if (s.id !== saveId) await load(s.id); navigate('/career/ending') }}>
                         🔁 Rebirth ({karmaStartOvr(s.careerPeak)})
                       </button>
                     )}

@@ -1,6 +1,6 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { buildSummary } from '../../../engine/career/endings'
-import { KARMA_START_OVR, karmaStartOvr } from '../../../engine/career/rebirth'
+import { KARMA_START_OVR, karmaStartOvr, rebirthAllowed } from '../../../engine/career/rebirth'
 import { useStore } from '../../store'
 import type { RebirthState } from './Builder'
 
@@ -8,6 +8,8 @@ import type { RebirthState } from './Builder'
 export function Ending() {
   const league = useStore((s) => s.league)!
   const navigate = useNavigate()
+  const simToOffseason = useStore((s) => s.simToOffseason)
+  const busy = useStore((s) => s.busy)
   const c = league.career
   if (!c || c.status !== 'retired' || !c.ending) return <Navigate to="/" replace />
   const s = buildSummary(league)
@@ -33,7 +35,19 @@ export function Ending() {
             ? `He reached ${s.peakOvr}. Your next rookie starts at ${karma} OVR instead of 68.`
             : `Peak ${s.peakOvr} earns a rookie who starts at ${karma} OVR. Reach 99 to start at ${KARMA_START_OVR}.`}
         </span>
-        <button className="btn btn-primary" onClick={rebirth}>🔁 Rebirth</button>
+        {rebirthAllowed(league) ? (
+          <>
+            <span className="muted">Your rookie enters this year’s draft, in this same league.</span>
+            <div><button className="btn btn-primary" disabled={busy} onClick={rebirth}>🔁 Rebirth</button></div>
+          </>
+        ) : league.phase !== 'offseason' ? (
+          <>
+            <span className="muted">Rebirth opens in the offseason, before the draft. Watch the season play out without him first.</span>
+            <div><button className="btn btn-primary" disabled={busy} onClick={() => void simToOffseason()}>{busy ? 'Simming the season…' : '⏩ Sim to the offseason'}</button></div>
+          </>
+        ) : (
+          <span className="muted">This year’s draft has started, so rebirth is closed for this league.</span>
+        )}
       </div>
       <div className="row cd-actions" style={{ flexWrap: 'wrap' }}>
         <Link className="btn" to={`/player/${c.playerId}`}>His player page</Link>

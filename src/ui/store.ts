@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { createLeague } from '../engine/league/create'
 import { acceptOffer } from '../engine/career/contracts'
 import { answerRetirement } from '../engine/career/retirement'
+import { rebirthInLeague } from '../engine/career/rebirth'
 import { createCareerLeague, type CareerBuildInput } from '../engine/career/create'
 import { isCareer } from '../engine/career/state'
 import { validateRotation } from '../engine/sim/rotation'
@@ -58,6 +59,10 @@ interface State {
   chooseOffer: (index: number) => void
   /** MyCareer: answer a retirement prompt, or retire early with `force`. */
   retire: (choice: 'accept' | 'refuse' | 'force') => void
+  /** Karma rebirth into this same league (pre-draft offseason only); false if refused. */
+  rebirth: (build: Omit<CareerBuildInput, 'karmaOvr'>) => boolean
+  /** MyCareer after retiring mid-season: sims the rest of the season (through trade-offer and All-Star stops) to the offseason. */
+  simToOffseason: () => Promise<void>
   /** Plays the queued All-Star Weekend game (watching it live, or just simming it). Doesn't count for stats. */
   playAllStar: (kind: AllStarKind, watch: boolean) => void
   endWatch: () => void
@@ -230,6 +235,20 @@ export const useStore = create<State>((set, get) => {
 
   retire(choice) {
     get().act((l) => { answerRetirement(l, choice) }, { career: true })
+  },
+
+  async simToOffseason() {
+    for (let guard = 0; guard < 40; guard++) {
+      const l = get().league
+      if (!l || l.phase === 'offseason' || l.career?.status !== 'retired') break
+      await get().sim({ type: 'simUntil', target: 'playoffsEnd' })
+      if (get().error) break
+    }
+    set({ notice: null })
+  },
+
+  rebirth(build) {
+    return get().act((l) => { rebirthInLeague(l, build) }, { career: true })
   },
 
   async startWatch() {

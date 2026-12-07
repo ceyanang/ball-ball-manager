@@ -4,6 +4,7 @@ import { spOf } from '../../../engine/career/training'
 import { Face } from '../../face/Face'
 import { useStore } from '../../store'
 import { nextGame, teamFull } from '../../util'
+import { PastCareers } from './PastCareers'
 import { RoleHub, YourGameCard } from './RoleHub'
 
 /** Home card for MyCareer: today's game with Play (watched live, stopping at each moment; moment bonuses) and Sim (base SP only), plus a quick way to skip ahead. */
@@ -54,6 +55,7 @@ export function DayCard() {
       )}
       <RoleHub league={league} />
       <YourGameCard league={league} compact />
+      <PastCareers league={league} />
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button className="link muted" style={{ background: 'none', border: 0, fontSize: '0.8rem' }} disabled={busy} onClick={() => { if (confirm('Retire now? Your career ends and your epilogue is written.')) retire('force') }}>Retire from basketball…</button>
       </div>
