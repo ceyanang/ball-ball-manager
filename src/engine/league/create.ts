@@ -173,7 +173,9 @@ export function createLeague(opts: { seed: number; userTeamIndex: number; name: 
   const games = generateSchedule(teams, season, rng)
 
   const league: League = {
-    version: 18,
+    version: 19,
+    badgeTally: {},
+    badgeEvents: [],
     favoritePlayerIds: [],
     name: opts.name,
     seed: opts.seed,

@@ -1,6 +1,9 @@
 import type { RivalryState } from './rivals/state'
 import type { EventsState } from './events/state'
 import type { CareerBuild, CareerState } from './career/types'
+import type { BadgeTally } from './badges/tally'
+import type { PlayerBadges } from './badges/budget'
+import type { BadgeEvent } from './badges/judge'
 export type Position = 'PG' | 'SG' | 'SF' | 'PF' | 'C'
 export type Conference = 'East' | 'West'
 export type CoachStyle = 'pace' | 'three' | 'defense' | 'balanced'
@@ -69,6 +72,8 @@ export interface Player {
   careerBuild?: CareerBuild
   /** A chosen look (MyCareer builder); absent → the face rolls from `faceSeed`. */
   face?: FaceLook
+  /** Badges held (earned from results; seeded from ratings before any). Absent → read through `badgesOf`. */
+  badges?: PlayerBadges
 }
 /** Every rostered player id appears exactly once across the three lists. */
 export interface Rotation {
@@ -214,7 +219,7 @@ export interface AllStarEvent {
 export interface TrainingSlot { playerId: string; season: number; day: number }
 
 export interface League {
-  version: 18; name: string; seed: number; rng: { s: number }; season: number; phase: Phase; day: number
+  version: 19; name: string; seed: number; rng: { s: number }; season: number; phase: Phase; day: number
   userTeamId: string; teams: Record<string, Team>; players: Record<string, Player>; coaches: Record<string, Coach>
   games: Game[]; statLines: Record<string, StatLine>; playoffs: PlayoffBracket | null
   progress: ProgressEvent[]
@@ -250,4 +255,8 @@ export interface League {
   rivalry: RivalryState
   /** MyCareer: the followed player's state; null in a normal GM league. */
   career: CareerState | null
+  /** Badge evidence per player per season (`tallyKey`); kept for every season (small) for career shot-zone splits. */
+  badgeTally: Record<string, BadgeTally>
+  /** Badges gained this season (in-season checks) plus last offseason's judgment: NEW marks and stories. */
+  badgeEvents: BadgeEvent[]
 }

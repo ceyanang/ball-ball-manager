@@ -99,7 +99,7 @@ describe('defensive rating (Oliver / Basketball-Reference)', () => {
     raw.version = 17
     for (const s of Object.values(raw.statLines) as Record<string, unknown>[]) for (const k of ['stops', 'dPoss', 'dOppPts', 'dScPoss']) delete s[k]
     const m = migrateLeague(raw)
-    expect(m.version).toBe(18)
+    expect(m.version).toBe(19)
     for (const [k, s] of Object.entries(m.statLines)) expect(drtgOf(s)).toBeCloseTo(want[k]!, 9)
   })
 })

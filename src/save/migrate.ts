@@ -16,7 +16,7 @@ import { lookOf, normalizeLook } from '../engine/face/look'
 import { backfillPlayStyles, isPlayStyle } from '../engine/player/playStyle'
 import { addDefPartsToStatLines } from '../engine/stats/stats'
 
-export const CURRENT_VERSION = 18
+export const CURRENT_VERSION = 19
 
 const clampRating = (v: number) => Math.max(RATING_MIN, Math.min(RATING_MAX, Math.round(v)))
 const numOr = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
@@ -219,6 +219,10 @@ export function migrateLeague(raw: any): League {
       for (const g of raw.games) if (g?.result && Array.isArray(g.result.box)) addDefPartsToStatLines(raw.statLines, g)
     }
   }
+  if (raw?.version === 18) {
+    // Badges: an empty evidence tally (badges themselves are seeded below).
+    raw = { ...raw, version: 19, badgeTally: {}, badgeEvents: [] }
+  }
   if (raw?.version !== CURRENT_VERSION)
     throw new SaveImportError(`This save is version ${String(raw?.version)}, but this app reads versions 1–${CURRENT_VERSION}.`)
   if (!Array.isArray(raw.favoritePlayerIds)) raw = { ...raw, favoritePlayerIds: [] }
@@ -236,6 +240,8 @@ export function migrateLeague(raw: any): League {
       return [id, { ...rest, face: normalizeLook(face, lookOf({ faceSeed: rest.faceSeed })) }]
     })) }
   }
+  if (!raw.badgeTally || typeof raw.badgeTally !== 'object') raw = { ...raw, badgeTally: {} }
+  if (!Array.isArray(raw.badgeEvents)) raw = { ...raw, badgeEvents: [] }
   if (!Array.isArray(raw.progress)) raw = { ...raw, progress: [] }
   if (raw.career === undefined) raw = { ...raw, career: null }
   raw = { ...raw, rivalry: { ...emptyRivalry(), ...(raw.rivalry ?? {}) } }
