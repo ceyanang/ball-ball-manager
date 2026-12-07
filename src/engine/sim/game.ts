@@ -12,6 +12,7 @@ import { chooseSubs, isBlowout, returnStarterSwaps, SUB } from './subs'
 import { MomentPause, lookFor, momentTriggers, type MomentOption } from './moments'
 import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situations'
 import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
+import { emptyGameTally, type GameTally } from '../badges/tally'
 
 /** Tuning constants (calibrated by the realism tests). */
 export const K = {
@@ -221,6 +222,13 @@ interface Ctx {
   syn: LineupSynergy
 }
 
+/**
+ * Badge tally (and the badges that read the same situations): a contest at or above `tight` (perimeter rating on
+ * jumpers) / `tightIn` (interior rating inside) is tight; help at or above `helpStrong` is strong help; a stint past
+ * `lateStint` minutes is late; clutch is the last `clutchMin` minutes of Q4 within `clutchPts`, or overtime.
+ */
+export const TALLY = { tight: 78, tightIn: 84, helpStrong: 3, lateStint: 6, clutchMin: 5, clutchPts: 5 }
+
 const SIDES: readonly Side[] = ['home', 'away']
 const ZONES: ShotZone[] = ['layup', 'driveDunk', 'standDunk', 'close', 'post', 'mid', 'three']
 
@@ -257,6 +265,8 @@ export function simGame(
   rng: Rng,
   log?: PlayEvent[],
   mods?: GameMods,
+  /** Badge evidence: when given, filled for every player who dressed (no Rng use; the game is identical without it). */
+  tallyOut?: Record<string, GameTally>,
 ): GameResult {
   // A rested player is treated as unavailable for this game only (a copy; the league's player is untouched).
   const players = mods?.sit.length ? { ...playersIn, ...Object.fromEntries(mods.sit.filter((id) => playersIn[id]).map((id) => [id, { ...playersIn[id], injury: playersIn[id].injury ?? { type: 'Rest', gamesRemaining: 1, severity: 'dtd' as const } }])) } : playersIn
@@ -478,6 +488,7 @@ export function simGame(
           arch.baseRole === 'Wing Stopper' ||
           (arch.modifiers.includes('2-Way') && arch.pillars.perimeterDefense >= 82),
       }
+      if (tallyOut) tallyOut[id] = emptyGameTally()
       energy[id] = Math.max(0, 100 + Math.min(0, mods?.energy[id] ?? 0))
       heat[id] = 0
       qOffMod[id] = 0
@@ -511,13 +522,15 @@ export function simGame(
   const poss48 = (paceOf(sides.home) + paceOf(sides.away)) / 2 + rng.normal(0, 3)
 
   // Story tracking only (no RNG): the last lead change and each side's biggest deficit.
-  let possNo = 0, periodNo = 0, lastStint = false
+  let possNo = 0, periodNo = 0, lastStint = false, minuteNo = 0
   /** MyCareer moments: the game seed (the Rng state at tip-off, so replays agree) and how many moments have come up. */
   const gameSeed = momentSeed
   let momentCount = 0
   type LeadChange = { side: Side; shooter: string; period: number; lastStint: boolean; poss: number; shot: boolean }
   const lead: { last: LeadChange | null } = { last: null }
   const maxDeficit: Record<Side, number> = { home: 0, away: 0 }
+  /** Badge tally: the last defensive rebounder, credited with the next possession's points. */
+  let outlet: { side: Side; id: string } | null = null
   // Play log only (no RNG): events carry their possession index until the period ends, then become a fraction `t`.
   let possInPeriod = 0, periodStart = 0
   type Pending = { e: PlayEvent; idx: number }
@@ -620,6 +633,8 @@ export function simGame(
     const oc = sides[off], dc = sides[other(off)]
     const o = oc.onCourt, d = dc.onCourt
     const p = K.orebBase + (oc.syn.orebPower - dc.syn.drebPower) * K.rebK + (oc.syn.hustleMean - dc.syn.hustleMean) * 0.0006
+    const tl = tallyOut
+    if (tl) for (const x of d) tl[x].onDrebCh++
     if (rng.chance(p)) {
       const id = rng.weighted(o, (id) => prof[id].rebOffW)
       box[id].oreb++
@@ -628,6 +643,11 @@ export function simGame(
     }
     const id = rng.weighted(d, (id) => prof[id].rebDefW)
     box[id].dreb++
+    if (tl) {
+      for (const x of d) tl[x].onDreb++
+      tl[id].outlets++
+      outlet = { side: other(off), id }
+    }
     emit({ k: 'reb', side: other(off), player: id, off: false })
     return false
   }
@@ -653,23 +673,31 @@ export function simGame(
     box[id].pf++
   }
 
-  const maybeAssist = (off: Side, o: string[], shooter: string, zone: ShotZone, passedBy: string | null = null) => {
+  /** Chance a make in `zone` by this offence is assisted (pure; shared by the roll and badge expectations). */
+  const assistChance = (off: Side, zone: ShotZone) => {
     const oc = sides[off], dc = sides[other(off)]
+    const base = zone === 'standDunk' ? 0.68 : zone === 'three' ? 0.78 : zone === 'mid' ? 0.56 : zone === 'post' ? 0.34 : 0.48
+    return base + oc.syn.playmaking * 8 - dc.syn.passDisrupt * 5 + oc.syn.linkAssistBonus + oc.syn.unitAssistDelta * 0.5
+  }
+
+  /** Rolls the assist on a make; returns the passer credited (null when unassisted). */
+  const maybeAssist = (off: Side, o: string[], shooter: string, zone: ShotZone, passedBy: string | null = null): string | null => {
+    let passer: string | null = null
     // A career pass answer is the assist: the player who made the pass gets it on almost every make.
     if (passedBy && passedBy !== shooter && o.includes(passedBy)) {
-      if (rng.chance(0.9)) {
-        box[passedBy].ast++
-        emit({ k: 'ast', side: sideOf[passedBy], player: passedBy })
-      }
-      return
+      if (rng.chance(0.9)) passer = passedBy
+    } else if (rng.chance(assistChance(off, zone))) {
+      const mates = o.filter((id) => id !== shooter)
+      passer = rng.weighted(mates, (id) => prof[id].passerW)
     }
-    const base = zone === 'standDunk' ? 0.68 : zone === 'three' ? 0.78 : zone === 'mid' ? 0.56 : zone === 'post' ? 0.34 : 0.48
-    const p = base + oc.syn.playmaking * 8 - dc.syn.passDisrupt * 5 + oc.syn.linkAssistBonus + oc.syn.unitAssistDelta * 0.5
-    if (!rng.chance(p)) return
-    const mates = o.filter((id) => id !== shooter)
-    const passer = rng.weighted(mates, (id) => prof[id].passerW)
+    if (!passer) return null
     box[passer].ast++
     emit({ k: 'ast', side: sideOf[passer], player: passer })
+    if (tallyOut) {
+      tallyOut[shooter].zone[zone].astM++
+      if (zone !== 'mid' && zone !== 'three') tallyOut[passer].insideAst++
+    }
+    return passer
   }
 
   const possession = (off: Side) => {
@@ -693,19 +721,38 @@ export function simGame(
         + prof[handler].tovDelta
         + dc.syn.lockdownTovBoost,
     )
+    const tl = tallyOut
+    /** Who guards the handler (badge tally only). */
+    const onBall = tl ? d[matchupsFor(o, d, oc, dc).match[o.indexOf(handler)] ?? 0] ?? d[0] : ''
+    const lateH = (oc.stint[handler] ?? 0) > TALLY.lateStint
+    if (tl) {
+      tl[handler].touches++
+      if (lateH) tl[handler].lateTouches++
+      tl[onBall].onBallT++
+    }
     if (rng.chance(tovP)) {
       box[handler].tov++
       emit({ k: 'tov', side: off, player: handler })
+      if (tl) {
+        tl[handler].tovH++
+        if (lateH) tl[handler].lateTov++
+      }
       const stealP = K.stealShare + (dc.syn.stealThreat - (hr.passAccuracy + hr.hands) / 2) * 0.0015 + dc.syn.lockdownStealBoost
       if (rng.chance(stealP)) {
         const stealer = rng.weighted(d, (id) => prof[id].stealW)
         box[stealer].stl++
         emit({ k: 'stl', side: other(off), player: stealer })
+        if (tl) {
+          tl[handler].picked++
+          if (stealer === onBall) tl[stealer].onBallStl++
+        }
       }
       return
     }
 
     const clutch = (periodNo === 4 && lastStint && Math.abs(score.home - score.away) <= 8) || periodNo > 4
+    /** The wider clutch window badges judge and use (NBA style: last 5 minutes within 5, or OT). */
+    const clutchT = (periodNo === 4 && minuteNo >= QUARTER_MIN - TALLY.clutchMin && Math.abs(score.home - score.away) <= TALLY.clutchPts) || periodNo > 4
 
     for (let attempt = 0; attempt < 6; attempt++) {
       let shooter = rng.weighted(o, (id) => prof[id].usage)
@@ -931,6 +978,7 @@ export function simGame(
           }
           if (log && cm.plays) cm.plays[idx] = { kind: ans.kind, shooter, zone, ...(ending && { ending }) }
           if (ending) {
+            if (tallyOut && ending !== 'steal') { tallyOut[shooter].drives++; tallyOut[shooter].stripped++ }
             lose(ending === 'charge' ? null : dm.id)
             return
           }
@@ -940,7 +988,41 @@ export function simGame(
       const isRim = zone === 'layup' || zone === 'driveDunk' || zone === 'standDunk' || zone === 'close'
       const pts = zone === 'three' ? 3 : 2
       /** The defender credited with this contest (oFG%). */
-      const cb = box[contestFor(shooter, zone).by]
+      const ct = contestFor(shooter, zone)
+      const cb = box[ct.by]
+      /** Badge tally for this attempt (pure); `rec(made, blocked)` is called once the attempt counts as a field goal. */
+      const tl = tallyOut
+      let rec = (_made: boolean, _blocked: boolean) => {}
+      if (tl) {
+        const ts = tl[shooter], zt = ts.zone[zone]
+        const jumper = zone === 'mid' || zone === 'three'
+        const drive = zone === 'layup' || zone === 'driveDunk'
+        const tight = jumper ? ct.per >= TALLY.tight : ct.int >= TALLY.tightIn
+        const oi = o.indexOf(shooter)
+        const di = oi >= 0 ? mu.match[oi] : 0
+        const taller = isRim && players[ct.by].heightIn > players[shooter].heightIn
+        const help = helpFor(di, jumper ? perL : intL, iqL, mu.nb) >= TALLY.helpStrong
+        const late = jumper && (oc.stint[shooter] ?? 0) > TALLY.lateStint
+        const defLate = (dc.stint[ct.by] ?? 0) > TALLY.lateStint
+        const nb = jumper ? mu.nb[di] : []
+        const aExp = passedBy ? 0.9 : Math.max(0, Math.min(1, assistChance(off, zone)))
+        if (drive) ts.drives++
+        rec = (made, blocked) => {
+          const m = made ? 1 : 0
+          zt.fga++; zt.fgm += m; zt.astA += aExp
+          if (tight) { zt.tightA++; zt.tightM += m }
+          if (clutchT) { ts.clutchA++; ts.clutchM += m }
+          if (taller) { ts.tallA++; ts.tallM += m }
+          if (help) { ts.helpA++; ts.helpM += m }
+          if (late) { ts.lateA++; ts.lateM += m }
+          if (drive && blocked) ts.stripped++
+          const bt = tl[ct.by], bz = bt.zone[zone]
+          bz.dfga++; bz.dfgm += m
+          if (defLate) { bt.lateDA++; bt.lateDM += m }
+          for (const j of nb) { tl[d[j]].helpDA += 1 / nb.length; tl[d[j]].helpDM += m / nb.length }
+          if (isRim) for (const x of d) { tl[x].onRimA++; tl[x].onRimM += m }
+        }
+      }
       const baseFoul =
         zone === 'three' ? K.foulThree
         : zone === 'mid' ? K.foulMid
@@ -955,6 +1037,8 @@ export function simGame(
           box[shooter].fgm++
           cb.dfga!++
           cb.dfgm!++
+          rec(true, false)
+          if (tl) tl[shooter].andOnes++
           if (pts === 3) { box[shooter].tpa++; box[shooter].tpm++ }
           addPoints(off, pts, shooter)
           emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })
@@ -976,6 +1060,7 @@ export function simGame(
       if (blockP > 0 && rng.chance(blockP)) {
         const blocker = rng.weighted(d, (id) => prof[id].blockW)
         box[blocker].blk++
+        rec(false, true)
         emitScore({ k: 'fg', side: off, player: shooter, made: false, three: pts === 3 })
         emit({ k: 'blk', side: other(off), player: blocker })
         if (!rebound(off)) return
@@ -984,12 +1069,14 @@ export function simGame(
       if (rng.chance(p)) {
         box[shooter].fgm++
         cb.dfgm!++
+        rec(true, false)
         if (pts === 3) box[shooter].tpm++
         addPoints(off, pts, shooter)
         emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })
         maybeAssist(off, o, shooter, zone, passedBy)
         return
       }
+      rec(false, false)
       emitScore({ k: 'fg', side: off, player: shooter, made: false, three: pts === 3 })
       if (!rebound(off)) return
     }
@@ -1018,6 +1105,7 @@ export function simGame(
     }
     stints.forEach((sl, i) => {
       lastStint = i === stints.length - 1
+      minuteNo = i
       for (const s of SIDES) {
         const c = sides[s]
         if (periodNo === 1 && i === 0) {
@@ -1048,7 +1136,17 @@ export function simGame(
       carry -= n
       for (let k = 0; k < n; k++) {
         possNo++
-        possession(offense)
+        if (tallyOut) {
+          // Team context while he is on the floor, and the possession after a defensive rebound (Break Starter).
+          const on = sides[offense].onCourt, before = score[offense]
+          const out = outlet && outlet.side === offense ? outlet.id : null
+          outlet = null
+          for (const id of on) tallyOut[id].onPoss++
+          possession(offense)
+          const pts = score[offense] - before
+          for (const id of on) tallyOut[id].onPts += pts
+          if (out) tallyOut[out].outletPts += pts
+        } else possession(offense)
         offense = other(offense)
         possInPeriod++
       }
@@ -1075,6 +1173,7 @@ export function simGame(
   }
 
   for (const s of ['home', 'away'] as Side[]) for (const id of sides[s].ids) box[id].min = sides[s].played[id]
+  if (tallyOut) for (const s of SIDES) for (const id of sides[s].ids) tallyOut[id].min = sides[s].played[id]
 
   const lines = Object.values(box)
   const gameScore = (b: BoxLine) =>

@@ -1,4 +1,5 @@
 import type { ShotZone } from '../sim/game'
+import type { BoxLine, League } from '../types'
 
 /** One shot zone's counts for a player. */
 export interface ZoneTally {
@@ -68,4 +69,35 @@ export function emptyGameTally(): GameTally {
 
 export function emptyTally(season: number, playoffs: boolean, playerId: string): BadgeTally {
   return { season, playoffs, playerId, games: 0, ...emptyGameTally(), sq: { gs: 0, gsSq: 0, tpm: 0, tpmSq: 0, jm: 0, jmSq: 0 } }
+}
+
+/** Game score of one box line (same formula as `player/progress.ts`). */
+const gameScoreOf = (b: BoxLine) =>
+  b.pts + 0.4 * b.fgm - 0.7 * b.fga - 0.4 * (b.fta - b.ftm) + 0.7 * b.oreb + 0.3 * b.dreb + b.stl + 0.7 * b.ast + 0.7 * b.blk - 0.4 * b.pf - b.tov
+
+const addInto = (a: Record<string, unknown>, b: Record<string, unknown>) => {
+  for (const [k, v] of Object.entries(b)) {
+    if (typeof v === 'number') a[k] = ((a[k] as number) ?? 0) + v
+    else if (v && typeof v === 'object') addInto((a[k] ??= {}) as Record<string, unknown>, v as Record<string, unknown>)
+  }
+}
+
+/**
+ * Adds one game's tallies into `l.badgeTally` (keyed by player, not team, so a mid-season trade keeps one record).
+ * Only players who got on the floor count a game; consistency sums come from this game's box line.
+ */
+export function foldGameTally(l: League, season: number, playoffs: boolean, perGame: Record<string, GameTally>, box: BoxLine[]): void {
+  const byId = new Map(box.map((b) => [b.playerId, b]))
+  for (const [id, g] of Object.entries(perGame)) {
+    const b = byId.get(id)
+    if (!b || b.min <= 0) continue
+    const k = tallyKey(season, playoffs, id)
+    const t = (l.badgeTally[k] ??= emptyTally(season, playoffs, id))
+    addInto(t as unknown as Record<string, unknown>, g as unknown as Record<string, unknown>)
+    t.games++
+    const gs = gameScoreOf(b), jm = g.zone.mid.fgm + g.zone.three.fgm
+    t.sq.gs += gs; t.sq.gsSq += gs * gs
+    t.sq.tpm += b.tpm; t.sq.tpmSq += b.tpm * b.tpm
+    t.sq.jm += jm; t.sq.jmSq += jm * jm
+  }
 }

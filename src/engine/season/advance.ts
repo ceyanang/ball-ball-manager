@@ -15,6 +15,7 @@ import { aiFillRosters, processWaivers } from '../gm/roster'
 import { aiTrades } from '../gm/trade'
 import { rollInjuries, tickInjuries } from '../sim/injury'
 import { addBoxToStatLines } from '../stats/stats'
+import { foldGameTally, type GameTally } from '../badges/tally'
 import type { Game, League, Phase, Player, Series } from '../types'
 import { afterUserGame, beforeUserGame, onOffDay } from '../events/hooks'
 import { buildMods, tickEffects, type GameMods } from '../events/mods'
@@ -51,7 +52,8 @@ function playGame(league: League, g: Game, rng: Rng, capture?: Capture, careerAu
   const marks: number[] = []
   const plays: MomentPlay[] = []
   if (log && mods?.career) { mods.career.marks = marks; mods.career.plays = plays }
-  const res = simGame(league.teams[g.homeId], league.teams[g.awayId], league.players, league.coaches, rng, log, mods)
+  const tally: Record<string, GameTally> = {}
+  const res = simGame(league.teams[g.homeId], league.teams[g.awayId], league.players, league.coaches, rng, log, mods, tally)
   // Reward share: a game he actually played counts full when played by hand, half when simmed.
   const c = league.career
   if (c && c.status === 'active') {
@@ -74,6 +76,7 @@ function playGame(league: League, g: Game, rng: Rng, capture?: Capture, careerAu
   if (log && capture && !ownLog) capture.out = mods?.career ? { gameId: g.id, log, moments: marks, plays } : { gameId: g.id, log }
   g.result = res
   addBoxToStatLines(league.statLines, g)
+  foldGameTally(league, g.season, g.playoff !== null, tally, res.box)
   const hurt = Object.values(league.players).filter((p) => p.injury && (p.teamId === g.homeId || p.teamId === g.awayId)).map((p) => p.id)
   tickInjuries([g.homeId, g.awayId], league.players)
   for (const id of hurt) if (!league.players[id].injury) onReturn(league, id)
