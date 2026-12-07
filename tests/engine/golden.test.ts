@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('06c0a780') // re-recorded for badges: seeded badges + in-sim effects (was 2f8fd92d, matchup defense)
+    expect(hash).toBe('06ed1b26') // re-recorded for shot selection: comfort/inside-out/position three weights (was 06c0a780, badges)
   })
 })

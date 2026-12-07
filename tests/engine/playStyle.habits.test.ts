@@ -17,9 +17,13 @@ const home = league.teams[tIds[0]]
 const away = league.teams[tIds[1]]
 
 /** Sim `n` seeded games with some home players' styles overridden (ratings identical). */
-function run(styles: Record<string, PlayStyle>, n: number) {
+function run(styles: Record<string, PlayStyle>, n: number, three?: number) {
   const players: Record<string, Player> = { ...league.players }
-  for (const [id, s] of Object.entries(styles)) players[id] = { ...players[id], playStyle: s }
+  for (const [id, s] of Object.entries(styles)) {
+    players[id] = { ...players[id], playStyle: s }
+    // A pure non-shooter big takes almost no threes whatever his style, so give him a usable jumper to show the habit.
+    if (three !== undefined) players[id] = { ...players[id], ratings: { ...players[id].ratings, threePointShot: three } }
+  }
   const lines: BoxLine[] = []
   for (let s = 1; s <= n; s++) lines.push(...simGame(home, away, players, league.coaches, Rng.fromSeed(s)).box)
   return lines
@@ -43,8 +47,8 @@ describe('play style habits', () => {
 
   it('a Power center plays inside and a Defensive center defends and rebounds (same ratings)', () => {
     const c = home.rotation.starters[4]
-    const a = run({ [c]: 'power' }, 300)
-    const b = run({ [c]: 'defensive' }, 300)
+    const a = run({ [c]: 'power' }, 300, 74)
+    const b = run({ [c]: 'defensive' }, 300, 74)
     const twoShare = (l: BoxLine[]) => (sum(l, c, (x) => x.fga - x.tpa)) / Math.max(1, sum(l, c, (x) => x.fga))
     expect(twoShare(a)).toBeGreaterThan(twoShare(b))
     expect(sum(a, c, (x) => x.tpa)).toBeLessThan(sum(b, c, (x) => x.tpa))

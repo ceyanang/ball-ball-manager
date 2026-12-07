@@ -29,11 +29,13 @@ export const K = {
   tovBase: 0.131,
   stealShare: 0.56,
   commonFoul: 0.07,
-  rimBase: 0.578,
-  closeBase: 0.4834,
-  postBase: 0.4728,
-  midBase: 0.3728,
-  threeBase: 0.2797,
+  rimBase: 0.574,
+  closeBase: 0.4794,
+  postBase: 0.4648,
+  midBase: 0.3648,
+  threeBase: 0.2335,
+  /** Three-point make-probability per rating point (steeper than `shooterK`: picky shot selection leaves the good shooters taking them). */
+  threeK: 0.0055,
   /** Three-point shot-zone volume weight per point above 32 (lower = fewer threes taken). */
   threeVol: 1.3,
   shooterK: 0.0038,
@@ -42,7 +44,7 @@ export const K = {
   home: 0.014,
   blockRim: 0.14,
   blockMid: 0.032,
-  foulRim: 0.19,
+  foulRim: 0.178,
   foulPost: 0.18,
   foulMid: 0.08,
   foulThree: 0.032,
@@ -144,6 +146,38 @@ export const fatigueCost = (under: number): number => under * (1 + under / FATIG
 /** Energy lost by `p` over one minute on the floor. */
 export function drainPerMinute(p: Player, hot: boolean): number {
   return FATIGUE.drain * (1 - FATIGUE.stamRelief * (p.ratings.stamina / 99)) * (hot ? FATIGUE.hotDrain : 1)
+}
+
+/**
+ * Shot selection: who takes which shots. A jumper's volume fades fast below the rating a player is comfortable
+ * shooting it at (`comfort`: full volume from `full`, `floor` share at `zero` and below), leans away from it when his
+ * inside game is much better (`lean`: per point the best of rim/post beats the jumper by more than `gap`), and threes
+ * carry a position fit (`threePos`) that a real shooter (`posShooter`) shakes off. Late in a game a trailing side hunts
+ * threes (`chase`), a leading one milks the clock with fewer.
+ */
+export const SHOT = {
+  threeComfort: { zero: 50, full: 76, floor: 0.06, exp: 1.6 },
+  midComfort: { zero: 42, full: 68, floor: 0.2, exp: 1.2 },
+  threeLean: { gap: 8, per: 0.022, min: 0.35 },
+  midLean: { gap: 12, per: 0.012, min: 0.55 },
+  threePos: { PG: 1, SG: 1, SF: 0.94, PF: 0.8, C: 0.62 } as Record<string, number>,
+  posShooter: { zero: 70, full: 84, floor: 0, exp: 1 },
+  /** Q4 last stint: three-volume boost per point behind (from `from` points, capped), cut per point ahead. */
+  chase: { from: 4, per: 0.04, cap: 0.45, protect: 0.015, protectCap: 0.2 },
+  /** League-wide three volume (keeps the overall 3PA rate where it was before selection got pickier). */
+  vol: 1.22,
+}
+
+/** Share of a jumper's full volume a player takes at `rating`: 1 from `full`, easing down to `floor` at `zero`. */
+export function shotComfort(rating: number, c: { zero: number; full: number; floor: number; exp: number }): number {
+  const x = Math.max(0, Math.min(1, (rating - c.zero) / (c.full - c.zero)))
+  return c.floor + (1 - c.floor) * Math.pow(x, c.exp)
+}
+
+/** Lean away from a jumper when the inside game (rim or post) is clearly better. */
+export function insideOut(rim: number, post: number, jumper: number, l: { gap: number; per: number; min: number }): number {
+  const gap = Math.max(rim, post) - jumper - l.gap
+  return gap <= 0 ? 1 : Math.max(l.min, 1 - gap * l.per)
 }
 
 export type ShotZone = 'layup' | 'driveDunk' | 'standDunk' | 'close' | 'post' | 'mid' | 'three'
@@ -414,7 +448,10 @@ export function simGame(
       const wPost = Math.max(0.4, r.postControl * 0.48 + r.strength * 0.22 + Math.max(r.postHook, r.postFade) * 0.3 - 44) * 0.32
       // Higher shotIQ curbs forced mid-range jumpers and low-skill 3PA chucking
       const wMid = Math.max(1, r.midRangeShot - 30) * 0.5 * Math.max(0.6, 1 - iqTilt * (r.midRangeShot < 72 ? 1.2 : 0.4))
+        * shotComfort(r.midRangeShot, SHOT.midComfort) * insideOut(rimThreat, postThreat, r.midRangeShot, SHOT.midLean)
       const wThree = Math.max(1, r.threePointShot - 32) * K.threeVol * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
+        * shotComfort(r.threePointShot, SHOT.threeComfort) * insideOut(rimThreat, postThreat, r.threePointShot, SHOT.threeLean)
+        * (SHOT.threePos[p.pos] + (1 - SHOT.threePos[p.pos]) * shotComfort(r.threePointShot, SHOT.posShooter)) * SHOT.vol
       const zm = t.zoneMult
 
       prof[id] = {
@@ -770,11 +807,20 @@ export function simGame(
     /** The wider clutch window badges judge and use (NBA style: last 5 minutes within 5, or OT). */
     const clutchT = (periodNo === 4 && minuteNo >= QUARTER_MIN - TALLY.clutchMin && Math.abs(score.home - score.away) <= TALLY.clutchPts) || periodNo > 4
 
+    // Game state: late in the 4th (or OT) a trailing offense hunts threes, a leading one takes fewer.
+    let chaseMult = 1
+    if ((periodNo === 4 && lastStint) || periodNo > 4) {
+      const diff = score[other(off)] - score[off]
+      const C = SHOT.chase
+      chaseMult = diff >= C.from ? 1 + Math.min(C.cap, (diff - C.from + 1) * C.per)
+        : diff <= -C.from ? 1 - Math.min(C.protectCap, (-diff - C.from + 1) * C.protect) : 1
+    }
+
     for (let attempt = 0; attempt < 6; attempt++) {
       let shooter = rng.weighted(o, (id) => prof[id].usage)
       let r = R(shooter)
       const zw = prof[shooter].shotZoneW
-      const w6 = oStyle === 'three' ? zw[6] * K.threeStyle : zw[6]
+      const w6 = (oStyle === 'three' ? zw[6] * K.threeStyle : zw[6]) * chaseMult
       const zTot = zw[0] + zw[1] + zw[2] + zw[3] + zw[4] + zw[5] + w6
       let zr = rng.next() * zTot
       let zIdx = 6
@@ -900,7 +946,7 @@ export function simGame(
           const contest = (def.per - K.pivot) * K.defK * 0.67 * (1 - (r.shotIQ - K.pivot) * 0.004)
           p =
             K.threeBase +
-            (r.threePointShot - K.pivot) * K.shooterK -
+            (r.threePointShot - K.pivot) * K.threeK -
             contest +
             oc.syn.playmaking * 0.7 +
             uEff.linkThreeBonus * (sp.isShooterRole ? 1 : 0.45)
