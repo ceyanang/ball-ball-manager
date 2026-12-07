@@ -12,6 +12,7 @@ import { TeamBadge } from '../components/TeamBadge'
 import { Face } from '../face/Face'
 import { useStore } from '../store'
 import { fullName, heightStr, money, teamFull } from '../util'
+import { BadgeRow } from '../components/BadgeChip'
 
 type Scout = { ovrLo: number; ovrHi: number; pot: number }
 interface ProspectRow { p: Player; rank: number; sc: Scout; need: NeedLevel; after: NeedLevel }
@@ -51,6 +52,7 @@ export function Draft() {
           <span className="pcell-text">
             <Link className="link pname" to={`/player/${r.p.id}`}>{fullName(r.p)}</Link>
             <span className="sub">Proj: {projectedArchetype(r.p, r.sc).label}</span>
+            <BadgeRow p={r.p} />
           </span>
         </div>
       ),

@@ -13,6 +13,7 @@ import { Standings } from './screens/Standings'
 import { MyTeam } from './screens/MyTeam'
 import { Roster } from './screens/Roster'
 import { PlayerPage } from './screens/PlayerPage'
+import { BadgeCatalog } from './screens/BadgeCatalog'
 import { TeamPage } from './screens/TeamPage'
 import { TeamsBrowser } from './screens/TeamsBrowser'
 import { NewLeague } from './screens/NewLeague'
@@ -97,6 +98,7 @@ export default function App() {
           <Route path="/team/:id" element={guarded(<TeamPage />)} />
           <Route path="/teams" element={guarded(<TeamsBrowser />)} />
           <Route path="/player/:id" element={guarded(<PlayerPage />)} />
+          <Route path="/badges" element={<BadgeCatalog />} />
           <Route path="/schedule" element={guarded(<Schedule />)} />
           <Route path="/game/:id" element={guarded(<BoxScore />)} />
           <Route path="/standings" element={guarded(<Standings />)} />

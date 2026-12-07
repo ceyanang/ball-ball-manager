@@ -14,6 +14,7 @@ import { POSITIONS, RATING_GROUPS, filterPlayers, type PosFilter } from '../play
 import { ratingColor } from '../ratingColor'
 import { useStore } from '../store'
 import { fullName, heightStr, money, one, ovrOf, seasonLine, teamFull } from '../util'
+import { BadgeRow } from '../components/BadgeChip'
 
 type RosterSort = 'ovr' | 'pot' | 'age' | 'pts' | 'salary'
 
@@ -144,6 +145,7 @@ export function Roster() {
                       {p.pos} · {p.age}y · {archetypeFor(p)}{showTeam ? ` · ${t.abbrev}` : ''}
                       {line && <span className="m-hide"> · {one(line.pg.pts)}/{one(line.pg.reb)}/{one(line.pg.ast)}</span>}
                     </span>
+                    <BadgeRow p={p} />
                   </span>
                   <OvrPill value={ovrOf(p)} pot={p.pot} />
                 </button>

@@ -19,6 +19,7 @@ import { ratingColor } from '../ratingColor'
 import { rejectionText, tradeLabel } from '../tradeText'
 import { Help } from '../components/Help'
 import { RosterPeek } from '../components/RosterPeek'
+import { BadgeRow } from '../components/BadgeChip'
 
 const key = (a: Asset) => `${a.kind}:${a.id}`
 
@@ -49,6 +50,7 @@ export function AssetList({ league, teamId, assets, picked, toggle, pos, q }: {
                 <span className="asset-name">{fullName(p)}{p.injury ? ' 🤕' : ''}</span>
                 {/* Salary sits on the second line so the name keeps the row's width on a phone. */}
                 <span className="asset-sub">{p.pos} · {p.age}y{p.contract ? ` · ${money(p.contract.salary)} · ${yrs}y` : ''}<span className="m-hide"> · {archetypeFor(p)}</span></span>
+                <BadgeRow p={p} />
               </span>
               <NeedDot level={myNeeds[p.pos]} after={teamNeeds(league, me, teamId === me ? { removeIds: [p.id] } : { add: [{ pos: p.pos, ovr: ovrOf(p) }] }, th)[p.pos]} />
               <OvrPill value={ovrOf(p)} pot={p.pot} />
@@ -217,6 +219,7 @@ export function Trade() {
                 <span className="asset-main">
                   <Link className="asset-name link" to={`/player/${p.id}`}>{fullName(p)}{p.injury ? ' 🤕' : ''}</Link>
                   <span className="asset-sub">{p.pos} · {p.age}y · <Link className="link" to={`/team/${t.id}`}>{t.abbrev}</Link>{p.contract ? ` · ${money(p.contract.salary)}` : ''}<span className="m-hide"> · {archetypeFor(p)}</span></span>
+                  <BadgeRow p={p} />
                 </span>
                 <OvrPill value={ovrOf(p)} pot={p.pot} />
                 <button className="btn" disabled={on} onClick={() => target(t.id, p.id)}>{on ? 'Added' : 'Target'}</button>

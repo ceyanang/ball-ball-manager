@@ -47,6 +47,7 @@ export function RosterTable({ league, team, players, mode: initial = 'pg', view:
               p={p}
               subtitle={view === 'key' ? `${p.pos} · ${p.age}y · ${archetypeFor(p)}` : archetypeFor(p)}
               plain={compact}
+              badges
             />
           ),
         }

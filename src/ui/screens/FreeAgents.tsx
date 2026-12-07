@@ -43,7 +43,7 @@ export function FreeAgents() {
       after: teamNeeds(league, me, { add: [{ pos: p.pos, ovr: ovrOf(p) }] }, th)[p.pos],
     })), [allFas, league, perf, needs, me, th])
   const columns: Column<FaRow>[] = [
-    { key: 'player', label: 'Player', align: 'left', defaultDir: 'asc', mobile: 'main', value: (r) => fullName(r.p), cell: (r) => <PlayerCell league={league} p={r.p} subtitle={archetypeFor(r.p)} /> },
+    { key: 'player', label: 'Player', align: 'left', defaultDir: 'asc', mobile: 'main', value: (r) => fullName(r.p), cell: (r) => <PlayerCell league={league} p={r.p} subtitle={archetypeFor(r.p)} badges /> },
     { key: 'pos', label: 'Pos', align: 'left', defaultDir: 'asc', value: (r) => r.p.pos },
     { key: 'need', label: 'Need', defaultDir: 'desc', value: (r) => NEED_RANK[r.need], cell: (r) => <NeedDot level={r.need} after={r.after} /> },
     { key: 'age', label: 'Age', defaultDir: 'asc', value: (r) => r.p.age },
@@ -93,7 +93,7 @@ export function FreeAgents() {
                   const p = league.players[w.playerId]
                   return (
                     <tr key={w.playerId}>
-                      <td className="m-main"><PlayerCell league={league} p={p} subtitle={archetypeFor(p)} /></td>
+                      <td className="m-main"><PlayerCell league={league} p={p} subtitle={archetypeFor(p)} badges /></td>
                       <td data-label="From"><Link className="link" to={`/team/${w.fromTeamId}`}>{league.teams[w.fromTeamId].abbrev}</Link></td><td className="m-key"><OvrPill value={ovrOf(p)} pot={p.pot} /></td>
                       <td className="m-key">{money(w.contract.salary)} through {w.contract.expires}</td>
                       <td className="m-act">{w.fromTeamId !== me && <button className="btn" onClick={() => act((l) => { claimWaiver(l, me, p.id); return `You claimed ${fullName(p)}.` })}>Claim</button>}</td>

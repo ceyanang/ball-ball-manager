@@ -918,3 +918,25 @@ table.dt-table tr.group-row th:first-child { background: var(--surface-2); }
 .cb-look-opt { display: flex; justify-content: center; padding: 0.15rem; min-height: 44px; border-radius: 8px; border: 2px solid transparent; background: var(--panel-2, rgba(255,255,255,0.05)); cursor: pointer; }
 .cb-look-opt.on { border-color: var(--gold, #ffd23f); }
 .cb-look-parts { max-width: 100%; }
+
+/* Badges: emoji in a tier-coloured ring (bronze / silver / gold / Hall of Fame purple). */
+.plain-btn { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.badge-chip { display: inline-flex; align-items: center; gap: 0.3rem; border: 2px solid var(--tier); border-radius: 999px; padding: 0 0.2rem; line-height: 1.35; background: color-mix(in srgb, var(--tier) 18%, transparent); font-size: 0.8rem; white-space: nowrap; }
+.badge-chip.named { padding: 0.1rem 0.55rem 0.1rem 0.3rem; font-weight: 600; font-size: 0.88rem; }
+.badge-chip.tier-4 { box-shadow: 0 0 6px color-mix(in srgb, var(--tier) 70%, transparent); }
+.badge-ico { font-size: 0.85em; }
+.badge-new { font-size: 0.62rem; font-weight: 800; color: #111; background: var(--gold); border-radius: 4px; padding: 0 0.25rem; }
+.badge-row { display: inline-flex; gap: 0.2rem; margin-top: 0.12rem; flex-wrap: nowrap; }
+.badge-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.7rem 1rem; }
+.badge-group h3 { margin: 0 0 0.35rem; font-size: 0.9rem; color: var(--ink-2); }
+.badge-list { display: flex; flex-direction: column; gap: 0.35rem; }
+.badge-item { display: flex; flex-direction: column; gap: 0.1rem; }
+.badge-item .badge-why { font-size: 0.76rem; color: var(--ink-2); padding-left: 0.3rem; }
+.badge-cat { display: flex; flex-direction: column; gap: 0.6rem; }
+.badge-cat-row { display: grid; grid-template-columns: minmax(170px, auto) 1fr; gap: 0.15rem 0.7rem; align-items: center; }
+.badge-cat-row .badge-earn { grid-column: 2; font-size: 0.8rem; color: var(--ink-2); }
+@media (max-width: 640px) {
+  .badge-cat-row { grid-template-columns: 1fr; }
+  .badge-cat-row .badge-earn { grid-column: 1; }
+}
+.badge-cat-row .badge-chip { justify-self: start; }

@@ -9,6 +9,7 @@ import { useStore } from '../store'
 import { RecordTable } from './History'
 import { rankOf, teamStatRows } from '../teamStats'
 import { one, ovrOf, rosterOf, teamFull } from '../util'
+import { TeamShotZones } from '../components/BadgesPanel'
 
 const STYLE: Record<string, string> = { pace: 'Fast pace', three: 'Three-point heavy', defense: 'Defense first', balanced: 'Balanced' }
 const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
@@ -110,6 +111,7 @@ export function TeamPage() {
           </table>
         </div>
       </section>
+      <TeamShotZones league={league} teamId={team.id} />
     </div>
   )
 }

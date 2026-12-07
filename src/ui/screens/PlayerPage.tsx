@@ -19,6 +19,8 @@ import { Face } from '../face/Face'
 import { useStore } from '../store'
 import { isFreeAgent, tradesOpen } from '../../engine/gm/cap'
 import { fullName, heightStr, money, moodOf, one, ovrOf, teamFull } from '../util'
+import { BadgesPanel, ShotZones } from '../components/BadgesPanel'
+import { BadgeRow } from '../components/BadgeChip'
 
 const GROUPS = RATING_GROUPS
 
@@ -102,6 +104,7 @@ export function PlayerPage() {
           <h1 className="title">{fullName(p)}</h1>
           <div className="sub">#{p.jersey} · {p.pos} · {team ? teamFull(team) : p.retired ? 'Retired' : league.draftRights[p.id] ? `Draft rights: ${league.teams[league.draftRights[p.id]].name}` : 'Free agent'}</div>
           <span className="archetype-chip">{arch.title}</span>
+          <span style={{ marginLeft: '0.4rem' }}><BadgeRow p={p} /></span>
           {p.playStyle && <span className="archetype-chip" title={boostNote(p.playStyle)}>{STYLE_EMOJI[p.playStyle]} {STYLE_LABEL[p.playStyle]}</span>}
           {hof && <span className="archetype-chip hof-chip">🎖️ Hall of Fame · S{hof.season}</span>}
           {retiredByLines(league, p.id).map((t) => <span key={t} className="archetype-chip hof-chip">👕 {t}</span>)}
@@ -209,6 +212,8 @@ export function PlayerPage() {
         )}
       </section>
 
+      <BadgesPanel league={league} p={p} />
+
       <section className="panel stack">
         <h2>Overall by season</h2>
         <OvrChart points={chartPoints} />
@@ -219,6 +224,7 @@ export function PlayerPage() {
         {seasonsTable(league, p.id, false)}
         <h2>Playoffs</h2>
         {seasonsTable(league, p.id, true)}
+        <ShotZones key={p.id} league={league} p={p} />
       </section>
 
       {moves.length > 0 && (
