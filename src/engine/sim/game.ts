@@ -13,6 +13,8 @@ import { MomentPause, lookFor, momentTriggers, type MomentOption } from './momen
 import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situations'
 import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
 import { emptyGameTally, type GameTally } from '../badges/tally'
+import { badgeEffects } from '../badges/effects'
+import type { BadgeId } from '../badges/catalog'
 
 /** Tuning constants (calibrated by the realism tests). */
 export const K = {
@@ -24,14 +26,14 @@ export const K = {
   basePace: 97,
   paceStyle: 4,
   defenseStylePace: -2,
-  tovBase: 0.132,
+  tovBase: 0.131,
   stealShare: 0.56,
   commonFoul: 0.07,
   rimBase: 0.578,
-  closeBase: 0.489,
-  postBase: 0.47,
-  midBase: 0.377,
-  threeBase: 0.287,
+  closeBase: 0.4834,
+  postBase: 0.4728,
+  midBase: 0.3728,
+  threeBase: 0.2797,
   /** Three-point shot-zone volume weight per point above 32 (lower = fewer threes taken). */
   threeVol: 1.3,
   shooterK: 0.0038,
@@ -229,6 +231,9 @@ interface Ctx {
  */
 export const TALLY = { tight: 78, tightIn: 84, helpStrong: 3, lateStint: 6, clutchMin: 5, clutchPts: 5 }
 
+/** Badge constants used beyond `UNIT`: team rebound edge per Rebound Chaser unit, block chance per Rim Protector unit. */
+export const BADGE = { rebEdge: 0.03, rimBlock: 0.4 }
+
 const SIDES: readonly Side[] = ['home', 'away']
 const ZONES: ShotZone[] = ['layup', 'driveDunk', 'standDunk', 'close', 'post', 'mid', 'three']
 
@@ -277,6 +282,10 @@ export function simGame(
   const momentSeed = rng.state.s
   const eff = effectiveRatings(home, away, players)
   const R = (id: string) => eff[id] ?? players[id].ratings
+  /** Badge effects at each player's tier, read once per game (only ever change probabilities in this game). */
+  const bfx = badgeEffects(players, [home, away].flatMap((t) => [...t.rotation.starters, ...t.rotation.bench, ...t.rotation.inactive]))
+  const B = (id: string, b: BadgeId): number => bfx[id]?.[b] ?? 0
+  const sumB = (ids: string[], b: BadgeId) => { let v = 0; for (const id of ids) v += B(id, b); return v }
   const prof: Record<string, PlayerSim> = {}
   const box: Record<string, BoxLine> = {}
   /** Energy 0–100 and the hot streak (made minus missed shots, 0..5) per player. */
@@ -531,6 +540,8 @@ export function simGame(
   const maxDeficit: Record<Side, number> = { home: 0, away: 0 }
   /** Badge tally: the last defensive rebounder, credited with the next possession's points. */
   let outlet: { side: Side; id: string } | null = null
+  /** This possession follows `breakFrom`'s defensive rebound (null otherwise). */
+  let breakFrom: string | null = null
   // Play log only (no RNG): events carry their possession index until the period ends, then become a fraction `t`.
   let possInPeriod = 0, periodStart = 0
   type Pending = { e: PlayEvent; idx: number }
@@ -633,27 +644,28 @@ export function simGame(
     const oc = sides[off], dc = sides[other(off)]
     const o = oc.onCourt, d = dc.onCourt
     const p = K.orebBase + (oc.syn.orebPower - dc.syn.drebPower) * K.rebK + (oc.syn.hustleMean - dc.syn.hustleMean) * 0.0006
+      + (sumB(o, 'reboundChaser') - sumB(d, 'reboundChaser')) * BADGE.rebEdge - sumB(d, 'boxoutBeast')
     const tl = tallyOut
     if (tl) for (const x of d) tl[x].onDrebCh++
     if (rng.chance(p)) {
-      const id = rng.weighted(o, (id) => prof[id].rebOffW)
+      const id = rng.weighted(o, (id) => prof[id].rebOffW * (1 + B(id, 'reboundChaser')))
       box[id].oreb++
       emit({ k: 'reb', side: off, player: id, off: true })
       return true
     }
-    const id = rng.weighted(d, (id) => prof[id].rebDefW)
+    const id = rng.weighted(d, (id) => prof[id].rebDefW * (1 + B(id, 'reboundChaser')))
     box[id].dreb++
+    outlet = { side: other(off), id }
     if (tl) {
       for (const x of d) tl[x].onDreb++
       tl[id].outlets++
-      outlet = { side: other(off), id }
     }
     emit({ k: 'reb', side: other(off), player: id, off: false })
     return false
   }
 
   const freeThrows = (off: Side, shooter: string, n: number): boolean => {
-    const pct = 0.43 + R(shooter).freeThrow * 0.0045
+    const pct = 0.4265 + R(shooter).freeThrow * 0.0045 + B(shooter, 'ftAce')
     let lastMade = true
     for (let i = 0; i < n; i++) {
       box[shooter].fta++
@@ -717,13 +729,15 @@ export function simGame(
         + (dc.syn.stealThreat - K.pivot) * 0.0014
         - (ballCare - K.pivot) * 0.0015
         + (oPen[handler] ?? 0) * 0.001
-        + fatigueCost(tired(handler)) * FATIGUE.tov
+        + fatigueCost(tired(handler)) * FATIGUE.tov * (1 - Math.min(0.8, B(handler, 'handlesForDays')))
         + prof[handler].tovDelta
-        + dc.syn.lockdownTovBoost,
+        + dc.syn.lockdownTovBoost
+        - B(handler, 'unpluckable')
+        + sumB(d, 'interceptor'),
     )
     const tl = tallyOut
-    /** Who guards the handler (badge tally only). */
-    const onBall = tl ? d[matchupsFor(o, d, oc, dc).match[o.indexOf(handler)] ?? 0] ?? d[0] : ''
+    /** Who guards the handler (Pick Pocket and the badge tally). */
+    const onBall = d[matchupsFor(o, d, oc, dc).match[o.indexOf(handler)] ?? 0] ?? d[0]
     const lateH = (oc.stint[handler] ?? 0) > TALLY.lateStint
     if (tl) {
       tl[handler].touches++
@@ -737,7 +751,8 @@ export function simGame(
         tl[handler].tovH++
         if (lateH) tl[handler].lateTov++
       }
-      const stealP = K.stealShare + (dc.syn.stealThreat - (hr.passAccuracy + hr.hands) / 2) * 0.0015 + dc.syn.lockdownStealBoost
+      const stealP = (K.stealShare + (dc.syn.stealThreat - (hr.passAccuracy + hr.hands) / 2) * 0.0015 + dc.syn.lockdownStealBoost)
+        * (1 - Math.min(0.8, B(handler, 'needleThreader'))) + B(onBall, 'pickPocket')
       if (rng.chance(stealP)) {
         const stealer = rng.weighted(d, (id) => prof[id].stealW)
         box[stealer].stl++
@@ -777,7 +792,7 @@ export function simGame(
         const dr = R(id)
         const t = energy[id] < FATIGUE.line ? FATIGUE.line - energy[id] : 0
         const modD = mods?.defense[id] ?? 0
-        const cost = (dPen[id] ?? 0) * K.oopDef + t * FATIGUE.def - modD - qDefMod[id] - clutchDefBoost * ((dr.defensiveConsistency - 70) * 0.1)
+        const cost = (dPen[id] ?? 0) * K.oopDef + t * FATIGUE.def * (1 - Math.min(0.8, B(id, 'workHorse'))) - modD - qDefMod[id] - clutchDefBoost * ((dr.defensiveConsistency - 70) * 0.1)
         const perOne = dr.perimeterDefense * 0.72 + dr.agility * 0.28 - cost
         perSum += perOne
         perL[di] = perOne
@@ -821,7 +836,55 @@ export function simGame(
       }
 
       /** Make probability for `shooter` taking a `zone` shot right now (pure: no Rng), shared by the shot and by moment descriptors. */
-      const shotProb = (shooter: string, zone: ShotZone, def: { per: number; int: number } = contestFor(shooter, zone)): number => {
+      /**
+       * Badge make-probability change for `shooter` taking a `zone` shot against `def` (pure: no Rng). Each badge acts
+       * only in its own situation; assisted/unassisted badges count at the chance the make would be assisted.
+       */
+      const badgeShot = (shooter: string, zone: ShotZone, def: { per: number; int: number; by?: string }): number => {
+        const jumper = zone === 'mid' || zone === 'three'
+        const drive = zone === 'layup' || zone === 'driveDunk'
+        const rimZ = drive || zone === 'standDunk' || zone === 'close'
+        const tight = jumper ? def.per >= TALLY.tight : def.int >= TALLY.tightIn
+        const aExp = Math.max(0, Math.min(1, assistChance(off, zone)))
+        const f = bfx[shooter] ?? {}
+        let q = 0
+        if (zone === 'layup' && tight) q += f.acrobat ?? 0
+        if (zone === 'driveDunk' && tight) q += f.posterizer ?? 0
+        if (zone === 'standDunk') q += f.riseUp ?? 0
+        if (zone === 'close') q += f.proTouch ?? 0
+        if (zone === 'post') q += f.dreamShake ?? 0
+        if ((zone === 'layup' || zone === 'close') && (players[shooter].pos === 'PF' || players[shooter].pos === 'C')) q += f.masher ?? 0
+        if (zone === 'three') q += (tight ? f.deadeye ?? 0 : 0) + (f.catchShoot ?? 0) * aExp + (f.agent3 ?? 0) * (1 - aExp)
+        if (zone === 'mid') q += (f.midMaestro ?? 0) + (f.spaceCreator ?? 0) * (1 - aExp)
+        if (jumper && (heat[shooter] ?? 0) >= 2) q += f.greenMachine ?? 0
+        if (clutchT) q += f.clutchShooter ?? 0
+        if (drive) q += (f.ankleBreaker ?? 0) * (1 - aExp) + (f.quickFirstStep ?? 0)
+        const oi = o.indexOf(shooter)
+        const di = oi >= 0 ? mu.match[oi] : 0
+        if (f.blinders && helpFor(di, jumper ? perL : intL, iqL, mu.nb) >= TALLY.helpStrong) q += f.blinders
+        const by = def.by
+        if (by) {
+          if (rimZ && players[by].heightIn > players[shooter].heightIn) q += f.giantSlayer ?? 0
+          if (drive && R(shooter).strength > R(by).strength) q += f.bully ?? 0
+          q -= jumper ? B(by, 'clamps') : rimZ ? B(by, 'rimProtector') : B(by, 'postLockdown')
+        }
+        // Teammates on the floor: his passer share for Dimer, the whole unit for Floor General / Post Playmaker.
+        let wSum = 0
+        for (const m of o) if (m !== shooter) wSum += prof[m].passerW
+        for (const m of o) {
+          if (m === shooter) continue
+          const g = bfx[m]
+          if (!g) continue
+          q += (g.dimer ?? 0) * (wSum > 0 ? prof[m].passerW / wSum : 0) * aExp + (g.floorGeneral ?? 0) + (jumper ? 0 : g.postPlaymaker ?? 0)
+        }
+        if (breakFrom && sideOf[breakFrom] === off) q += B(breakFrom, 'breakStarter')
+        if (jumper) for (const j of mu.nb[di] ?? []) q -= B(d[j], 'challenger') / mu.nb[di].length
+        if (rimZ) q -= sumB(d, 'anchor')
+        q -= sumB(d, 'offBallPest')
+        return q
+      }
+
+      const shotProb = (shooter: string, zone: ShotZone, def: { per: number; int: number; by?: string } = contestFor(shooter, zone)): number => {
         const r = R(shooter)
         const sp = prof[shooter]
         const uEff = oc.syn
@@ -852,7 +915,7 @@ export function simGame(
           const rimDef = def.int * 0.75 + def.per * 0.25 + helpCover
           p =
             K.rimBase +
-            0.03 +
+            0.023 +
             (dunkSkill - K.pivot) * K.shooterK -
             (rimDef - K.pivot) * K.defK +
             oc.syn.spacing +
@@ -863,7 +926,7 @@ export function simGame(
           const finishSkill = r.standingDunk * 0.7 + r.hands * 0.18 + r.strength * 0.12
           p =
             K.rimBase +
-            0.04 +
+            0.0344 +
             (finishSkill - K.pivot) * K.shooterK -
             (def.int - K.pivot) * K.defK +
             oc.syn.playmaking * 0.7 +
@@ -884,12 +947,13 @@ export function simGame(
         p += qOffMod[shooter] + (rivalForm[shooter] ?? 0)
         if (clutch) p += (r.offensiveConsistency - 70) * 0.0005
         p -= (oPen[shooter] ?? 0) * K.oopShot
-        p -= fatigueCost(tired(shooter)) * FATIGUE.shot
+        p -= fatigueCost(tired(shooter)) * FATIGUE.shot * (zone === 'mid' || zone === 'three' ? 1 - Math.min(0.8, B(shooter, 'volumeShooter')) : 1)
         p += ((players[shooter].morale ?? 60) - 60) * K.morale
         p += (mods?.shooting[shooter] ?? 0) * 0.01 + ((mods?.chemistry[oc.team.id] ?? 50) - 50) * K.chemistry
         if (dStyle === 'defense') p -= K.defenseStyle
         if (off === 'home') p += K.home
         p += Math.min(K.rubberCap, Math.max(0, score[other(off)] - score[off])) * K.rubber
+        p += badgeShot(shooter, zone, def)
         return p
       }
 
@@ -1032,7 +1096,7 @@ export function simGame(
 
       if (rng.chance(foulP)) {
         foul(d, isRim || zone === 'post' ? 'interiorDefense' : 'perimeterDefense')
-        if (rng.chance(p * K.andOne)) {
+        if (rng.chance(p * K.andOne * (isRim ? 1 + B(shooter, 'fearlessFinisher') : 1))) {
           box[shooter].fga++
           box[shooter].fgm++
           cb.dfga!++
@@ -1054,7 +1118,8 @@ export function simGame(
       cb.dfga!++
       if (pts === 3) box[shooter].tpa++
       const blockP =
-        isRim ? Math.max(0.01, K.blockRim + (dc.syn.rimBlock - K.pivot) * K.blockK - (r.vertical - K.pivot) * 0.0005)
+        isRim ? Math.max(0.01, (K.blockRim + (dc.syn.rimBlock - K.pivot) * K.blockK - (r.vertical - K.pivot) * 0.0005 + sumB(d, 'rimProtector') * BADGE.rimBlock)
+          * (zone === 'layup' || zone === 'driveDunk' ? 1 - Math.min(0.8, B(shooter, 'slithery')) : 1))
         : zone === 'mid' || zone === 'post' ? Math.max(0.005, K.blockMid + (dc.syn.rimBlock - K.pivot) * 0.0005)
         : 0
       if (blockP > 0 && rng.chance(blockP)) {
@@ -1136,11 +1201,13 @@ export function simGame(
       carry -= n
       for (let k = 0; k < n; k++) {
         possNo++
+        // The possession after a defensive rebound (Break Starter).
+        const out = outlet && outlet.side === offense ? outlet.id : null
+        outlet = null
+        breakFrom = out
         if (tallyOut) {
-          // Team context while he is on the floor, and the possession after a defensive rebound (Break Starter).
+          // Team context while he is on the floor.
           const on = sides[offense].onCourt, before = score[offense]
-          const out = outlet && outlet.side === offense ? outlet.id : null
-          outlet = null
           for (const id of on) tallyOut[id].onPoss++
           possession(offense)
           const pts = score[offense] - before
