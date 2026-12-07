@@ -119,8 +119,13 @@ are kept for every season (they're small), so career shot-zone splits work. The 
 For each badge, a **score** from that season's tally + box lines, measured as a rate (per 36 minutes, per
 attempt or per possession) and expressed as a **percentile against the league**. Every badge also needs a
 **minimum sample** before it can count. The sample bar is about having enough evidence, not rewarding volume, and it's set low enough that a bench
-shooter playing 15–18 minutes a night clears it for his specialty (the JJ Redick / Seth Curry case). Minutes
-played never add to the score itself.
+shooter playing 15–18 minutes a night clears it for his specialty (the JJ Redick / Seth Curry case).
+
+**Minutes are part of every judgment (owner, 2026-12-07):** every counting stat is normalized by minutes played
+(per 36 / per possession on the floor), and minutes set how much the evidence counts. More minutes give a
+surer read, so the high tiers need more minutes behind them, while a low-minute player can still earn the
+lower tiers of his specialty. Minutes never add to the score itself: playing more doesn't make a player better
+at anything.
 
 - **Consistency** counts: a player's game-to-game spread (from the per-game sums of squares) lowers the
   score of streaky players. A hot month alone shouldn't earn a Gold.
