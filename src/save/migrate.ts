@@ -15,6 +15,7 @@ import { liftToFloor, rebudgetBuild } from '../engine/career/build'
 import { lookOf, normalizeLook } from '../engine/face/look'
 import { backfillPlayStyles, isPlayStyle } from '../engine/player/playStyle'
 import { addDefPartsToStatLines } from '../engine/stats/stats'
+import { nudgeFromBox, seedMissingBadges } from '../engine/badges/seed'
 
 export const CURRENT_VERSION = 19
 
@@ -222,6 +223,15 @@ export function migrateLeague(raw: any): League {
   if (raw?.version === 18) {
     // Badges: an empty evidence tally (badges themselves are seeded below).
     raw = { ...raw, version: 19, badgeTally: {}, badgeEvents: [] }
+    // Every active player is seeded from his ratings, then nudged by this season's box-score rates.
+    if (raw.players && typeof raw.players === 'object' && !Array.isArray(raw.players) && raw.statLines && typeof raw.statLines === 'object') {
+      raw.players = Object.fromEntries(Object.entries(raw.players).map(([id, p]) => [id, p && typeof p === 'object' ? { ...(p as object) } : p]))
+      const ok = Object.values(raw.players).every((p) => p && typeof p === 'object' && (p as { ratings?: unknown }).ratings)
+      if (ok) {
+        seedMissingBadges(raw as League)
+        nudgeFromBox(raw as League)
+      }
+    }
   }
   if (raw?.version !== CURRENT_VERSION)
     throw new SaveImportError(`This save is version ${String(raw?.version)}, but this app reads versions 1–${CURRENT_VERSION}.`)

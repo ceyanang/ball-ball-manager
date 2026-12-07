@@ -16,6 +16,7 @@ import { emptyEvents } from '../events/state'
 import { emptyRivalry } from '../rivals/state'
 import { autoRotation } from '../sim/rotation'
 import type { League, Player, Team } from '../types'
+import { seedMissingBadges } from '../badges/seed'
 
 const PER_TEAM = 14
 const FREE_AGENTS = 25
@@ -210,5 +211,6 @@ export function createLeague(opts: { seed: number; userTeamIndex: number; name: 
     chemistry: Object.fromEntries(teams.map((t) => [t.id, 50])),
   }
   recomputeFanBase(league)
+  seedMissingBadges(league)
   return league
 }

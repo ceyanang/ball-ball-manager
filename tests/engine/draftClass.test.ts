@@ -67,3 +67,12 @@ describe('generateProspects', () => {
     expect(lateGems).toBeGreaterThanOrEqual(12)
   })
 })
+
+describe('prospect badges', () => {
+  it('every prospect carries a seeded badge set (college reputation)', () => {
+    const l = createLeague({ seed: 4, userTeamIndex: 0, name: 'D' })
+    const { ids } = generateProspects(l, Rng.fromSeed(9))
+    for (const id of ids) expect(l.players[id].badges).toBeDefined()
+    expect(ids.some((id) => Object.keys(l.players[id].badges!.held).length > 0)).toBe(true)
+  })
+})

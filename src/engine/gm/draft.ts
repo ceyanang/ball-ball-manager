@@ -9,6 +9,7 @@ import type { DraftPick, DraftSlot, DraftState, League, LotteryEntry, Player, Te
 import { GmError, capProblem, committed, gmTeamId, log, money, ovr, pname, refreshRotation, teamPlayers, tname } from './cap'
 import { aiWantsResign } from './roster'
 import { playerValue, teamMode } from './value'
+import { seedBadges } from '../badges/seed'
 
 export const PROSPECTS = 70
 /** Lottery odds (per 1000) for the 14 non-playoff teams, worst record first. */
@@ -51,7 +52,6 @@ export function prospectTargets(rng: Rng): { target: number; generational: boole
   }
   return out.sort((a, b) => b.target - a.target)
 }
-
 export function generateProspects(l: League, rng: Rng): { ids: string[]; scout: DraftState['scout'] } {
   const ids: string[] = []
   const scout: DraftState['scout'] = {}
@@ -66,6 +66,7 @@ export function generateProspects(l: League, rng: Rng): { ids: string[]; scout: 
       : i >= 30 && rng.chance(0.05) ? rng.int(9, 15) : 0
     p.pot = Math.max(o + 3, Math.min(98, Math.round(o + rng.normal(meanUpside, sdUpside) + sleeper - (p.age - 19) * 1.2)))
     p.morale = 60
+    p.badges = seedBadges(p) // college reputation, shown on the draft board
     l.players[p.id] = p
     ids.push(p.id)
     const spread = rng.int(3, 6)
