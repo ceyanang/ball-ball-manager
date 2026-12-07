@@ -1,7 +1,7 @@
 import { ovrOf } from '../career/careerOvr'
 import type { League, Player } from '../types'
 import { allocate, type Targets } from './allocate'
-import { badgeBudget } from './budget'
+import { badgeBudget, pointsUsed } from './budget'
 import type { BadgeId, BadgeTier } from './catalog'
 import { seasonScores, targetTier, TIER_PCT } from './score'
 import { seedBadges } from './seed'
@@ -60,7 +60,8 @@ function capHallOfFame(l: League, all: { p: Player; targets: Targets }[]): void 
   for (const { p, targets } of all) {
     for (const [id, tg] of Object.entries(targets) as [BadgeId, { tier: BadgeTier; strength: number }][]) {
       if (tg.tier < 4) continue
-      if (p.badges!.held[id] === 3 && p.teamId) cands.push({ p, id, strength: tg.strength, t: targets })
+      // Only a held Gold with room for the +4 points can take a quota slot.
+      if (p.badges!.held[id] === 3 && p.teamId && pointsUsed(p.badges!) + 4 <= badgeBudget(ovrOf(p))) cands.push({ p, id, strength: tg.strength, t: targets })
       else tg.tier = 3
     }
   }

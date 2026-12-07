@@ -184,7 +184,7 @@ const zeroLine = (x: StatLine): StatLine =>
 export function seasonEvidence(l: League, season: number, playerId: string): { t: BadgeTally; s: StatLine | null } | null {
   const reg = l.badgeTally[tallyKey(season, false, playerId)]
   const po = l.badgeTally[tallyKey(season, true, playerId)]
-  if (!reg && !po) return null
+  if ((!reg && !po) || reg?.compact || po?.compact) return null
   const t = emptyTally(season, false, playerId)
   if (reg) addTally(t, reg, 1)
   if (po) addTally(t, po, PLAYOFF_WEIGHT)
@@ -256,7 +256,8 @@ export function seasonScores(l: League, season: number): SeasonScores {
 /** The highest tier whose percentile and sample (MIN_SAMPLE × TIER_SAMPLE) are both met; 0 for none. */
 export function targetTier(pct: number, sample: number, id: BadgeId, strict: boolean): BadgeTier | 0 {
   for (const t of [4, 3, 2, 1] as const) {
-    const needPct = TIER_PCT[t] + (strict ? STRICT.pct : 0)
+    // Strict adds a margin, capped below 100 so an in-season check can still reach every tier.
+    const needPct = strict ? Math.min(99.5, TIER_PCT[t] + STRICT.pct) : TIER_PCT[t]
     const needN = MIN_SAMPLE[id] * TIER_SAMPLE[t] * (strict ? STRICT.sample : 1)
     if (pct >= needPct && sample >= needN) return t
   }

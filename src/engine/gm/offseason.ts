@@ -16,6 +16,7 @@ import { ageCareerPlayer } from '../career/growth'
 import { applyRivalBumps } from '../rivals/showing'
 import { afterOffseason, onBadgeEarned, onBreakout, onNewSeason, onOffseasonStart, onRetired } from '../stories/hooks'
 import { judgeOffseason } from '../badges/judge'
+import { compactTallies } from '../badges/tally'
 
 /** Offseason rating change: growth toward potential when young, peak plateau 27-29, decline with age, some variance. */
 function progressPlayer(
@@ -158,6 +159,7 @@ export function startOffseason(l: League, rng: Rng): void {
   applyRivalBumps(l, rng)
   // Badges: the season's full judgment, on end-of-season OVR budgets, before anyone ages.
   onBadgeEarned(l, judgeOffseason(l))
+  compactTallies(l, l.season)
   const mins = seasonMinutes(l)
   const aiDev = aiDevIds(l)
   for (const p of Object.values(l.players)) {

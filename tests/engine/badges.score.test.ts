@@ -56,3 +56,10 @@ describe('badge scores', () => {
     expect(sc[streaky.id]!.catchShoot!.pct).toBeLessThan(sc[steady.id]!.catchShoot!.pct)
   })
 })
+
+describe('strict ceiling', () => {
+  it('an in-season check can still reach Gold and HoF with overwhelming evidence', () => {
+    expect(targetTier(99.8, MIN_SAMPLE.deadeye * 2.5 * 2, 'deadeye', true)).toBe(3)
+    expect(targetTier(99.8, MIN_SAMPLE.deadeye * 4 * 2, 'deadeye', true)).toBe(4)
+  })
+})

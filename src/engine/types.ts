@@ -255,7 +255,7 @@ export interface League {
   rivalry: RivalryState
   /** MyCareer: the followed player's state; null in a normal GM league. */
   career: CareerState | null
-  /** Badge evidence per player per season (`tallyKey`); kept for every season (small) for career shot-zone splits. */
+  /** Badge evidence per player per season (`tallyKey`): full for the latest season, compacted to zone splits before that. */
   badgeTally: Record<string, BadgeTally>
   /** Badges gained this season (in-season checks) plus last offseason's judgment: NEW marks and stories. */
   badgeEvents: BadgeEvent[]

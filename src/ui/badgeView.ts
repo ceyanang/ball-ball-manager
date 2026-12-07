@@ -21,14 +21,15 @@ function scoresFor(l: League, season: number): SeasonScores {
   return m.get(season)!
 }
 
-/** Why he holds a badge: his best recent showing in it ("Top 8% in Tightly contested 3P% (S3)"), else college reputation. */
+/** Why he holds a badge: his best recent showing in it ("Top 8% in tightly contested 3P% (S3)"), else when he earned it, else college reputation. */
 export function badgeWhy(l: League, p: Player, id: BadgeId): string {
   const seasons = [...new Set(Object.values(l.badgeTally).filter((t) => t.playerId === p.id).map((t) => t.season))].sort((a, b) => b - a)
   for (const s of seasons) {
     const x = scoresFor(l, s)[p.id]?.[id]
     if (x) return `Top ${Math.max(1, Math.round(100 - x.pct))}% in ${BADGES[id].earn.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())} (S${s})`
   }
-  return 'College reputation'
+  const since = p.badges?.since?.[id]
+  return since ? `Earned from his results in season ${since.season}` : 'College reputation'
 }
 
 export const ZONE_LABEL: Record<ShotZone, string> = {

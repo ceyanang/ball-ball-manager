@@ -8,6 +8,7 @@ import {
   gmTeamId,
 } from './cap'
 import { askSalary, askYears, formOf, playerValue, standingsOf, strengthOrder, teamMode } from './value'
+import { seedBadges } from '../badges/seed'
 
 /** Offseason free agency lasts this many days. */
 export const FA_DAYS = 30
@@ -281,6 +282,7 @@ export function addFreeAgentBatch(l: League, rng: Rng, n: number): void {
   for (let i = 0; i < n; i++) {
     const p = generatePlayer(rng, { season: l.season, targetOvr: Math.max(58, Math.min(73, Math.round(rng.normal(66, 3.5)))), age: rng.int(24, 34) })
     p.ratingHistory = [{ season: l.season + (l.phase === 'offseason' ? 1 : 0), ovr: ovr(p) }]
+    p.badges = seedBadges(p)
     l.players[p.id] = p
   }
 }

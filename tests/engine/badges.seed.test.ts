@@ -60,3 +60,15 @@ describe('badge seeding from ratings', () => {
     expect(badgesOf({ ...ps[0], badges: undefined })).toEqual(seedBadges(ps[0]))
   })
 })
+
+describe('seed edge cases', () => {
+  const l = createLeague({ seed: 3, userTeamIndex: 0, name: 'S' })
+  it('retired players without stored badges show none', () => {
+    const p = { ...Object.values(l.players)[0], badges: undefined, retired: true }
+    expect(badgesOf(p).held).toEqual({})
+  })
+  it('a prospect reputation is budgeted on the scouted OVR', () => {
+    const p = Object.values(l.players).find((x) => ovrOf(x) >= 85)!
+    expect(pointsUsed(seedBadges(p, { ovr: 60, noise: 4 }))).toBeLessThanOrEqual(badgeBudget(60))
+  })
+})

@@ -66,11 +66,12 @@ export function generateProspects(l: League, rng: Rng): { ids: string[]; scout: 
       : i >= 30 && rng.chance(0.05) ? rng.int(9, 15) : 0
     p.pot = Math.max(o + 3, Math.min(98, Math.round(o + rng.normal(meanUpside, sdUpside) + sleeper - (p.age - 19) * 1.2)))
     p.morale = 60
-    p.badges = seedBadges(p) // college reputation, shown on the draft board
     l.players[p.id] = p
     ids.push(p.id)
     const spread = rng.int(3, 6)
     const shift = rng.int(-3, 3)
+    // College reputation, shown on the draft board: budgeted on the scouted OVR and blurred, so it can't leak true ratings.
+    p.badges = seedBadges(p, { ovr: o + shift, noise: 4 })
     const hidden = sleeper > 0 ? sleeper * (0.4 + rng.next() * 0.45) : 0
     const scoutPot = Math.max(50, Math.min(99, Math.round(p.pot - hidden + rng.normal(0, i < 10 ? 4.5 : 5.5))))
     scout[p.id] = { ovrLo: o + shift - spread, ovrHi: o + shift + spread, pot: scoutPot }

@@ -232,7 +232,7 @@ interface Ctx {
 export const TALLY = { tight: 78, tightIn: 84, helpStrong: 3, lateStint: 6, clutchMin: 5, clutchPts: 5 }
 
 /** Badge constants used beyond `UNIT`: team rebound edge per Rebound Chaser unit, block chance per Rim Protector unit. */
-export const BADGE = { rebEdge: 0.03, rimBlock: 0.4 }
+export const BADGE = { rebEdge: 0.03, rimBlock: 0.4, pickPocketShare: 10 }
 
 const SIDES: readonly Side[] = ['home', 'away']
 const ZONES: ShotZone[] = ['layup', 'driveDunk', 'standDunk', 'close', 'post', 'mid', 'three']
@@ -754,7 +754,8 @@ export function simGame(
       const stealP = (K.stealShare + (dc.syn.stealThreat - (hr.passAccuracy + hr.hands) / 2) * 0.0015 + dc.syn.lockdownStealBoost)
         * (1 - Math.min(0.8, B(handler, 'needleThreader'))) + B(onBall, 'pickPocket')
       if (rng.chance(stealP)) {
-        const stealer = rng.weighted(d, (id) => prof[id].stealW)
+        // Pick Pocket: the handler's own defender takes a bigger share of the steals (weights only; same draws).
+        const stealer = rng.weighted(d, (id) => prof[id].stealW * (id === onBall ? 1 + BADGE.pickPocketShare * B(onBall, 'pickPocket') : 1))
         box[stealer].stl++
         emit({ k: 'stl', side: other(off), player: stealer })
         if (tl) {
@@ -1202,7 +1203,7 @@ export function simGame(
       for (let k = 0; k < n; k++) {
         possNo++
         // The possession after a defensive rebound (Break Starter).
-        const out = outlet && outlet.side === offense ? outlet.id : null
+        const out = outlet && outlet.side === offense && sides[offense].onCourt.includes(outlet.id) ? outlet.id : null
         outlet = null
         breakFrom = out
         if (tallyOut) {

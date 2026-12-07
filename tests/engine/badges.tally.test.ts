@@ -71,3 +71,17 @@ describe('badge tally from the sim', () => {
     expect(Object.keys(lg.badgeTally).every((k) => k.startsWith(`${lg.season}:`))).toBe(true)
   })
 })
+
+describe('tally compaction', () => {
+  it('older seasons keep zone splits only', async () => {
+    const { compactTallies } = await import('../../src/engine/badges/tally')
+    const { zoneSplits } = await import('../../src/ui/badgeView')
+    const lg = simDays(createLeague({ seed: 6, userTeamIndex: 0, name: 'T' }), 5)
+    const id = Object.values(lg.badgeTally)[0].playerId
+    const before = zoneSplits(lg, id, lg.season, false)
+    const size = JSON.stringify(lg.badgeTally).length
+    compactTallies(lg, lg.season + 1)
+    expect(JSON.stringify(lg.badgeTally).length).toBeLessThan(size / 2)
+    expect(zoneSplits(lg, id, lg.season, false)).toEqual(before)
+  })
+})

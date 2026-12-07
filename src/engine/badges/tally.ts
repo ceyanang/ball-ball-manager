@@ -18,6 +18,8 @@ export interface ZoneTally {
  */
 export interface BadgeTally {
   season: number; playoffs: boolean; playerId: string
+  /** Older seasons keep only what the shot-zone splits read (zone FGM/FGA/assisted makes, clutch); see `compactTallies`. */
+  compact?: true
   games: number; min: number
   zone: Record<ShotZone, ZoneTally>
   /** Clutch shots (Q4 close late, or OT). */
@@ -99,5 +101,17 @@ export function foldGameTally(l: League, season: number, playoffs: boolean, perG
     t.sq.gs += gs; t.sq.gsSq += gs * gs
     t.sq.tpm += b.tpm; t.sq.tpmSq += b.tpm * b.tpm
     t.sq.jm += jm; t.sq.jmSq += jm * jm
+  }
+}
+
+/**
+ * Seasons before `keepFrom` shrink to what career shot-zone splits read (zone FGM / FGA / assisted makes, games, minutes,
+ * clutch). Judging only ever reads the season being judged, so the full detail is kept just for the current one.
+ */
+export function compactTallies(l: League, keepFrom: number): void {
+  for (const [k, t] of Object.entries(l.badgeTally)) {
+    if (t.season >= keepFrom || t.compact) continue
+    const zone = Object.fromEntries(TALLY_ZONES.map((z) => [z, { fga: t.zone[z].fga, fgm: t.zone[z].fgm, astM: t.zone[z].astM }]))
+    l.badgeTally[k] = { season: t.season, playoffs: t.playoffs, playerId: t.playerId, compact: true, games: t.games, min: t.min, zone, clutchA: t.clutchA, clutchM: t.clutchM } as unknown as BadgeTally
   }
 }
