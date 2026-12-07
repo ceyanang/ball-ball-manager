@@ -44,7 +44,7 @@ describe('badge scores', () => {
       if (strict < loose) lower++
     }
     expect(lower).toBeGreaterThan(0)
-    expect(targetTier(74, MIN_SAMPLE.clamps * 2, 'clamps', true)).toBeLessThan(targetTier(74, MIN_SAMPLE.clamps * 2, 'clamps', false))
+    expect(targetTier(87, MIN_SAMPLE.clamps * 2, 'clamps', true)).toBeLessThan(targetTier(87, MIN_SAMPLE.clamps * 2, 'clamps', false))
   })
 
   it('a streaky shooter ranks below a steady one with the same numbers', () => {

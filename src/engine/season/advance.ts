@@ -16,6 +16,7 @@ import { aiTrades } from '../gm/trade'
 import { rollInjuries, tickInjuries } from '../sim/injury'
 import { addBoxToStatLines } from '../stats/stats'
 import { foldGameTally, type GameTally } from '../badges/tally'
+import { judgeInSeason } from '../badges/judge'
 import type { Game, League, Phase, Player, Series } from '../types'
 import { afterUserGame, beforeUserGame, onOffDay } from '../events/hooks'
 import { buildMods, tickEffects, type GameMods } from '../events/mods'
@@ -151,6 +152,7 @@ export function stepDay(league: League, rng: Rng, capture?: Capture, pause = fal
       league.progress.push(...evs)
       for (const e of evs) if (e.breakout) onBreakout(league, league.players[e.playerId], e.breakout.potFrom)
       pruneTraining(league)
+      judgeInSeason(league)
       refreshAiRotations(league)
     }
     if (!league.games.some((g) => !g.playoff && !g.result)) {

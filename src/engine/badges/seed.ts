@@ -11,7 +11,7 @@ import { leanOf, MIN_SAMPLE, targetTier, TIER_PCT } from './score'
  * Seeding (no results yet: the "college reputation"): rating average needed per tier, lean points, jitter, and the
  * share of the budget a seed may fill (the rest is room to earn badges from results).
  */
-export const SEED = { tiers: [83, 88, 95, 101] as const, leanK: 6, jitter: 2, budgetShare: 0.75 }
+export const SEED = { tiers: [83, 89, 98, 101] as const, leanK: 6, jitter: 2, budgetShare: 0.75 }
 
 const BIG_ONLY: ReadonlySet<BadgeId> = new Set(['masher', 'postPlaymaker'])
 

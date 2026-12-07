@@ -57,9 +57,9 @@ export const MIN_SAMPLE: Record<BadgeId, number> = {
 /** Sample multiplier each tier needs (the minutes-confidence rule): Bronze 1×, Silver 1.5×, Gold 2.5×, HoF 4×. */
 export const TIER_SAMPLE: Record<BadgeTier, number> = { 1: 1, 2: 1.5, 3: 2.5, 4: 4 }
 /** League percentile each tier needs. */
-export const TIER_PCT: Record<BadgeTier, number> = { 1: 72, 2: 84, 3: 93, 4: 98.5 }
+export const TIER_PCT: Record<BadgeTier, number> = { 1: 85, 2: 92, 3: 97, 4: 99.3 }
 /** In-season checks are strict: a higher percentile and a bigger sample. */
-export const STRICT = { pct: 4, sample: 1.5 }
+export const STRICT = { pct: 5, sample: 2 }
 /** Fewer qualified players than this and a badge isn't judged that season. */
 const MIN_FIELD = 12
 /** Playoff evidence counts at this weight. */

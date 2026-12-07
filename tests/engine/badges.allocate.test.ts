@@ -47,3 +47,10 @@ describe('badge allocation', () => {
     expect(cur.held.deadeye).toBe(1)
   })
 })
+
+describe('maxNew', () => {
+  it('limits brand-new badges but not upgrades', () => {
+    const r = allocate({ held: { clamps: 1 } }, { deadeye: { tier: 1, strength: 9 }, dimer: { tier: 1, strength: 8 }, clamps: { tier: 2, strength: 1 } }, 40, { maxSteps: 9, stepPerBadge: 1, maxNew: 1 })
+    expect(r.next.held).toEqual({ clamps: 2, deadeye: 1 })
+  })
+})

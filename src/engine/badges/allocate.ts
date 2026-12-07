@@ -8,6 +8,8 @@ export interface AllocOpts {
   maxSteps: number
   /** Most tiers one badge may climb this pass (1 in judging; seeding uses 4). */
   stepPerBadge: number
+  /** Most new badges (not upgrades) this pass; unlimited when absent. */
+  maxNew?: number
   /** Tie-break seed (player id). */
   key?: string
 }
@@ -24,7 +26,7 @@ export function allocate(current: PlayerBadges, targets: Targets, budget: number
   const climbed: Partial<Record<BadgeId, number>> = {}
   const gainedTier: Partial<Record<BadgeId, BadgeTier>> = {}
   const tie = (id: BadgeId) => hashId(`${opts.key ?? ''}:${id}`)
-  let steps = 0
+  let steps = 0, added = 0
   while (steps < opts.maxSteps) {
     const used = pointsUsed(next)
     const count = badgeCount(next)
@@ -37,12 +39,13 @@ export function allocate(current: PlayerBadges, targets: Targets, budget: number
       const tier = (cur + 1) as BadgeTier
       const extra = tierCost(tier) - (cur ? tierCost(cur as BadgeTier) : 0)
       if (used + extra > budget) continue
-      if (!cur && count >= MAX_BADGES) continue
+      if (!cur && (count >= MAX_BADGES || added >= (opts.maxNew ?? Infinity))) continue
       const c = { id, tier, upgrade: cur > 0, strength: tg.strength }
       if (!best || (c.upgrade !== best.upgrade ? c.upgrade : c.strength !== best.strength ? c.strength > best.strength : tie(c.id) > tie(best.id))) best = c
     }
     if (!best) break
     held[best.id] = best.tier
+    if (!best.upgrade) added++
     climbed[best.id] = (climbed[best.id] ?? 0) + 1
     gainedTier[best.id] = best.tier
     steps++
