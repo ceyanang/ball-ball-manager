@@ -238,6 +238,11 @@ export function draftUntilUser(l: League): void {
   for (let s = currentSlot(l); s && s.teamId !== gmTeamId(l); s = currentSlot(l)) aiPick(l)
 }
 
+/** CPU teams pick every slot before pick number `pick` (MyCareer: the slot he goes at). */
+export function draftUntilPick(l: League, pick: number): void {
+  for (let s = currentSlot(l); s && s.pick < pick; s = currentSlot(l)) aiPick(l)
+}
+
 /** Picks for the user by the same logic the CPU uses. */
 export function autoPick(l: League): void {
   if (currentSlot(l)?.teamId !== l.userTeamId) throw new GmError("You're not on the clock.")

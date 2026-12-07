@@ -1,6 +1,6 @@
 import type { RivalryState } from './rivals/state'
 import type { EventsState } from './events/state'
-import type { CareerBuild, CareerState } from './career/types'
+import type { CareerBuild, CareerState, PastCareer } from './career/types'
 import type { BadgeTally } from './badges/tally'
 import type { PlayerBadges } from './badges/budget'
 import type { BadgeEvent } from './badges/judge'
@@ -219,7 +219,7 @@ export interface AllStarEvent {
 export interface TrainingSlot { playerId: string; season: number; day: number }
 
 export interface League {
-  version: 19; name: string; seed: number; rng: { s: number }; season: number; phase: Phase; day: number
+  version: 20; name: string; seed: number; rng: { s: number }; season: number; phase: Phase; day: number
   userTeamId: string; teams: Record<string, Team>; players: Record<string, Player>; coaches: Record<string, Coach>
   games: Game[]; statLines: Record<string, StatLine>; playoffs: PlayoffBracket | null
   progress: ProgressEvent[]
@@ -255,6 +255,8 @@ export interface League {
   rivalry: RivalryState
   /** MyCareer: the followed player's state; null in a normal GM league. */
   career: CareerState | null
+  /** MyCareer: careers that ended before the one followed now (same-league karma rebirth), oldest first. */
+  pastCareers: PastCareer[]
   /** Badge evidence per player per season (`tallyKey`): full for the latest season, compacted to zone splits before that. */
   badgeTally: Record<string, BadgeTally>
   /** Badges gained this season (in-season checks) plus last offseason's judgment: NEW marks and stories. */

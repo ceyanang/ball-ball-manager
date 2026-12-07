@@ -17,7 +17,7 @@ import { backfillPlayStyles, isPlayStyle } from '../engine/player/playStyle'
 import { addDefPartsToStatLines } from '../engine/stats/stats'
 import { nudgeFromBox, seedMissingBadges } from '../engine/badges/seed'
 
-export const CURRENT_VERSION = 19
+export const CURRENT_VERSION = 20
 
 const clampRating = (v: number) => Math.max(RATING_MIN, Math.min(RATING_MAX, Math.round(v)))
 const numOr = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
@@ -233,6 +233,8 @@ export function migrateLeague(raw: any): League {
       }
     }
   }
+  // Same-league karma rebirth: finished careers are archived in the league.
+  if (raw?.version === 19) raw = { ...raw, version: 20, pastCareers: [] }
   if (raw?.version !== CURRENT_VERSION)
     throw new SaveImportError(`This save is version ${String(raw?.version)}, but this app reads versions 1–${CURRENT_VERSION}.`)
   if (!Array.isArray(raw.favoritePlayerIds)) raw = { ...raw, favoritePlayerIds: [] }
@@ -254,6 +256,7 @@ export function migrateLeague(raw: any): League {
   if (!Array.isArray(raw.badgeEvents)) raw = { ...raw, badgeEvents: [] }
   if (!Array.isArray(raw.progress)) raw = { ...raw, progress: [] }
   if (raw.career === undefined) raw = { ...raw, career: null }
+  if (!Array.isArray(raw.pastCareers)) raw = { ...raw, pastCareers: [] }
   raw = { ...raw, rivalry: { ...emptyRivalry(), ...(raw.rivalry ?? {}) } }
   // MyCareer ratings used to floor at 25 and builds had a smaller budget; lift/stretch the followed player (no-op once done).
   const careerId = raw.career?.playerId

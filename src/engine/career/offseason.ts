@@ -35,6 +35,8 @@ export function careerAdvanceOffseason(l: League): { status: 'paused' | 'newSeas
   const r = new Rng(next.rng)
   for (let guard = 0; guard < 30; guard++) {
     if (next.career?.offers || next.career?.retirement) return { status: 'paused', league: next }
+    // A reborn rookie waits for his own draft night: the real draft does not start without him.
+    if (next.career?.status === 'draftNight') return { status: 'paused', league: next }
     const os = next.offseason
     if (!os) break
     if (os.step === 'ready') {

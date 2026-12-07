@@ -15,8 +15,8 @@ describe('v16 → v17 face field', () => {
     const raw = clone(); raw.version = 16
     const ids = Object.keys(raw.players)
     const m = migrateLeague(raw)
-    expect(CURRENT_VERSION).toBe(19)
-    expect(m.version).toBe(19)
+    expect(CURRENT_VERSION).toBe(20)
+    expect(m.version).toBe(20)
     expect(ids.every((id) => !('face' in m.players[id]))).toBe(true)
   })
   it('clamps a junk saved face and drops a non-object one', () => {

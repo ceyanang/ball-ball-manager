@@ -55,3 +55,11 @@ export interface CareerState {
   /** The season whose training camp already paid out (so a reload or replay can't pay twice). */
   campSeason?: number
 }
+
+/** A finished career kept in the league after a karma rebirth: his ending, log and the numbers the ending read. */
+export interface PastCareer {
+  playerId: string
+  ending: { id: string; title: string; lines: string[] } | null
+  log: { season: number; text: string }[]
+  summary: import('./endings').CareerSummary
+}

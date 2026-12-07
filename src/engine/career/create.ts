@@ -15,14 +15,13 @@ export interface CareerBuildInput { max: Ratings; pos: Position; first: string; 
   /** Karma rebirth: the Career OVR he starts at (above 68; see `rebirth.ts`). */
   karmaOvr?: number }
 
-/** A normal league plus the followed player (undrafted, age 19) and `career` in draft-night status. */
-export function createCareerLeague(opts: { seed: number; name: string; build: CareerBuildInput; season?: number }): League {
-  const b = opts.build
+/**
+ * The followed player for a build (undrafted, age 19, karma head start if any), rolled from `rng` so the league's own
+ * stream is untouched. Not yet added to the league.
+ */
+export function makeCareerPlayer(rng: Rng, season: number, b: CareerBuildInput): Player {
   if (!isValidBuild(b.max)) throw new Error('That build is not valid: every maximum must be 25–99 and the points must fit the budget.')
-  const season = opts.season ?? 1
-  const league = createLeague({ seed: opts.seed, userTeamIndex: 0, name: opts.name, season })
-  // The player rolls from his own seeded stream so the league itself is exactly the normal one for this seed.
-  const base = generatePlayer(Rng.fromSeed((opts.seed ^ 0x6d79c0de) >>> 0), { season, age: 19, pos: b.pos, targetOvr: 60 })
+  const base = generatePlayer(rng, { season, age: 19, pos: b.pos, targetOvr: 60 })
   const careerBuild = makeBuild(b.max, b.pos)
   const karmaOvr = Math.round(Math.min(KARMA_START_OVR, b.karmaOvr ?? START_OVR))
   const ratings = karmaOvr > START_OVR ? rebirthRatings(b.max, b.pos, karmaOvr) : startRatings(b.max)
@@ -37,7 +36,18 @@ export function createCareerLeague(opts: { seed: number; name: string; build: Ca
   if (b.look) p.face = normalizeLook(b.look, lookOf(p))
   p.playStyle = isPlayStyle(b.playStyle) ? b.playStyle : rollPlayStyle(b.pos, p.ratings, hashId(p.id))
   p.ratingHistory = [{ season, ovr: careerOvr(p) }]
+  return p
+}
+
+/** A normal league plus the followed player (undrafted, age 19) and `career` in draft-night status. */
+export function createCareerLeague(opts: { seed: number; name: string; build: CareerBuildInput; season?: number }): League {
+  const b = opts.build
+  if (!isValidBuild(b.max)) throw new Error('That build is not valid: every maximum must be 25–99 and the points must fit the budget.')
+  const season = opts.season ?? 1
+  const league = createLeague({ seed: opts.seed, userTeamIndex: 0, name: opts.name, season })
+  // The player rolls from his own seeded stream so the league itself is exactly the normal one for this seed.
+  const p = makeCareerPlayer(Rng.fromSeed((opts.seed ^ 0x6d79c0de) >>> 0), season, b)
   league.players[p.id] = p
-  league.career = { ...emptyCareer(p.id, careerBuild), status: 'draftNight' }
+  league.career = { ...emptyCareer(p.id, p.careerBuild!), status: 'draftNight' }
   return league
 }

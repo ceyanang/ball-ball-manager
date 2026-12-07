@@ -2,6 +2,11 @@ import { RATING_KEYS, RATING_MAX } from '../player/ratings'
 import type { League, Player, Position, Ratings } from '../types'
 import { START_FRACTION, makeBuild, startRatings } from './build'
 import { START_OVR, careerOvr } from './careerOvr'
+import { GmError } from '../gm/cap'
+import { storyRng } from '../stories/state'
+import { makeCareerPlayer, type CareerBuildInput } from './create'
+import { buildSummary } from './endings'
+import { emptyCareer } from './state'
 
 /**
  * Karma rebirth: after a career ends, the next MyCareer player can start further along. A career that peaked at 99
@@ -54,4 +59,34 @@ export function rebirthRatings(max: Ratings, pos: Position, targetOvr: number): 
   const r = startRatings(max, rebirthFraction(max, pos, targetOvr))
   for (const k of RATING_KEYS) r[k] = Math.min(r[k], k === 'intangibles' ? RATING_MAX : max[k])
   return r
+}
+
+/** Offseason steps before the draft: the only window in which a retired career can be reborn into the same league. */
+const PRE_DRAFT = new Set(['awards', 'recap', 'lottery'])
+
+/** Whether the league can take a reborn rookie now: his career is over and this offseason's draft has not started. */
+export function rebirthAllowed(l: League): boolean {
+  return l.career?.status === 'retired' && l.phase === 'offseason' && !!l.offseason && PRE_DRAFT.has(l.offseason.step) && !!l.draft
+    && finishedCareerPeak(l) != null
+}
+
+/**
+ * Karma rebirth into the same league: the finished career is archived in `pastCareers` (the old player stays retired,
+ * history and HoF untouched), and a new rookie (karma from the old peak, computed here) joins the league on draft night.
+ * He is not a prospect yet: he enters the real draft at his own pick (`resolveCareerDraft`), so no CPU team takes him
+ * before draft night has spoken.
+ */
+export function rebirthInLeague(l: League, b: Omit<CareerBuildInput, 'karmaOvr'>): Player {
+  if (!rebirthAllowed(l)) throw new GmError('Rebirth opens once the season is over and closes when the draft starts.')
+  const c = l.career!
+  const peak = finishedCareerPeak(l)!
+  l.pastCareers = [...(l.pastCareers ?? []), { playerId: c.playerId, ending: c.ending, log: c.log, summary: buildSummary(l) }]
+  let p: Player
+  for (let salt = 977; ; salt++) {
+    p = makeCareerPlayer(storyRng(l, salt), l.season, { ...b, karmaOvr: karmaStartOvr(peak) })
+    if (!l.players[p.id]) break
+  }
+  l.players[p.id] = p
+  l.career = { ...emptyCareer(p.id, p.careerBuild!), status: 'draftNight' }
+  return p
 }

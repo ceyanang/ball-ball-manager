@@ -1,6 +1,7 @@
 import { ROSTER_MAX } from '../constants'
 import { GmError, log, ovr, pname, refreshRotation, teamPlayers, tname } from '../gm/cap'
-import { rookieSalary, rookieYears } from '../gm/draft'
+import { currentSlot, draftUntilPick, makePick, rookieSalary, rookieYears } from '../gm/draft'
+import { advanceOffseason } from '../gm/offseason'
 import { pickJersey } from '../player/jerseyNumber'
 import type { Rng } from '../rng'
 import { storyRng } from '../stories/state'
@@ -128,9 +129,18 @@ export function resolveCareerDraft(l: League, rng: Rng): { slot: number; teamId:
   const sum = (f: (t: (typeof tags)[number]) => number) => tags.reduce((s, t) => s + f(t), 0)
 
   const stock = 0.5 + (careerOvr(p) - 68) * 0.015 + sum((t) => t.stock ?? 0) + rng.normal(0, 0.09 + 0.04 * sum((t) => t.wild ?? 0))
-  const target = Math.max(1, Math.min(60, Math.round(2 + (1 - stock) * 27)))
 
-  const order = pickOrder(l, rng)
+  // Same-league rebirth: the league's real draft (pre-draft offseason) is where he goes; a new league has its own order.
+  const real = l.phase === 'offseason' && !!l.offseason && !!l.draft
+  if (real) {
+    while (l.offseason!.step !== 'lottery') {
+      if (l.offseason!.step !== 'awards' && l.offseason!.step !== 'recap') throw new GmError('The draft has already started.')
+      advanceOffseason(l, rng)
+    }
+  }
+  const order = real ? l.draft!.order.map((s) => s.teamId) : pickOrder(l, rng)
+  const last = order.length
+  const target = Math.max(1, Math.min(last, Math.round(2 + (1 - stock) * 27)))
   const ranks = new Map(Object.keys(l.teams).sort((a, b) => strength(l, b) - strength(l, a)).map((id, i) => [id, 1 - i / Math.max(1, Object.keys(l.teams).length - 1)]))
   const interest = (slot: number) => {
     const t = l.teams[order[slot - 1]]
@@ -139,12 +149,23 @@ export function resolveCareerDraft(l: League, rng: Rng): { slot: number; teamId:
   }
   let slot = target
   let best = -Infinity
-  for (let s = Math.max(1, target - 3); s <= Math.min(60, target + 3); s++) {
+  for (let s = Math.max(1, target - 3); s <= Math.min(last, target + 3); s++) {
     const v = interest(s)
     if (v > best) { best = v; slot = s }
   }
 
   const teamId = order[slot - 1]
+  let realSlot: DraftSlot | null = null
+  if (real) {
+    // The CPU picks up to his slot, then its owner spends the real pick on him; the rest waits for the draft step.
+    l.offseason!.step = 'draft'
+    draftUntilPick(l, slot)
+    realSlot = currentSlot(l)
+    if (!realSlot || realSlot.pick !== slot) throw new GmError('That pick is gone.')
+    l.draft!.prospects.push(p.id)
+    makePick(l, p.id)
+    delete l.draftRights[p.id]
+  }
   const roster = teamPlayers(l, teamId)
   if (roster.length >= ROSTER_MAX) {
     const worst = [...roster].sort((a, b) => ovr(a) - ovr(b))[0]
@@ -153,8 +174,8 @@ export function resolveCareerDraft(l: League, rng: Rng): { slot: number; teamId:
     log(l, 'release', [teamId], [worst.id], `${tname(l, teamId)} cleared a spot for their draft pick by releasing ${pname(worst)}.`)
   }
 
-  const round: 1 | 2 = slot <= 30 ? 1 : 2
-  const ds: DraftSlot = { pick: slot, round, teamId, pickId: '', playerId: p.id }
+  const round: 1 | 2 = realSlot?.round ?? (slot <= 30 ? 1 : 2)
+  const ds: DraftSlot = realSlot ?? { pick: slot, round, teamId, pickId: '', playerId: p.id }
   const used = new Set(teamPlayers(l, teamId).map((q) => q.jersey))
   let jersey = p.jersey
   for (let i = 0; used.has(jersey) && i < 200; i++) jersey = pickJersey(rng)
@@ -166,7 +187,7 @@ export function resolveCareerDraft(l: League, rng: Rng): { slot: number; teamId:
   l.userTeamId = teamId
   l.teams[teamId].rotation.auto = true
   refreshRotation(l, teamId)
-  log(l, 'draft', [teamId], [p.id], `${tname(l, teamId)} drafted ${pname(p)} (${p.pos}) at #${slot}.`)
+  if (!real) log(l, 'draft', [teamId], [p.id], `${tname(l, teamId)} drafted ${pname(p)} (${p.pos}) at #${slot}.`)
   c.log.push({ season: l.season, text: `Drafted #${slot} by ${tname(l, teamId)}.` })
   c.status = 'active'
   awardSp(l, ROOKIE_CAMP_SP, 'Rookie camp')

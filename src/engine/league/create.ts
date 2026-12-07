@@ -174,7 +174,7 @@ export function createLeague(opts: { seed: number; userTeamIndex: number; name: 
   const games = generateSchedule(teams, season, rng)
 
   const league: League = {
-    version: 19,
+    version: 20,
     badgeTally: {},
     badgeEvents: [],
     favoritePlayerIds: [],
@@ -208,6 +208,7 @@ export function createLeague(opts: { seed: number; userTeamIndex: number; name: 
     events: emptyEvents(),
     rivalry: emptyRivalry(),
     career: null,
+    pastCareers: [],
     chemistry: Object.fromEntries(teams.map((t) => [t.id, 50])),
   }
   recomputeFanBase(league)

@@ -16,14 +16,14 @@ const v18 = () => {
 describe('v18 → v19 badges migration', () => {
   it('adds an empty tally', () => {
     const m = migrateLeague(v18())
-    expect(CURRENT_VERSION).toBe(19)
-    expect(m.version).toBe(19)
+    expect(CURRENT_VERSION).toBe(20)
+    expect(m.version).toBe(20)
     expect(m.badgeTally).toEqual({})
     expect(m.badgeEvents).toEqual([])
   })
   it('new leagues start at v19 with an empty tally', () => {
     const l = createLeague({ seed: 1, userTeamIndex: 0, name: 'N' })
-    expect(l.version).toBe(19)
+    expect(l.version).toBe(20)
     expect(l.badgeTally).toEqual({})
   })
 })
