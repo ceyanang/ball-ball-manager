@@ -123,5 +123,5 @@ describe('retirement', () => {
     expect(l.season).toBeGreaterThan(5)
     expect(l.career!.played).toBe(0)
     expect(l.career!.simmed).toBeGreaterThan(0)
-  }, 280_000)
+  }, 480_000) // a whole simmed career: ~200s locally, slower on a busy CI runner
 })
