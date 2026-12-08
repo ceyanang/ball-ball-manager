@@ -237,5 +237,5 @@ describe('career contracts', () => {
       else if (kind === 'trade') trades++
     }
     expect(trades).toBeGreaterThan(cuts)
-  })
+  }, 60_000) // 3000 league clones: near the default limit on a busy CI runner
 })
