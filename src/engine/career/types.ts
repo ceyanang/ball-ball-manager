@@ -40,6 +40,9 @@ export interface CareerState {
   spEarned?: number
   spLog?: { season: number; day: number; amount: number; source: string }[]
   trainings?: number
+  /** Badge store: tiers bought and SP spent on them (missing on older saves = 0). */
+  badgesBought?: number
+  badgeSpSpent?: number
   /** Coach trust (missing on older saves = starts at the default on his next game). `recent`: last ~10 impact scores (`impactScore`); `recentMin`: last ~8 minutes. */
   /** `leash`: a top-5 pick's baseline floor through his rookie window (missing = none). */
   trust?: { score: number; role: 'deepBench' | 'rotation' | 'sixthMan' | 'starter' | 'star'; sinceGames: number; recent: number[]; recentMin: number[]; games?: number; teamId?: string; leash?: number }

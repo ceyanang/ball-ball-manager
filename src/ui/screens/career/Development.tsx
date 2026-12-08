@@ -11,6 +11,7 @@ import { karmaOf } from '../../../engine/career/rebirth'
 import { useStore } from '../../store'
 import { ratingColor } from '../../ratingColor'
 import { ovrBySeason } from './careerUi'
+import { BadgeStore } from './BadgeStore'
 
 /** MyCareer: spend skill points on trainings. Each training adds random points to skills in its group that still have room. */
 export function Development() {
@@ -19,6 +20,7 @@ export function Development() {
   const act = useStore((s) => s.act)
   const [last, setLast] = useState<{ group: string; out: GrowthEntry[]; ovr: [number, number] } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [tab, setTab] = useState<'train' | 'badges'>('train')
   const c = league.career
   if (!c) return <Navigate to="/" replace />
   const p = league.players[c.playerId]
@@ -64,6 +66,12 @@ export function Development() {
         ))}
       </div>
 
+      <div className="seg" role="group" aria-label="Spend SP on">
+        <button className="btn" aria-pressed={tab === 'train'} onClick={() => setTab('train')}>Trainings</button>
+        <button className="btn" aria-pressed={tab === 'badges'} onClick={() => setTab('badges')}>🏅 Badge Store</button>
+      </div>
+
+      {tab === 'badges' ? <BadgeStore /> : <>
       {best && (
         <div className="panel row" style={{ justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
           <span className="muted">Best fit right now: <b>{TRAINING_GROUPS.find((g) => g.id === best.groupId)!.label}</b> +{best.tier.points} for {best.cost} SP</span>
@@ -129,6 +137,8 @@ export function Development() {
       <div className="muted dev-blurb">
         {mult > 1 ? `Costs are ×${mult} at your level. ` : ''}Costs rise as you climb{nextStep ? `: ×${nextStep[1]} at ${nextStep[0] + karma}+` : ''}.{karma ? ` 🔁 Karma rebirth: prices follow your growth, not your +${karma} head start.` : ''}
       </div>
+
+      </>}
 
       <div className="panel stack" style={{ gap: '0.4rem' }}>
         <b>How you earn SP</b>

@@ -940,3 +940,15 @@ table.dt-table tr.group-row th:first-child { background: var(--surface-2); }
   .badge-cat-row .badge-earn { grid-column: 1; }
 }
 .badge-cat-row .badge-chip { justify-self: start; }
+/* MyCareer badge store */
+.bstore-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.bstore-row { display: grid; grid-template-columns: 11rem 1fr auto; gap: 0.2rem 0.6rem; align-items: center; }
+.bstore-row .dev-tier { min-width: 8rem; }
+.bstore-unowned { opacity: 0.4; filter: grayscale(1); }
+.bstore-why { grid-column: 2 / 4; font-size: 0.78rem; text-align: right; }
+.bstore-max { min-width: 8rem; text-align: center; }
+@media (max-width: 640px) {
+  .bstore-row { grid-template-columns: 1fr auto; }
+  .bstore-row > .dev-blurb { grid-column: 1 / -1; grid-row: 2; }
+  .bstore-why { grid-column: 1 / -1; text-align: left; }
+}
