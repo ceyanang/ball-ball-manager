@@ -80,10 +80,25 @@ export const K = {
   rebK: 0.005,
   starFrom: 90,
   starUsage: 0.52,
+  /** Three-level scorer credit in `scoringOf`: per point his third-best scoring zone is above `from`, up to `cap`. */
+  versatile: { from: 80, per: 0.3, cap: 4 },
   starWhistle: 0.28,
 }
 
 /** 0 for an ordinary scorer, rising to 1 at a 99 `scoring` composite. */
+/**
+ * Scorer composite that sets usage: his best scoring skill (rim, post, mid, three) and his two best together, plus a
+ * three-level credit when a third zone is also a real weapon (`K.versatile`): a LeBron who scores from the rim, the
+ * mid-range and three is as hard to guard as a one-zone specialist a few points better. Capped at 99 (a true 99 scorer).
+ */
+export function scoringOf(r: Ratings): number {
+  const rim = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
+  const post = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
+  const [s1, s2, s3] = [rim, post, r.midRangeShot, r.threePointShot].sort((a, b) => b - a)
+  const v = K.versatile
+  return Math.min(99, s1 * 0.7 + ((s1 + s2) / 2) * 0.3 + Math.min(v.cap, Math.max(0, s3 - v.from) * v.per))
+}
+
 export const starOf = (scoring: number): number => Math.max(0, Math.min(1, (scoring - K.starFrom) / (99 - K.starFrom)))
 
 /**
@@ -432,11 +447,11 @@ export function simGame(
       const t = style.t
       const rimThreat = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
       const postThreat = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
-      const bestScore = Math.max(rimThreat, r.midRangeShot, r.threePointShot, postThreat)
       // A scorer is judged only on how well he scores: his best skill and his two best together. Dribbling and shot IQ
       // are not requirements (a dominant big has neither), so a true 99 finisher gets the same go-to usage as a 99 shooter.
-      const [score1, score2] = [rimThreat, postThreat, r.midRangeShot, r.threePointShot].sort((a, b) => b - a)
-      const scoring = bestScore * 0.7 + ((score1 + score2) / 2) * 0.3
+      // Judged on his stored ratings: a style's in-game boost makes him shoot better, but how often he is the go-to
+      // option is the style's `usageMult` alone (otherwise Offense's shooting boost doubled as a usage boost).
+      const scoring = scoringOf(players[id].ratings)
       const iqTilt = (r.shotIQ - K.pivot) * 0.004
       const star = starOf(scoring)
 

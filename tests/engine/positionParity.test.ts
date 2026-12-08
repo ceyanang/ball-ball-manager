@@ -61,6 +61,8 @@ describe('position impact parity', () => {
     const mean = vals.reduce((s, v) => s + v, 0) / vals.length
     for (const v of vals) expect(Math.abs(v - mean), lines.join(" | ")).toBeLessThan(2.2)
     expect(mean).toBeGreaterThan(7.5)
-    expect(mean).toBeLessThan(10.5)
+    // 11.5: go-to scorer styles (Offense / All-Around / Power) and the three-level scorer credit make a 99 a little more
+    // ball-dominant (was 10.46 against a 10.5 bound before that change).
+    expect(mean).toBeLessThan(11.5)
   }, 300_000)
 })

@@ -40,12 +40,13 @@ describe('rivalry hooks', () => {
     const g = { id: 'gx', season: 1, day: 1, homeId: me, awayId: opp, playoff: null, result: res } as never
     const n = l.news.length
     afterGame(l, g)
-    expect(l.news.slice(n).some((x) => x.gameId === 'gx' && x.emoji === '🔥')).toBe(true)
+    expect(l.news.slice(n).some((x) => x.gameId === 'gx' && x.emoji === '🔥' && x.kind === 'award')).toBe(true)
     const other = structuredClone(start)
     const [a, b] = ['t_dal', 't_hou']
     const res2 = simGame(other.teams[a], other.teams[b], other.players, other.coaches, Rng.fromSeed(2))
     const n2 = other.news.length
     afterGame(other, { id: 'gy', season: 1, day: 1, homeId: a, awayId: b, playoff: null, result: res2 } as never)
-    expect(other.news.slice(n2).some((x) => x.gameId === 'gy' && x.emoji === '🔥')).toBe(false)
+    // A big scoring night also wears 🔥 (kind 'bigGame'): only the rivalry line (kind 'award') must be missing.
+    expect(other.news.slice(n2).some((x) => x.gameId === 'gy' && x.emoji === '🔥' && x.kind === 'award')).toBe(false)
   })
 })

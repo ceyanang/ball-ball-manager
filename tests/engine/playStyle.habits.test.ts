@@ -34,7 +34,7 @@ describe('play style habits', () => {
   it('applyHabits multiplies and adds as listed and never mutates its input', () => {
     const t = neutral()
     const p = applyHabits(t, 'power')
-    expect(p.t.zoneMult[4]).toBe(1.3)
+    expect(p.t.zoneMult[4]).toBe(1.75)
     expect(p.rebOffMult).toBe(1.15)
     expect(p.paceDelta).toBe(-8)
     expect(applyHabits(t, 'defensive').t.stealMult).toBe(1.2)
@@ -42,7 +42,16 @@ describe('play style habits', () => {
     expect(applyHabits(t, 'offense').paceDelta).toBe(8)
     expect(t).toEqual(neutral())
     expect(p.t).not.toBe(t)
-    expect(STYLE_HABITS.allAround.zoneMult).toEqual([1, 1, 1, 1, 1, 1, 1])
+    // All-Around takes a balanced mix; Power lives in the post and skips threes; Offense hunts threes.
+    for (const z of STYLE_HABITS.allAround.zoneMult) { expect(z).toBeGreaterThan(0.9); expect(z).toBeLessThan(1.2) }
+    expect(STYLE_HABITS.power.zoneMult[4]).toBeGreaterThan(STYLE_HABITS.offense.zoneMult[4] * 2)
+    expect(STYLE_HABITS.power.zoneMult[6]).toBeLessThan(0.6)
+    expect(STYLE_HABITS.offense.zoneMult[6]).toBeGreaterThan(1.2)
+    // The three go-to scorer styles share a usage tier above Smart and Defensive.
+    for (const s of ['offense', 'allAround', 'power'] as const) {
+      expect(STYLE_HABITS[s].usageMult).toBeGreaterThan(STYLE_HABITS.smart.usageMult + 0.1)
+      expect(STYLE_HABITS[s].usageMult).toBeGreaterThan(STYLE_HABITS.defensive.usageMult + 0.1)
+    }
   })
 
   it('a Power center plays inside and a Defensive center defends and rebounds (same ratings)', () => {

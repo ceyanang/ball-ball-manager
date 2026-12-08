@@ -94,3 +94,18 @@ Exact multiplier/boost numbers and the `fit` formula (tune against the tests abo
 ## Open calls (mine, flag if wrong)
 - Existing players get a one-time ratings-based roll (not a clean 50/50), so old saves look like new ones.
 - Smart's "smartest on court" effect is own-bump scaling plus a small teammate lift, not a full lineup synergy.
+
+## Update 2026-12-08: style balance and zones
+
+Offense had become the best scoring style because its +4 shooting boost also raised the `scoring` composite that sets
+usage and the star factor. Now:
+
+- Usage reads `scoringOf(stored ratings)`: a style's boost makes a player shoot better, never shoot more. How often he
+  is the go-to option comes from `usageMult` alone. Offense, Power and All-Around are the go-to tier (1.18; All-Around
+  1.21 because it gives some shots up creating for others), Smart 1.0, Defensive 0.94.
+- `scoringOf` gives a three-level credit (`K.versatile`) when a third scoring zone is a real weapon (capped at 99), so a
+  LeBron-type scores like a star without a single 97 skill.
+- Zones lean by style: Offense hunts threes and pull-ups (fewer post-ups), Power bullies inside (post ×1.75, threes
+  ×0.5), All-Around takes a balanced mix with a little more mid-range and post, Defensive gets putbacks and close shots.
+- All-Around is less pass-first and boards a bit less than before (passer ×1.04, defensive boards ×1.12), so it plays
+  like a scoring all-rounder rather than a Smart forward.

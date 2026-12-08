@@ -128,7 +128,8 @@ describe('situation prompts in simGame', () => {
         }
       }
       const top = Math.max(...Object.values(count)) / all
-      tops[pos] = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0]
+      // The pass menu is on every prompt, so compare how they attack: the top scoring answer.
+      tops[pos] = Object.entries(count).filter(([k]) => k !== 'pass').sort((a, b) => b[1] - a[1])[0][0]
       expect(top, `${pos} top share ${JSON.stringify(count)}`).toBeLessThan(0.7)
       expect(all / games, `${pos} prompts per game`).toBeGreaterThan(2)
       expect(all / games, `${pos} prompts per game`).toBeLessThan(8)

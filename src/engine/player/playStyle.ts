@@ -178,25 +178,32 @@ export interface StyleHabits {
   paceDelta: number
 }
 
+/**
+ * Usage: Offense, All-Around and Power are all go-to scorers (All-Around a touch more, since it gives some shots up
+ * creating for others); they differ in where the shots
+ * come from (`zoneMult`): Offense hunts threes and pull-ups, Power bullies inside (post-ups, dunks, few threes) and
+ * All-Around takes what the defence gives (a balanced mix, a little more mid-range and post) while still creating for
+ * others. Smart passes first, Defensive saves its legs for the other end.
+ */
 export const STYLE_HABITS: Record<PlayStyle, StyleHabits> = {
   smart: {
-    zoneMult: [1, 1, 1, 1, 1, 1.04, 1], usageMult: 1, handlerMult: 1.1, passerMult: 1.25, tovDelta: -0.008,
+    zoneMult: [1, 1, 1, 1, 1, 1.08, 0.98], usageMult: 1, handlerMult: 1.1, passerMult: 1.25, tovDelta: -0.008,
     assistShareDelta: 0.03, foulDrawMult: 1, stealMult: 1.06, blockMult: 1, rebOffMult: 1, rebDefMult: 1, paceDelta: 0,
   },
   offense: {
-    zoneMult: [1.06, 1.1, 0.9, 1, 0.85, 1, 1.2], usageMult: 1.06, handlerMult: 1.05, passerMult: 1, tovDelta: 0.002,
+    zoneMult: [1.05, 1.1, 0.85, 0.95, 0.75, 1.12, 1.28], usageMult: 1.18, handlerMult: 1.05, passerMult: 0.97, tovDelta: 0.002,
     assistShareDelta: 0, foulDrawMult: 1.04, stealMult: 1, blockMult: 0.97, rebOffMult: 0.95, rebDefMult: 0.95, paceDelta: 8,
   },
   allAround: {
-    zoneMult: [1, 1, 1, 1, 1, 1, 1], usageMult: 1.04, handlerMult: 1.1, passerMult: 1.15, tovDelta: 0,
-    assistShareDelta: 0.01, foulDrawMult: 1.04, stealMult: 1.03, blockMult: 1, rebOffMult: 1.12, rebDefMult: 1.3, paceDelta: 0,
+    zoneMult: [1.06, 1.06, 1, 1.06, 1.15, 1.1, 0.94], usageMult: 1.21, handlerMult: 1.08, passerMult: 1.04, tovDelta: 0,
+    assistShareDelta: 0.005, foulDrawMult: 1.04, stealMult: 1.03, blockMult: 1, rebOffMult: 1.06, rebDefMult: 1.12, paceDelta: 0,
   },
   power: {
-    zoneMult: [1.1, 1.08, 1.2, 1.15, 1.3, 0.9, 0.7], usageMult: 1.04, handlerMult: 0.92, passerMult: 0.95, tovDelta: 0.002,
-    assistShareDelta: 0, foulDrawMult: 1.12, stealMult: 0.97, blockMult: 1.08, rebOffMult: 1.15, rebDefMult: 1.05, paceDelta: -8,
+    zoneMult: [1.15, 1.15, 1.35, 1.2, 1.75, 0.82, 0.5], usageMult: 1.18, handlerMult: 0.92, passerMult: 0.95, tovDelta: 0.002,
+    assistShareDelta: 0, foulDrawMult: 1.08, stealMult: 0.97, blockMult: 1.08, rebOffMult: 1.15, rebDefMult: 1.05, paceDelta: -8,
   },
   defensive: {
-    zoneMult: [1, 1, 1, 1, 1, 1, 1], usageMult: 0.94, handlerMult: 0.96, passerMult: 1, tovDelta: 0,
+    zoneMult: [1, 1, 1.15, 1.1, 1, 0.95, 0.88], usageMult: 0.94, handlerMult: 0.96, passerMult: 1, tovDelta: 0,
     assistShareDelta: 0, foulDrawMult: 1, stealMult: 1.2, blockMult: 1.2, rebOffMult: 1.1, rebDefMult: 1.2, paceDelta: 0,
   },
 }
@@ -274,8 +281,8 @@ export function mostLikelyStyle(pos: Position, r: Ratings): PlayStyle {
 /** One-line description of how each style plays (UI copy). */
 export const STYLE_BLURB: Record<PlayStyle, string> = {
   smart: 'Reads the floor: more passes and assists, fewer turnovers, lifts teammates’ IQ.',
-  offense: 'Shoots it and pushes the pace: more threes and fast drives, higher usage.',
-  allAround: 'Does a bit of everything: a small boost to every stat.',
-  power: 'Bully ball: posts up, dunks, draws fouls, crashes the glass — a slower, physical game.',
+  offense: 'Shoots it and pushes the pace: a go-to scorer living on threes, pull-ups and fast drives.',
+  allAround: 'Does a bit of everything: a go-to scorer from every spot who still sets up teammates; a small boost to every stat.',
+  power: 'Bully ball: a go-to scorer in the post and at the rim — dunks, draws fouls, crashes the glass, few threes.',
   defensive: 'Anchors the defense: more steals, blocks and boards.',
 }
