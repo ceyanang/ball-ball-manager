@@ -32,9 +32,9 @@ export function onCareerOffseasonStart(l: League): void {
  * and the new season starts. Stops (`paused`) whenever he owes a decision (a contract choice). With `stopAtReady`
  * it stops once the summer is done (`ready`, before the new season) so the team-changes recap can be shown.
  */
-export function careerAdvanceOffseason(l: League, opts: { stopAtReady?: boolean } = {}): { status: 'paused' | 'ready' | 'newSeason' | 'idle'; league: League } {
+export function careerAdvanceOffseason(l: League, opts: { stopAtReady?: boolean; /** Work on `l` in place (see `SimOpts.owned`). */ owned?: boolean } = {}): { status: 'paused' | 'ready' | 'newSeason' | 'idle'; league: League } {
   if (l.phase !== 'offseason' || !l.offseason) return { status: 'idle', league: l }
-  const next = structuredClone(l)
+  const next = opts.owned ? l : structuredClone(l)
   const r = new Rng(next.rng)
   snapshotSummer(next)
   for (let guard = 0; guard < 30; guard++) {

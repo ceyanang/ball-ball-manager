@@ -38,8 +38,27 @@ export function careerOvr(p: Player): number {
   return Math.round(clamp(v, START_OVR - 10, RATING_MAX))
 }
 
+/**
+ * Speed only: while `withOvrMemo` runs (a game sim, an AI trade pass — code that never edits ratings), each player's
+ * OVR / slot OVR is computed once and reused. Outside a scope nothing is cached, so in-place rating edits are always seen.
+ */
+let memo: WeakMap<Player, Map<string, number>> | null = null
+export function withOvrMemo<T>(fn: () => T): T {
+  if (memo) return fn()
+  memo = new WeakMap()
+  try { return fn() } finally { memo = null }
+}
+const cached = (p: Player, key: string, f: () => number): number => {
+  if (!memo) return f()
+  let m = memo.get(p)
+  if (!m) memo.set(p, (m = new Map()))
+  let v = m.get(key)
+  if (v === undefined) m.set(key, (v = f()))
+  return v
+}
+
 /** Overall at a lineup slot: the followed player's Career OVR (his slot fit is penalised by the caller), else the league formula at that slot. */
-export const slotOvr = (p: Player, slot: Position): number => (p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, slot))
+export const slotOvr = (p: Player, slot: Position): number => cached(p, p.careerBuild ? '' : slot, () => (p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, slot)))
 
 /** The single overall seam: the followed player reads his Career OVR, everyone else the league formula. */
-export const ovrOf = (p: Player): number => (p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, p.pos))
+export const ovrOf = (p: Player): number => cached(p, p.careerBuild ? '' : p.pos, () => (p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, p.pos)))

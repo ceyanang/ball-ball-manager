@@ -182,11 +182,17 @@ export function stepDay(league: League, rng: Rng, capture?: Capture, pause = fal
 }
 
 /** `stopOnOffer`: pause when a CPU team sends the user a trade offer (the app does; scripts and tests don't). */
-export interface SimOpts { stopOnOffer?: boolean; /** Roll random pop-up events and pause on them (the app does; scripts and tests don't). */ pauseForEvents?: boolean }
+export interface SimOpts {
+  stopOnOffer?: boolean
+  /** Roll random pop-up events and pause on them (the app does; scripts and tests don't). */
+  pauseForEvents?: boolean
+  /** The caller hands over its own copy (the worker, which got it by postMessage): work on it in place instead of cloning ~MBs again. */
+  owned?: boolean
+}
 
 export function simDays(league: League, days: number, opts: SimOpts = {}): League {
   if (league.phase === 'offseason') return league
-  const next = structuredClone(league)
+  const next = opts.owned ? league : structuredClone(league)
   const rng = new Rng(next.rng)
   const phase = next.phase
   for (let i = 0; i < days && next.phase === phase && !next.career?.offers && !next.career?.retirement; i++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
@@ -197,7 +203,7 @@ export function simDays(league: League, days: number, opts: SimOpts = {}): Leagu
 export function watchDay(league: League, opts: SimOpts = {}): { league: League; watch: WatchCapture | null } {
   if (league.phase === 'offseason') return { league, watch: null }
   // a single day pauses after one step whether or not an offer arrives
-  const next = structuredClone(league)
+  const next = opts.owned ? league : structuredClone(league)
   const rng = new Rng(next.rng)
   const capture: Capture = { teamId: next.userTeamId, out: null }
   stepDay(next, rng, capture, opts.pauseForEvents)
@@ -213,7 +219,7 @@ export function simUntil(league: League, target: 'regularEnd' | 'playoffsEnd' | 
   if (league.phase === 'offseason') return league
   const seriesId = target === 'seriesEnd' ? userSeries(league)?.id : undefined
   if (target === 'seriesEnd' && !seriesId) return league
-  const next = structuredClone(league)
+  const next = opts.owned ? league : structuredClone(league)
   const rng = new Rng(next.rng)
   const startPhase = next.phase
   const done = () =>
@@ -227,8 +233,8 @@ export function simUntil(league: League, target: 'regularEnd' | 'playoffsEnd' | 
 }
 
 /** Offseason steps run off the main thread too: one step forward, or some free-agency days. */
-export function offseasonStep(league: League, cmd: { type: 'offseason' } | { type: 'faDays'; days: number }): League {
-  const next = structuredClone(league)
+export function offseasonStep(league: League, cmd: { type: 'offseason' } | { type: 'faDays'; days: number }, opts: { owned?: boolean } = {}): League {
+  const next = opts.owned ? league : structuredClone(league)
   const rng = new Rng(next.rng)
   const newsFrom = next.news.length, txFrom = next.transactions.length
   // Free-agency days post their own stories day by day.

@@ -77,10 +77,15 @@ export function emptyTally(season: number, playoffs: boolean, playerId: string):
 const gameScoreOf = (b: BoxLine) =>
   b.pts + 0.4 * b.fgm - 0.7 * b.fga - 0.4 * (b.fta - b.ftm) + 0.7 * b.oreb + 0.3 * b.dreb + b.stl + 0.7 * b.ast + 0.7 * b.blk - 0.4 * b.pf - b.tov
 
-const addInto = (a: Record<string, unknown>, b: Record<string, unknown>) => {
-  for (const [k, v] of Object.entries(b)) {
-    if (typeof v === 'number') a[k] = ((a[k] as number) ?? 0) + v
-    else if (v && typeof v === 'object') addInto((a[k] ??= {}) as Record<string, unknown>, v as Record<string, unknown>)
+/** The flat numeric fields of a game tally (everything but `zone`), and each zone's fields: summed key by key. */
+const FLAT_KEYS = Object.keys(emptyGameTally()).filter((k) => k !== 'zone') as Exclude<keyof GameTally, 'zone' | 'compact'>[]
+const ZONE_KEYS = Object.keys(emptyZone()) as (keyof ZoneTally)[]
+
+const addInto = (t: BadgeTally, g: GameTally) => {
+  for (const k of FLAT_KEYS) t[k] = (t[k] ?? 0) + g[k]
+  for (const z of TALLY_ZONES) {
+    const a = (t.zone[z] ??= emptyZone()), b = g.zone[z]
+    for (const k of ZONE_KEYS) a[k] = (a[k] ?? 0) + b[k]
   }
 }
 
@@ -95,7 +100,7 @@ export function foldGameTally(l: League, season: number, playoffs: boolean, perG
     if (!b || b.min <= 0) continue
     const k = tallyKey(season, playoffs, id)
     const t = (l.badgeTally[k] ??= emptyTally(season, playoffs, id))
-    addInto(t as unknown as Record<string, unknown>, g as unknown as Record<string, unknown>)
+    addInto(t, g)
     t.games++
     const gs = gameScoreOf(b), jm = g.zone.mid.fgm + g.zone.three.fgm
     t.sq.gs += gs; t.sq.gsSq += gs * gs

@@ -1,3 +1,4 @@
+import { withOvrMemo } from '../career/careerOvr'
 import { OT_MIN, QUARTER_MIN, STARTERS } from '../constants'
 import type { Rng } from '../rng'
 import type { BoxLine, Coach, CoachStyle, GameResult, Player, Ratings, Team } from '../types'
@@ -311,7 +312,12 @@ export function effectiveRatings(home: Team, away: Team, players: Record<string,
   return eff
 }
 
-export function simGame(
+/** Plays one game (see `simGameRaw`); ratings never change mid-game, so OVR reads are memoised for its length. */
+export function simGame(...args: Parameters<typeof simGameRaw>): GameResult {
+  return withOvrMemo(() => simGameRaw(...args))
+}
+
+function simGameRaw(
   home: Team,
   away: Team,
   playersIn: Record<string, Player>,

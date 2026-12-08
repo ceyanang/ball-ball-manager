@@ -1,5 +1,5 @@
 import type { Player } from '../types'
-import { BADGE_IDS, type BadgeId } from './catalog'
+import type { BadgeId } from './catalog'
 import { tierCost } from './budget'
 import { badgesOf } from './seed'
 
@@ -49,9 +49,9 @@ export function badgeEffects(players: Record<string, Player>, ids: string[]): Re
     if (!p) continue
     const held = badgesOf(p).held
     const fx: BadgeFx = {}
-    for (const b of BADGE_IDS) {
-      const t = held[b]
-      if (t) fx[b] = UNIT[b] * tierCost(t)
+    for (const b in held) {
+      const t = held[b as BadgeId]
+      if (t && UNIT[b as BadgeId] !== undefined) fx[b as BadgeId] = UNIT[b as BadgeId] * tierCost(t)
     }
     out[id] = fx
   }

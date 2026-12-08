@@ -180,11 +180,13 @@ function addLine(a: StatLine, b: StatLine, w: number): StatLine {
 const zeroLine = (x: StatLine): StatLine =>
   Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'number' && k !== 'season' ? 0 : v])) as unknown as StatLine
 
-/** A player's evidence for a season: the regular season with the playoffs blended in at `PLAYOFF_WEIGHT`. */
+/** A player's evidence for a season (read only): the regular season with the playoffs blended in at `PLAYOFF_WEIGHT`. */
 export function seasonEvidence(l: League, season: number, playerId: string): { t: BadgeTally; s: StatLine | null } | null {
   const reg = l.badgeTally[tallyKey(season, false, playerId)]
   const po = l.badgeTally[tallyKey(season, true, playerId)]
   if ((!reg && !po) || reg?.compact || po?.compact) return null
+  // No playoffs yet (every in-season check): the regular-season tally is the evidence as is (read only, never copied).
+  if (reg && !po) return { t: reg, s: playerSeasonStats(l, playerId, season, false) }
   const t = emptyTally(season, false, playerId)
   if (reg) addTally(t, reg, 1)
   if (po) addTally(t, po, PLAYOFF_WEIGHT)

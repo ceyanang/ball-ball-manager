@@ -25,8 +25,8 @@ function followedGame(l: League): Game | undefined {
  * `career.pending` (the game and the answers so far) and is otherwise untouched, so asking again — even after a
  * reload — replays the same day from the same seed and reaches the same moment. Pass the user's `answer` to lock it in.
  */
-export function careerPlayDay(l: League, mode: 'play' | 'sim', answer?: MomentAnswer, opts: { pauseForEvents?: boolean; watch?: boolean } = {}): DayResult {
-  const base = structuredClone(l)
+export function careerPlayDay(l: League, mode: 'play' | 'sim', answer?: MomentAnswer, opts: { pauseForEvents?: boolean; watch?: boolean; /** Work on `l` in place (see `SimOpts.owned`). */ owned?: boolean } = {}): DayResult {
+  const base = opts.owned ? l : structuredClone(l)
   if (base.phase === 'offseason') return { kind: 'done', league: base }
   const c = base.career
   const game = followedGame(base)

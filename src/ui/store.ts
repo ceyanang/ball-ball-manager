@@ -12,7 +12,7 @@ import { answerEvent as answerEventEngine, skipEvent as skipEventEngine } from '
 import type { EventFrequency, EventLogEntry } from '../engine/events/state'
 import { eventGame, playAllStarEvent, userSideIndex } from '../engine/allstar/allstar'
 import type { AllStarKind, Game, League, Rotation } from '../engine/types'
-import { deleteSave, listSaves, loadSave, onSaveWritten, parseImport, rememberOpenedSave, writeSave } from '../save/db'
+import { deleteSave, flushSaves, listSaves, loadSave, onSaveWritten, parseImport, queueSave, rememberOpenedSave, savesPending, writeSave } from '../save/db'
 import { runCareerDay, runCareerOffseason, runCareerWatch, runSim, runWatch } from '../worker/client'
 import type { MomentAnswer, MomentPlay, MomentPrompt } from '../engine/sim/moments'
 import type { PlayEvent } from '../engine/sim/playlog'
@@ -98,8 +98,8 @@ function installExternalSync(get: () => State, set: (p: Partial<State>) => void)
       if (get().saveId === id && !get().busy) set({ league, notice: '🔄 This save was updated in another window — showing the latest.' })
     } catch { /* keep what we have */ }
   })
-  // Leaving mid-broadcast: the result is already saved, so warn before the reload spoils it.
-  if (typeof window !== 'undefined') window.addEventListener('beforeunload', (e) => { if (get().watch) e.preventDefault() })
+  // Leaving mid-broadcast (the result is already saved, so a reload spoils it) or while a save is still being written: warn.
+  if (typeof window !== 'undefined') window.addEventListener('beforeunload', (e) => { if (get().watch || savesPending()) e.preventDefault() })
 }
 
 const newId = () => 'save_' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36)
@@ -130,12 +130,15 @@ export const useStore = create<State>((set, get) => {
             : next.allStars.length > league.allStars.length ? '🌟 All-Star Weekend! The rosters are set — head to the All-Star page to watch, or keep simming.' : null,
           watch: res.watch ? { ...res.watch, before: league } : null,
         })
-      if (saveId) await writeSave(saveId, next)
-    } catch (e) {
-      set({ error: `The sim finished but couldn’t be saved: ${(e as Error).message}` })
+      if (saveId) saveLater(saveId, next)
     } finally {
       set({ busy: false })
     }
+  }
+
+  /** Persists in the background so the screen is free as soon as the result shows; a failed write still reports. */
+  function saveLater(saveId: string, league: League) {
+    queueSave(saveId, league).catch((e) => set({ error: `The sim finished but couldn’t be saved: ${(e as Error).message}` }))
   }
 
   /** One MyCareer step: saves the result (a paused game saves its answers so a reload asks the same moment) and shows any moment. */
@@ -146,7 +149,7 @@ export const useStore = create<State>((set, get) => {
     try {
       const res = await run(league)
       if (get().saveId === saveId) set({ league: res.league, moment: res.moment })
-      if (saveId) await writeSave(saveId, res.league)
+      if (saveId) saveLater(saveId, res.league)
     } catch (e) {
       set({ error: `The sim stopped unexpectedly: ${(e as Error).message}` })
     } finally {
@@ -203,6 +206,8 @@ export const useStore = create<State>((set, get) => {
 
   async remove(id) {
     if (get().busy) return
+    // A background write still queued for this save must not bring it back after the delete.
+    await flushSaves()
     await deleteSave(id)
     if (get().saveId !== id) return
     set({ saveId: null, league: null, watch: null })
@@ -275,7 +280,7 @@ export const useStore = create<State>((set, get) => {
           ? { ...cur, log: r.watch.log, moments: r.watch.moments, plays: r.watch.plays, prompt: r.moment, preview: r.preview ?? undefined }
           : cur,
       })
-      if (saveId) await writeSave(saveId, r.league)
+      if (saveId) saveLater(saveId, r.league)
     } catch (e) {
       set({ error: `The sim stopped unexpectedly: ${(e as Error).message}` })
     } finally {
@@ -296,7 +301,7 @@ export const useStore = create<State>((set, get) => {
     const game = eventGame(ev)
     const meta = kind === 'allstar' ? 'All-Star Game · East vs West' : 'Rising Stars · Rookies vs Sophomores'
     set({ league: next, error: null, notice: null, watch: watchIt ? { gameId: game.id, log, before, game, meta, doneTo: '/all-star' } : null })
-    if (saveId) void writeSave(saveId, next).catch((e) => set({ error: `Couldn’t save: ${(e as Error).message}` }))
+    if (saveId) void queueSave(saveId, next).catch((e) => set({ error: `Couldn’t save: ${(e as Error).message}` }))
   },
 
   endWatch: () => set({ watch: null }),
@@ -324,7 +329,7 @@ export const useStore = create<State>((set, get) => {
     }
     const next: League = { ...league, teams: { ...league.teams, [teamId]: { ...league.teams[teamId], rotation: rot } } }
     set({ league: next, error: null })
-    if (saveId) void writeSave(saveId, next)
+    if (saveId) void queueSave(saveId, next).catch(() => { /* the next save retries the whole league */ })
   },
 
   async importFile(file) {
@@ -361,7 +366,7 @@ export const useStore = create<State>((set, get) => {
       throw e
     }
     set({ league: next, error: null, notice: msg || null })
-    if (saveId) void writeSave(saveId, next).catch((e) => set({ error: `Couldn’t save: ${(e as Error).message}` }))
+    if (saveId) void queueSave(saveId, next).catch((e) => set({ error: `Couldn’t save: ${(e as Error).message}` }))
     return true
   },
 

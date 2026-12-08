@@ -62,6 +62,33 @@ export async function writeSave(id: string, league: League): Promise<void> {
   try { channel?.postMessage({ tab: TAB_ID, id }) } catch { /* another tab simply won't refresh */ }
 }
 
+/**
+ * Background saving: the UI shows a sim result straight away and the write follows. Writes run one at a time in order,
+ * and while one is running only the newest league per save waits behind it (older ones would be overwritten anyway).
+ */
+const waiting = new Map<string, { league: League; done: Array<{ ok: () => void; fail: (e: unknown) => void }> }>()
+let chain: Promise<void> = Promise.resolve()
+let inFlight = 0
+/** True while a background save is still waiting or being written. */
+export const savesPending = (): boolean => inFlight > 0
+export function queueSave(id: string, league: League): Promise<void> {
+  inFlight++
+  return new Promise<void>((ok, fail) => {
+    const w = waiting.get(id)
+    if (w) { w.league = league; w.done.push({ ok, fail }); return }
+    waiting.set(id, { league, done: [{ ok, fail }] })
+    chain = chain.then(async () => {
+      const job = waiting.get(id)!
+      waiting.delete(id)
+      try { await writeSave(id, job.league); job.done.forEach((d) => d.ok()) } catch (e) { job.done.forEach((d) => d.fail(e)) }
+    })
+  }).finally(() => { inFlight-- })
+}
+/** Resolves once every queued background save has been written (or failed). */
+export function flushSaves(): Promise<void> {
+  return chain
+}
+
 const LAST_KEY = 'bbm.lastSave'
 /** The save this device last opened (so a reload reopens it, not just the most recently written one). */
 export function lastOpenedSave(): string | null {

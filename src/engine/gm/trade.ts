@@ -1,3 +1,4 @@
+import { withOvrMemo } from '../career/careerOvr'
 import { renumberIfRetired } from '../stories/jerseys'
 import type { Rng } from '../rng'
 import type { League, Player, Position, TradeAsset } from '../types'
@@ -202,6 +203,10 @@ function aiPackage(l: League, buyer: string, seller: string, wanted: Asset[]): A
  * where the two sides' different priorities leave room for a deal both like.
  */
 export function aiTrades(l: League, rng: Rng, attempts: number): number {
+  return withOvrMemo(() => aiTradesRaw(l, rng, attempts))
+}
+
+function aiTradesRaw(l: League, rng: Rng, attempts: number): number {
   if (!tradesOpen(l)) return 0
   const ai = Object.keys(l.teams).filter((id) => id !== gmTeamId(l))
   const mode = Object.fromEntries(ai.map((id) => [id, teamMode(l, id)]))
