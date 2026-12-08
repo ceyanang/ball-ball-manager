@@ -4,6 +4,7 @@ import { currentSlot, draftUntilPick, makePick, rookieSalary, rookieYears } from
 import { advanceOffseason } from '../gm/offseason'
 import { pickJersey } from '../player/jerseyNumber'
 import type { Rng } from '../rng'
+import { renumberIfRetired } from '../stories/jerseys'
 import { storyRng } from '../stories/state'
 import type { DraftSlot, League } from '../types'
 import { careerOvr } from './careerOvr'
@@ -181,6 +182,7 @@ export function resolveCareerDraft(l: League, rng: Rng): { slot: number; teamId:
   for (let i = 0; used.has(jersey) && i < 200; i++) jersey = pickJersey(rng)
   p.jersey = jersey
   p.teamId = teamId
+  renumberIfRetired(l, p)
   p.contract = { salary: rookieSalary(ds), expires: l.season + rookieYears(ds) }
   p.draft = { season: l.season, round, pick: slot, teamId }
 

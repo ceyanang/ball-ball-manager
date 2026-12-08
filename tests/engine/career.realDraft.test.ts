@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../src/engine/career/draftNight'
 import { careerAdvanceOffseason } from '../../src/engine/career/offseason'
+import { advanceOffseason } from '../../src/engine/gm/offseason'
 import { rebirthInLeague } from '../../src/engine/career/rebirth'
 import { ROSTER_MAX } from '../../src/engine/constants'
 import { Rng } from '../../src/engine/rng'
@@ -49,5 +50,45 @@ describe('reborn rookie in the real draft', () => {
       expect(ids.every(Boolean)).toBe(true)
       expect(new Set(ids).size).toBe(ids.length)
     }
+  })
+  it('after the draft step every slot holds exactly one distinct player, his included', () => {
+    const l = structuredClone(reborn)
+    pickPrompts(l).forEach((p) => answerDraftPrompt(l, p.id, 0))
+    const { slot } = resolveCareerDraft(l, new Rng(l.rng))
+    advanceOffseason(l, new Rng(l.rng))
+    expect(l.offseason!.step).toBe('resign')
+    const ids = l.draft!.order.map((s) => s.playerId)
+    expect(ids.every(Boolean)).toBe(true)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(l.draft!.order.find((s) => s.pick === slot)!.playerId).toBe(l.career!.playerId)
+  })
+
+  it('a full roster at his slot releases its worst player and signs him', () => {
+    const probe = structuredClone(reborn)
+    pickPrompts(probe).forEach((p) => answerDraftPrompt(probe, p.id, 0))
+    const { teamId } = resolveCareerDraft(probe, new Rng(probe.rng))
+    const l = structuredClone(reborn)
+    const free = Object.values(l.players).filter((p) => !p.teamId && !p.retired && p.id !== l.career!.playerId && !l.draft!.prospects.includes(p.id))
+    while (Object.values(l.players).filter((p) => p.teamId === teamId).length < ROSTER_MAX) {
+      const f = free.pop()!
+      f.teamId = teamId
+      f.contract = { salary: 1, expires: l.season + 1 }
+    }
+    pickPrompts(l).forEach((p) => answerDraftPrompt(l, p.id, 0))
+    const r = resolveCareerDraft(l, new Rng(l.rng))
+    expect(r.teamId).toBe(teamId)
+    expect(l.players[l.career!.playerId].teamId).toBe(teamId)
+    expect(Object.values(l.players).filter((p) => p.teamId === teamId).length).toBe(ROSTER_MAX)
+  })
+
+  it('his OVR history starts at his rookie season, and he never wears a number his team retired', () => {
+    const l = structuredClone(reborn)
+    const me = l.players[l.career!.playerId]
+    expect(me.ratingHistory).toEqual([{ season: l.season + 1, ovr: me.ratingHistory[0].ovr }])
+    for (const id of Object.keys(l.teams)) l.retiredJerseys.push({ teamId: id, number: me.jersey, playerId: 'ghost', season: l.season, seasons: 1, titles: 0, score: 0, door: 'loyal' })
+    pickPrompts(l).forEach((p) => answerDraftPrompt(l, p.id, 0))
+    const before = me.jersey
+    resolveCareerDraft(l, new Rng(l.rng))
+    expect(l.players[me.id].jersey).not.toBe(before)
   })
 })

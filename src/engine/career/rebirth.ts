@@ -83,7 +83,8 @@ export function rebirthInLeague(l: League, b: Omit<CareerBuildInput, 'karmaOvr'>
   l.pastCareers = [...(l.pastCareers ?? []), { playerId: c.playerId, ending: c.ending, log: c.log, summary: buildSummary(l) }]
   let p: Player
   for (let salt = 977; ; salt++) {
-    p = makeCareerPlayer(storyRng(l, salt), l.season, { ...b, karmaOvr: karmaStartOvr(peak) })
+    // Draft classes in the offseason belong to next season (setupDraft), so his rating history starts there too.
+    p = makeCareerPlayer(storyRng(l, salt), l.season + 1, { ...b, karmaOvr: karmaStartOvr(peak) })
     if (!l.players[p.id]) break
   }
   l.players[p.id] = p
