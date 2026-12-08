@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { canRenameCareer, NAME_MAX, renameCareerPlayer } from '../../../engine/career/rename'
 import { ovrOf } from '../../../engine/career/careerOvr'
 import { spOf } from '../../../engine/career/training'
 import { Face } from '../../face/Face'
@@ -16,6 +18,8 @@ export function DayCard() {
   const sim = useStore((s) => s.sim)
   const careerOffseason = useStore((s) => s.careerOffseason)
   const retire = useStore((s) => s.retire)
+  const act = useStore((s) => s.act)
+  const [edit, setEdit] = useState<{ first: string; last: string } | null>(null)
   const c = league.career
   if (!c || c.status !== 'active') return null
   const p = league.players[c.playerId]
@@ -32,7 +36,20 @@ export function DayCard() {
       <div className="row cd-head" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <div className="row cd-who" style={{ gap: '0.75rem' }}>
           <Face seed={p.faceSeed} age={p.age} look={p.face} colors={team?.colors ?? { primary: '#5b6378', secondary: '#ffffff' }} size={64} jersey={p.jersey} title={`${p.firstName} ${p.lastName}`} />
-          <div><b>{p.firstName} {p.lastName}</b> <span className="muted">· {p.pos} · {p.age} · Career OVR</span> <b className="num">{ovrOf(p)}</b>
+          <div>{edit ? (
+            <form className="row cd-rename" style={{ gap: '0.35rem', flexWrap: 'wrap' }} onSubmit={(e) => {
+              e.preventDefault()
+              if (!confirm(`Change your name to ${edit.first.trim()} ${edit.last.trim()}? You only get one name change.`)) return
+              if (act((l) => renameCareerPlayer(l, edit.first, edit.last), { career: true })) setEdit(null)
+            }}>
+              <input aria-label="First name" autoFocus value={edit.first} maxLength={NAME_MAX.first} size={10} onChange={(e) => setEdit({ ...edit, first: e.target.value })} />
+              <input aria-label="Last name" value={edit.last} maxLength={NAME_MAX.last} size={12} onChange={(e) => setEdit({ ...edit, last: e.target.value })} />
+              <button className="btn btn-primary" type="submit" disabled={busy || !edit.first.trim() || !edit.last.trim()}>Save</button>
+              <button className="btn" type="button" onClick={() => setEdit(null)}>Cancel</button>
+            </form>
+          ) : canRenameCareer(league) ? (
+            <button type="button" className="link cd-name" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', fontWeight: 700, cursor: 'pointer' }} title="Change your name (once per career)" disabled={busy} onClick={() => setEdit({ first: p.firstName, last: p.lastName })}>{p.firstName} {p.lastName} ✏️</button>
+          ) : <b>{p.firstName} {p.lastName}</b>} <span className="muted">· {p.pos} · {p.age} · Career OVR</span> <b className="num">{ovrOf(p)}</b>
           {team && <div className="muted">#{p.jersey} · {team.city} {team.name}</div>}</div>
         </div>
         <span className="row cd-links"><Link className="btn" to="/career/dev" title="Spend skill points on trainings">🏋️ {spOf(c)} SP</Link><Link className="link" to={`/player/${p.id}`}>Player page</Link></span>

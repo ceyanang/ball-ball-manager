@@ -54,6 +54,8 @@ export interface CareerState {
   lastGameSp?: GameSp
   /** The season whose training camp already paid out (so a reload or replay can't pay twice). */
   campSeason?: number
+  /** His one name change is used (missing on older saves = still available). */
+  renamed?: boolean
 }
 
 /** A finished career kept in the league after a karma rebirth: his ending, log and the numbers the ending read. */
