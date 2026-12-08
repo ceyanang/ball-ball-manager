@@ -57,6 +57,8 @@ export interface CareerState {
   campSeason?: number
   /** Summer recap snapshot (`summer.ts`): every rostered player's team once the season ended, and the transaction count then. */
   summer?: { season: number; teams: Record<string, string>; tx: number }
+  /** His one name change is used (missing on older saves = still available). */
+  renamed?: boolean
 }
 
 /** A finished career kept in the league after a karma rebirth: his ending, log and the numbers the ending read. */
