@@ -100,8 +100,8 @@ describe('season determinism and speed', () => {
   it('is deterministic', () => {
     expect(simUntil(simUntil(fresh(), 'regularEnd'), 'playoffsEnd')).toEqual(done)
   }, 30000)
-  it('sims a full season + playoffs in under 8 s', () => {
-    expect(elapsed).toBeLessThan(8000)
+  it('sims a full season + playoffs in under 12 s (about 4 s locally; CI runners are slower)', () => {
+    expect(elapsed).toBeLessThan(12000)
   })
 })
 
