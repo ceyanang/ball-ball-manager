@@ -54,7 +54,8 @@ interface State {
   /** MyCareer, watching: answer the moment the replay paused on; the game re-runs with it and the broadcast carries on. */
   careerWatchAnswer: (answer: MomentAnswer) => Promise<void>
   /** MyCareer: run the offseason to the next season (stops at a contract choice). */
-  careerOffseason: () => Promise<void>
+  /** `stopAtReady`: run the summer but stop before the new season (the team-changes recap). */
+  careerOffseason: (stopAtReady?: boolean) => Promise<void>
   /** MyCareer: sign the chosen contract offer. */
   chooseOffer: (index: number) => void
   /** MyCareer: answer a retirement prompt, or retire early with `force`. */
@@ -222,8 +223,8 @@ export const useStore = create<State>((set, get) => {
     await runCareer((league) => runCareerDay(league, { answer }))
   },
 
-  async careerOffseason() {
-    await runCareer((league) => runCareerOffseason(league).then((next) => ({ league: next, moment: null })))
+  async careerOffseason(stopAtReady = false) {
+    await runCareer((league) => runCareerOffseason(league, stopAtReady).then((next) => ({ league: next, moment: null })))
   },
 
   chooseOffer(index) {

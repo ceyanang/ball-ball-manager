@@ -41,7 +41,8 @@ export interface CareerState {
   spLog?: { season: number; day: number; amount: number; source: string }[]
   trainings?: number
   /** Coach trust (missing on older saves = starts at the default on his next game). `recent`: last ~10 impact scores (`impactScore`); `recentMin`: last ~8 minutes. */
-  trust?: { score: number; role: 'deepBench' | 'rotation' | 'sixthMan' | 'starter' | 'star'; sinceGames: number; recent: number[]; recentMin: number[]; games?: number; teamId?: string }
+  /** `leash`: a top-5 pick's baseline floor through his rookie window (missing = none). */
+  trust?: { score: number; role: 'deepBench' | 'rotation' | 'sixthMan' | 'starter' | 'star'; sinceGames: number; recent: number[]; recentMin: number[]; games?: number; teamId?: string; leash?: number }
   /** His latest game as the coach saw it. */
   lastGame?: {
     gameId: string; min: number; pts: number; reb: number; ast: number; stl: number; blk: number; pm?: number
@@ -54,6 +55,8 @@ export interface CareerState {
   lastGameSp?: GameSp
   /** The season whose training camp already paid out (so a reload or replay can't pay twice). */
   campSeason?: number
+  /** Summer recap snapshot (`summer.ts`): every rostered player's team once the season ended, and the transaction count then. */
+  summer?: { season: number; teams: Record<string, string>; tx: number }
 }
 
 /** A finished career kept in the league after a karma rebirth: his ending, log and the numbers the ending read. */

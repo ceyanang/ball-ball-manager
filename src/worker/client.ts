@@ -46,9 +46,9 @@ export function runWatch(league: League): Promise<{ league: League; watch: Watch
   return request(league, { type: 'watchDay' }).then(({ league: next, watch }) => ({ league: next, watch }))
 }
 
-/** MyCareer: the whole offseason in one go (it stops for a contract choice). */
-export function runCareerOffseason(league: League): Promise<League> {
-  return request(league, { type: 'careerOffseason' }).then((r) => r.league)
+/** MyCareer: the whole offseason in one go (it stops for a contract choice; `stopAtReady`: before the new season). */
+export function runCareerOffseason(league: League, stopAtReady = false): Promise<League> {
+  return request(league, { type: 'careerOffseason', stopAtReady }).then((r) => r.league)
 }
 
 /** MyCareer: plays or sims one day; a returned `moment` means the game is paused waiting for an answer. */

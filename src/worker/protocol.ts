@@ -13,7 +13,7 @@ export type SimCommand =
   | { type: 'careerDay'; mode: 'play' | 'sim'; watch?: boolean }
   | { type: 'careerAnswer'; answer: MomentAnswer; watch?: boolean }
   /** MyCareer: runs the whole offseason (stops if he owes a contract decision). */
-  | { type: 'careerOffseason' }
+  | { type: 'careerOffseason'; stopAtReady?: boolean }
 export interface SimRequest { id: number; cmd: SimCommand; league: League }
 export type SimResponse = { id: number; league: League; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null } | { id: number; error: string }
 

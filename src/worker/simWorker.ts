@@ -10,7 +10,7 @@ self.onmessage = (e: MessageEvent<SimRequest>) => {
   let res: SimResponse
   try {
     if (cmd.type === 'watchDay') res = { id, ...watchDay(league, OPTS) }
-    else if (cmd.type === 'careerOffseason') res = { id, league: careerAdvanceOffseason(league).league }
+    else if (cmd.type === 'careerOffseason') res = { id, league: careerAdvanceOffseason(league, { stopAtReady: !!cmd.stopAtReady }).league }
     else if (cmd.type === 'careerDay' || cmd.type === 'careerAnswer') {
       const opts = { ...OPTS, watch: !!cmd.watch }
       const r = cmd.type === 'careerDay' ? careerPlayDay(league, cmd.mode, undefined, opts) : careerPlayDay(league, 'play', cmd.answer, opts)

@@ -9,7 +9,9 @@ import type { CareerState } from './types'
  * MyCareer coach trust: how much the coach believes in him decides his role, and so his minutes. Trust drifts toward a
  * baseline built from how he rates against the players ahead of him, and moves a little with every game he plays
  * better or worse than his own recent average (graded by `impactScore`, which values defense, passing and rebounding
- * about as much as scoring). Roles change slowly (hysteresis) and a young player is brought along.
+ * about as much as scoring). Roles change slowly (hysteresis) and a young player is brought along — except a top-5
+ * pick (who can start from day one when the incumbent at his spot is no better) and anyone clearly outplaying the man
+ * ahead of him per minute (the "push": a higher baseline, a faster pull, a shorter hold and no rookie guard).
  * Never edits ratings; only the minutes plan and the starting five read it. Deterministic (no randomness).
  */
 
@@ -35,6 +37,17 @@ export const ROLE_ORDER: RoleId[] = ['deepBench', 'rotation', 'sixthMan', 'start
 /** Tunables. */
 export const TRUST = {
   start: 40, startTop10: 45, startSecondRound: 35,
+  /** Top-5 pick: starts here, with this baseline floor through his rookie guard window (and no rookie guard)... */
+  startTop5: 55, leashTop5: 58,
+  /** ...or straight into the starting five when the best player at his position is at most `top5Gap` OVR better. */
+  startStarter: 72, leashStarter: 72, top5Gap: 3,
+  /**
+   * The push: over his last `pushGames` games (at least `pushMin` minutes each side) his impact per 36 beats the man
+   * ahead of him by `pushEdge`; at `pushFull` the push is full: baseline +`pushGain`, pull `pushPull`, hold `pushHold`.
+   */
+  pushGames: 8, pushMin: 90, pushEdge: 3, pushFull: 9, pushGain: 22, pushPull: 0.22, pushHold: 2,
+  /** Performance beats the depth chart: while pushing, the baseline is at least `pushBase` + `pushSpan` × strength (full push = star-adjacent). */
+  pushBase: 56, pushSpan: 24,
   /** A role change needs trust this far past the boundary... */
   margin: 3,
   /** ...and the current role held this many games. */
@@ -64,16 +77,37 @@ export function roleAt(trust: number): RoleId {
   return r
 }
 
-/** Trust as the coach uses it for roles: a young player is capped until he has been around a while. */
-export function effectiveTrust(score: number, age: number, games: number): number {
-  return age < TRUST.rookieAge && games < TRUST.rookieGames ? Math.min(score, TRUST.rookieCap) : score
+/** Trust as the coach uses it for roles: a young player is capped until he has been around a while (`exempt`: a top-5 pick or the push). */
+export function effectiveTrust(score: number, age: number, games: number, exempt = false): number {
+  return !exempt && age < TRUST.rookieAge && games < TRUST.rookieGames ? Math.min(score, TRUST.rookieCap) : score
 }
 
-function startScore(p: Player | undefined): number {
+/** The best teammate at his exact position (the incumbent a rookie has to beat), or null. */
+function incumbentOf(l: League, p: Player): Player | null {
+  let best: Player | null = null
+  for (const q of Object.values(l.players)) {
+    if (q.teamId !== p.teamId || q.id === p.id || q.retired || q.pos !== p.pos) continue
+    if (!best || ovrOf(q) > ovrOf(best)) best = q
+  }
+  return best
+}
+
+/** Where a fresh trust record starts: the default, nudged by draft slot; a rookie top-5 pick gets a leash (baseline floor). */
+function startOf(l: League, p: Player | undefined): { score: number; leash?: number } {
   const d = p?.draft
-  if (!d) return TRUST.start
-  if (d.round >= 2) return TRUST.startSecondRound
-  return d.pick <= 10 ? TRUST.startTop10 : TRUST.start
+  if (!p || !d) return { score: TRUST.start }
+  if (d.round >= 2) return { score: TRUST.startSecondRound }
+  if (d.pick <= 5 && d.season >= l.season - 1 && p.teamId) {
+    const inc = incumbentOf(l, p)
+    const starts = !inc || ovrOf(inc) - ovrOf(p) <= TRUST.top5Gap
+    return starts ? { score: TRUST.startStarter, leash: TRUST.leashStarter } : { score: TRUST.startTop5, leash: TRUST.leashTop5 }
+  }
+  return { score: d.pick <= 10 ? TRUST.startTop10 : TRUST.start }
+}
+
+function freshTrust(l: League, p: Player | undefined): Trust {
+  const { score, leash } = startOf(l, p)
+  return { score, role: roleAt(score), sinceGames: 0, recent: [], recentMin: [], games: 0, ...(leash !== undefined && { leash }) }
 }
 
 /** His trust record, created lazily (old saves, or his first game). */
@@ -82,8 +116,7 @@ export function ensureTrust(l: League): Trust | null {
   if (!c) return null
   if (!c.trust) {
     const p = l.players[c.playerId]
-    const score = startScore(p)
-    c.trust = { score, role: roleAt(score), sinceGames: 0, recent: [], recentMin: [], games: 0, teamId: p?.teamId ?? undefined }
+    c.trust = { ...freshTrust(l, p), teamId: p?.teamId ?? undefined }
   }
   return c.trust
 }
@@ -93,19 +126,20 @@ function peek(l: League): Trust | null {
   const c = l.career
   if (!c) return null
   if (c.trust) return c.trust
-  const p = l.players[c.playerId]
-  const score = startScore(p)
-  return { score, role: roleAt(score), sinceGames: 0, recent: [], recentMin: [], games: 0 }
+  return freshTrust(l, l.players[c.playerId])
 }
 
 export const trustOf = (l: League): number => peek(l)?.score ?? TRUST.start
 export const roleOf = (l: League): RoleId => peek(l)?.role ?? 'rotation'
 
-/** Whether a rookie guard is holding his role back right now. */
+/** Whether the leash (a top-5 pick's baseline floor) still holds: his first `rookieGames` games. */
+const leashOn = (t: Trust): boolean => t.leash !== undefined && (t.games ?? 0) < TRUST.rookieGames
+
+/** Whether a rookie guard is holding his role back right now (never for a top-5 pick, nor while he is pushing). */
 export function rookieGuardOn(l: League): boolean {
   const c = l.career, t = peek(l)
   const p = c && l.players[c.playerId]
-  return !!p && !!t && p.age < TRUST.rookieAge && (t.games ?? 0) < TRUST.rookieGames
+  return !!p && !!t && t.leash === undefined && p.age < TRUST.rookieAge && (t.games ?? 0) < TRUST.rookieGames && !(pushOf(l)?.strength)
 }
 
 /** Planned minutes per game for the role at this trust (smooth inside the band). */
@@ -120,7 +154,7 @@ export function expectedMinutes(l: League): number {
   const t = peek(l), c = l.career
   const p = c && l.players[c.playerId]
   if (!t || !p) return ROLE_INFO.rotation.band[0]
-  const eff = effectiveTrust(t.score, p.age, t.games ?? 0)
+  const eff = effectiveTrust(t.score, p.age, t.games ?? 0, t.leash !== undefined)
   let m = targetMinutes(t.role, eff)
   const recent = t.recentMin.slice(-TRUST.floorWindow)
   if (recent.length && avg(recent) < TRUST.floorBelow) m = Math.max(m, TRUST.floorMin)
@@ -147,7 +181,54 @@ function teamPct(l: League, teamId: string): number | null {
   return n >= 12 ? w / n : null
 }
 
-export interface Baseline { baseline: number; gap: number; ahead: Player[]; context: number }
+export interface Baseline { baseline: number; gap: number; ahead: Player[]; context: number; push: Push | null }
+
+/** He is outplaying the man ahead of him: impact per 36 over recent games, both sides. */
+export interface Push { rival: Player; mine: number; theirs: number; strength: number }
+
+/** Impact per 36 and minutes over a player's last `n` played games this season (box scores kept). */
+export function recentPer36(l: League, playerId: string, n: number): { per36: number; min: number; games: number } {
+  let imp = 0, min = 0, games = 0
+  for (let i = l.games.length - 1; i >= 0 && games < n; i--) {
+    const g = l.games[i]
+    if (g.season !== l.season) { if (g.season < l.season) break; continue }
+    if (!g.result) continue
+    const b = g.result.box.find((x) => x.playerId === playerId)
+    if (!b || b.min <= 0) continue
+    imp += impactScore(b); min += b.min; games++
+  }
+  return { per36: min > 0 ? (imp / min) * 36 : 0, min, games }
+}
+
+/**
+ * The push: while he is not yet starting, is he clearly out-playing the man in front of him (the nearest better player
+ * at his spot, or the weakest starter if nobody at his spot out-rates him)? Strength 0..1, or null when there is no
+ * one to compare with or too few minutes on either side.
+ */
+export function pushOf(l: League, ahead?: Player[]): Push | null {
+  const c = l.career, t = peek(l)
+  const p = c && l.players[c.playerId]
+  if (!p || !t || !p.teamId || t.role === 'starter' || t.role === 'star') return null
+  const team = l.teams[p.teamId]
+  let rival: Player | undefined = (ahead ?? baselineAhead(l, p))[0]
+  if (!rival && team) {
+    const st = team.rotation.starters.filter((id) => id !== p.id).map((id) => l.players[id]).filter((q): q is Player => !!q && q.teamId === p.teamId)
+    rival = st.sort((a, b) => ovrOf(a) - ovrOf(b))[0]
+  }
+  if (!rival) return null
+  const me = recentPer36(l, p.id, TRUST.pushGames), them = recentPer36(l, rival.id, TRUST.pushGames)
+  if (me.min < TRUST.pushMin || them.min < TRUST.pushMin) return null
+  const edge = me.per36 - them.per36
+  if (edge < TRUST.pushEdge) return null
+  const strength = clamp((edge - TRUST.pushEdge) / (TRUST.pushFull - TRUST.pushEdge), 0, 1)
+  return { rival, mine: me.per36, theirs: them.per36, strength: Math.max(0.05, strength) }
+}
+
+/** The players directly in front of him on the depth chart (the two nearest above him at his spot), nearest first. */
+function baselineAhead(l: League, p: Player): Player[] {
+  const mine = ovrOf(p)
+  return peersOf(l, p).filter((q) => ovrOf(q) > mine).slice(-TRUST.aheadN).reverse()
+}
 
 /** Where trust wants to settle: how he rates against the players ahead of him, nudged by the team's standing. */
 export function baselineOf(l: League): Baseline | null {
@@ -155,24 +236,28 @@ export function baselineOf(l: League): Baseline | null {
   const p = c && l.players[c.playerId]
   if (!p || !p.teamId) return null
   const mine = ovrOf(p)
-  const peers = peersOf(l, p)
   // The players directly in front of him on the depth chart (the two nearest above him), not the whole top of the roster.
-  const ahead = peers.filter((q) => ovrOf(q) > mine).slice(-TRUST.aheadN).reverse()
+  const ahead = baselineAhead(l, p)
   // The yardstick is the fifth-best other player on the roster (any position): stacked rosters made 'the two above me' unreachable.
   const mates = Object.values(l.players).filter((q) => q.teamId === p.teamId && q.id !== p.id && !q.retired).map(ovrOf).sort((a, b) => b - a)
   const ref = mates.length ? mates[Math.min(TRUST.refRank, mates.length) - 1] : mine
   const gap = mine - ref
   const pct = teamPct(l, p.teamId)
   const context = pct === null ? 0 : pct >= 0.575 ? -4 : pct <= 0.425 ? 6 : 0
-  return { baseline: clamp(TRUST.anchor + TRUST.ovrGain * gap + context, TRUST.baseMin, TRUST.baseMax), gap, ahead, context }
+  const push = pushOf(l, ahead)
+  let baseline = TRUST.anchor + TRUST.ovrGain * gap + context
+  if (push) baseline = Math.max(baseline + TRUST.pushGain * push.strength, TRUST.pushBase + TRUST.pushSpan * push.strength)
+  const t = peek(l)
+  if (t && leashOn(t)) baseline = Math.max(baseline, t.leash!)
+  return { baseline: clamp(baseline, TRUST.baseMin, TRUST.baseMax), gap, ahead, context, push }
 }
 
 /**
  * One role step toward where his trust points, only when trust is `margin` past the boundary and the current role has
  * been held `minHold` games.
  */
-export function stepRole(role: RoleId, eff: number, sinceGames: number): RoleId {
-  if (sinceGames < TRUST.minHold) return role
+export function stepRole(role: RoleId, eff: number, sinceGames: number, hold: number = TRUST.minHold): RoleId {
+  if (sinceGames < hold) return role
   const i = ROLE_ORDER.indexOf(role)
   const up = ROLE_ORDER[i + 1], here = ROLE_INFO[role]
   if (up && eff >= ROLE_INFO[up].trust[0] + TRUST.margin) return up
@@ -194,6 +279,7 @@ export function recordTrustGame(l: League, line: BoxLine, game: Pick<Game, 'id'>
   if (p.teamId && t.teamId && p.teamId !== t.teamId) {
     t.score = clamp(t.score * 0.5 + TRUST.start * 0.5, 0, 100)
     t.sinceGames = 0
+    delete t.leash
   }
   t.teamId = p.teamId ?? t.teamId
   const gs = impactScore(line)
@@ -202,12 +288,15 @@ export function recordTrustGame(l: League, line: BoxLine, game: Pick<Game, 'id'>
   const roleThen = t.role
   const b = baselineOf(l)
   const base = b ? b.baseline : TRUST.start
+  const push = b?.push?.strength ?? 0
   const form = average === null ? 0 : clamp(TRUST.formGain * (gs - average), -TRUST.formMax, TRUST.formMax)
-  t.score = clamp(t.score + TRUST.pull * (base - t.score) + form, 0, 100)
+  const pull = TRUST.pull + (TRUST.pushPull - TRUST.pull) * push
+  t.score = clamp(t.score + pull * (base - t.score) + form, 0, 100)
   t.recent = [...t.recent, Math.round(gs * 10) / 10].slice(-TRUST.recentGames)
   t.recentMin = [...t.recentMin, Math.round(line.min * 10) / 10].slice(-TRUST.floorWindow)
   t.sinceGames++
-  const next = stepRole(t.role, effectiveTrust(t.score, p.age, t.games), t.sinceGames)
+  const exempt = t.leash !== undefined || push > 0
+  const next = stepRole(t.role, effectiveTrust(t.score, p.age, t.games, exempt), t.sinceGames, push > 0 ? TRUST.pushHold : TRUST.minHold)
   if (next !== t.role) { t.role = next; t.sinceGames = 0 }
   c.lastGame = {
     gameId: game.id, min: line.min, pts: line.pts, reb: line.oreb + line.dreb, ast: line.ast, stl: line.stl, blk: line.blk, pm: line.pm, dfga: line.dfga, dfgm: line.dfgm,
@@ -263,11 +352,13 @@ export function nextRoleNeeds(l: League): NextRole {
   if (!c || !t || !p) return { next: null, needs: 0, reasons: [] }
   const i = ROLE_ORDER.indexOf(t.role)
   const next = ROLE_ORDER[i + 1] ?? null
-  const eff = effectiveTrust(t.score, p.age, t.games ?? 0)
+  const b = baselineOf(l)
+  const eff = effectiveTrust(t.score, p.age, t.games ?? 0, t.leash !== undefined || !!b?.push)
   const needs = next ? Math.max(0, Math.ceil(ROLE_INFO[next].trust[0] + TRUST.margin - eff)) : 0
   const reasons: string[] = []
   if (rookieGuardOn(l)) reasons.push('Rookie: coach is bringing you along')
-  const b = baselineOf(l)
+  else if (t.leash !== undefined && (t.games ?? 0) < TRUST.rookieGames) reasons.push('Lottery pick: the coach is giving you a long leash')
+  if (b?.push) reasons.push(`Outplaying ${b.push.rival.firstName} ${b.push.rival.lastName}: ${b.push.mine.toFixed(1)} vs ${b.push.theirs.toFixed(1)} impact per 36 — the coach is noticing`)
   if (b) {
     const mine = Math.round(ovrOf(p))
     if (b.ahead.length) {
@@ -284,6 +375,6 @@ export function nextRoleNeeds(l: League): NextRole {
     if (d >= 2) reasons.push(`Playing well: +${d} impact over your average`)
     else if (d <= -2) reasons.push(`Quiet night: ${d} impact under your average`)
   }
-  if (t.sinceGames < TRUST.minHold && next) reasons.push('Coach wants to see you hold this role a few more games')
+  if (t.sinceGames < (b?.push ? TRUST.pushHold : TRUST.minHold) && next) reasons.push('Coach wants to see you hold this role a few more games')
   return { next, needs, reasons }
 }

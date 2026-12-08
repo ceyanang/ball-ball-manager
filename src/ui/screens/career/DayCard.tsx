@@ -6,6 +6,7 @@ import { useStore } from '../../store'
 import { nextGame, teamFull } from '../../util'
 import { PastCareers } from './PastCareers'
 import { RoleHub, YourGameCard } from './RoleHub'
+import { CareerSummer } from './Summer'
 
 /** Home card for MyCareer: today's game with Play (watched live, stopping at each moment; moment bonuses) and Sim (base SP only), plus a quick way to skip ahead. */
 export function DayCard() {
@@ -14,7 +15,6 @@ export function DayCard() {
   const careerDay = useStore((s) => s.careerDay)
   const startWatch = useStore((s) => s.startWatch)
   const sim = useStore((s) => s.sim)
-  const careerOffseason = useStore((s) => s.careerOffseason)
   const retire = useStore((s) => s.retire)
   const c = league.career
   if (!c || c.status !== 'active') return null
@@ -38,15 +38,13 @@ export function DayCard() {
         <span className="row cd-links"><Link className="btn" to="/career/dev" title="Spend skill points on trainings">🏋️ {spOf(c)} SP</Link><Link className="link" to={`/player/${p.id}`}>Player page</Link></span>
       </div>
       {offseason ? (
-        <div>The season is over. The draft, free agency and the summer all happen around you.</div>
+        <CareerSummer league={league} />
       ) : today && opp ? (
         <div>Day {league.day}: {today.homeId === team!.id ? 'vs' : '@'} <b>{teamFull(opp)}</b>{injured && ' — you’re hurt, the game sims without you'}</div>
       ) : (
         <div className="muted">{team ? `No game today (day ${league.day}).` : 'You’re a free agent — no games until you sign.'}</div>
       )}
-      {offseason ? (
-        <div className="row cd-actions"><button className="btn btn-primary" disabled={busy} onClick={() => void careerOffseason()}>Continue to next season</button></div>
-      ) : (
+      {offseason ? null : (
       <div className="row cd-actions" style={{ flexWrap: 'wrap' }}>
         <button className="btn btn-primary" disabled={busy} onClick={() => void (resuming || (today && !injured) ? startWatch() : careerDay('play'))}>{resuming ? '▶ Resume game' : today && !injured ? '▶ Play' : 'Next day'}</button>
         {today && !injured && <button className="btn" disabled={busy} title="Still earns SP, but no moment bonuses or event cards" onClick={() => void careerDay('sim')}>Sim</button>}

@@ -3,7 +3,7 @@ import { BUILD_TEMPLATES } from '../../src/engine/career/build'
 import { createCareerLeague } from '../../src/engine/career/create'
 import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../src/engine/career/draftNight'
 import {
-  ROLE_INFO, ROLE_ORDER, TRUST, careerCoachRotation, effectiveTrust, ensureTrust, expectedMinutes, nextRoleNeeds, recordTrustGame,
+  ROLE_INFO, ROLE_ORDER, TRUST, baselineOf, careerCoachRotation, effectiveTrust, ensureTrust, expectedMinutes, nextRoleNeeds, recordTrustGame,
   roleAt, roleOf, stepRole, targetMinutes, trustMinutes, trustOf,
 } from '../../src/engine/career/trust'
 import { Rng } from '../../src/engine/rng'
@@ -52,7 +52,7 @@ describe('coach trust', () => {
     const l = fresh()
     expect(l.career!.trust).toBeUndefined()
     const p = l.players[l.career!.playerId]
-    p.draft = { season: 1, round: 1, pick: 5, teamId: p.teamId! }
+    p.draft = { season: 1, round: 1, pick: 8, teamId: p.teamId! }
     expect(trustOf(l)).toBe(TRUST.startTop10)
     p.draft = { season: 1, round: 2, pick: 40, teamId: p.teamId! }
     expect(trustOf(l)).toBe(TRUST.startSecondRound)
@@ -99,6 +99,56 @@ describe('coach trust', () => {
     recordTrustGame(l, line(l, 25, 30), { id: 'hot' })
     expect(c.lastGame!.trustDelta).toBeGreaterThan(0)
     expect(JSON.parse(JSON.stringify(c.trust))).toEqual(c.trust)
+  })
+
+  it('a rookie top-5 pick starts right away when the incumbent at his spot is no better, with a leash and no rookie guard', () => {
+    const l = fresh()
+    const p = l.players[l.career!.playerId]
+    p.draft = { season: l.season, round: 1, pick: 3, teamId: p.teamId! }
+    const mates = roster(l).filter((q) => q.id !== p.id && q.pos === p.pos)
+    // Make every teammate at his spot clearly worse than him: he walks in as the starter.
+    for (const q of mates) { q.ratings = { ...p.ratings }; for (const k of Object.keys(q.ratings) as (keyof typeof q.ratings)[]) q.ratings[k] = Math.max(25, p.ratings[k] - 15) }
+    const t = ensureTrust(l)!
+    expect(t.score).toBe(TRUST.startStarter)
+    expect(t.leash).toBe(TRUST.leashStarter)
+    expect(roleOf(l)).toBe('starter')
+    expect(careerCoachRotation(l, roster(l)).starters).toContain(p.id)
+    expect(nextRoleNeeds(l).reasons.join(' ')).not.toMatch(/Rookie: coach/)
+    // The leash keeps him there through ordinary games.
+    for (let i = 0; i < 20; i++) recordTrustGame(l, line(l, 30, 12), { id: `g${i}` })
+    expect(roleOf(l)).toBe('starter')
+  })
+
+  it('a top-5 pick behind a clearly better incumbent comes off the bench as a sixth man', () => {
+    const l = fresh()
+    const p = l.players[l.career!.playerId]
+    p.draft = { season: l.season, round: 1, pick: 2, teamId: p.teamId! }
+    const inc = roster(l).find((q) => q.id !== p.id)!
+    inc.pos = p.pos
+    for (const k of Object.keys(inc.ratings) as (keyof typeof inc.ratings)[]) inc.ratings[k] = 95
+    const t = ensureTrust(l)!
+    expect(t.score).toBe(TRUST.startTop5)
+    expect(roleOf(l)).toBe('sixthMan')
+  })
+
+  it('outplaying the man ahead of him (impact per 36) lifts the rookie guard and promotes him fast', () => {
+    const l = fresh()
+    const p = l.players[l.career!.playerId]
+    const t = ensureTrust(l)!
+    t.score = 52; t.role = 'sixthMan'; t.sinceGames = 10
+    const rival = baselineOf(l)!.ahead[0]
+    expect(rival).toBeDefined()
+    const box = (id: string, min: number, pts: number): BoxLine => ({ ...line(l, min, pts), playerId: id, teamId: p.teamId! })
+    // Fake ten played games: he scores 20 in 22 minutes, the starter 8 in 32.
+    for (let i = 0; i < 10; i++) {
+      l.games.push({ id: `push${i}`, season: l.season, day: i + 1, homeId: p.teamId!, awayId: p.teamId!, playoff: null,
+        result: { homeScore: 100, awayScore: 90, quarters: { home: [], away: [] }, ot: 0, box: [box(p.id, 22, 20), box(rival.id, 32, 8)], potg: p.id } })
+    }
+    const n = nextRoleNeeds(l)
+    expect(n.reasons.join(' ')).toMatch(/Outplaying/)
+    expect(n.reasons.join(' ')).not.toMatch(/Rookie: coach/)
+    for (let i = 0; i < 12 && roleOf(l) !== 'starter'; i++) recordTrustGame(l, line(l, 22, 20), { id: `p${i}` })
+    expect(roleOf(l)).toBe('starter')
   })
 
   it('explains the next role in plain English', () => {
