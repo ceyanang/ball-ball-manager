@@ -26,7 +26,21 @@ export function addBoxToStatLines(statLines: Record<string, StatLine>, game: Gam
   for (const b of game.result.box) {
     if (b.min <= 0) continue
     const k = statKey(game.season, playoffs, b.playerId, b.teamId)
-    const s = (statLines[k] ??= blank(game.season, playoffs, b.playerId, b.teamId))
+    let s = statLines[k]
+    if (!s) {
+      s = statLines[k] = blank(game.season, playoffs, b.playerId, b.teamId)
+      // Keep a cached index in step (a new string key is always the last one).
+      const hit = indexCache.get(statLines)
+      if (hit) {
+        const group = k.slice(0, k.lastIndexOf('|'))
+        const arr = hit.map.get(group)
+        if (arr) arr.push(s)
+        else hit.map.set(group, [s])
+        if (!hit.n) hit.first = k
+        hit.n++
+        hit.last = k
+      }
+    }
     s.gp++
     if (b.gs) s.gs++
     for (const key of SUM_KEYS) s[key] += (b as BoxLine)[key]
@@ -51,12 +65,28 @@ export function addDefPartsToStatLines(statLines: Record<string, StatLine>, game
  * statLines grouped by `season|type|player`, cached per statLines object. Lines are mutated in place (fine: the
  * index holds the same objects); added or removed keys change the signature and rebuild it.
  */
-const indexCache = new WeakMap<Record<string, StatLine>, { sig: string; map: Map<string, StatLine[]> }>()
+interface StatIndex { n: number; first: string; last: string; epoch: number; map: Map<string, StatLine[]> }
+const indexCache = new WeakMap<Record<string, StatLine>, StatIndex>()
+const sigOf = (keys: string[]) => ({ n: keys.length, first: keys[0] ?? '', last: keys[keys.length - 1] ?? '' })
+/**
+ * Inside a `trustStatIndex` scope each statLines object is checked once (listing ~thousands of keys) instead of on
+ * every lookup; `addBoxToStatLines` keeps a cached index up to date as it adds lines, so lookups stay exact.
+ */
+let epoch = 0
+let scopes = 0
+export function trustStatIndex<T>(fn: () => T): T {
+  if (scopes++ === 0) epoch++
+  try { return fn() } finally { scopes-- }
+}
 function statIndex(statLines: Record<string, StatLine>): Map<string, StatLine[]> {
-  const keys = Object.keys(statLines)
-  const sig = `${keys.length}|${keys[0] ?? ''}|${keys[keys.length - 1] ?? ''}`
   const hit = indexCache.get(statLines)
-  if (hit && hit.sig === sig) return hit.map
+  if (hit && scopes > 0 && hit.epoch === epoch) return hit.map
+  const keys = Object.keys(statLines)
+  const sig = sigOf(keys)
+  if (hit && hit.n === sig.n && hit.first === sig.first && hit.last === sig.last) {
+    hit.epoch = scopes > 0 ? epoch : -1
+    return hit.map
+  }
   const map = new Map<string, StatLine[]>()
   for (const k of keys) {
     const group = k.slice(0, k.lastIndexOf('|'))
@@ -64,7 +94,7 @@ function statIndex(statLines: Record<string, StatLine>): Map<string, StatLine[]>
     if (arr) arr.push(statLines[k])
     else map.set(group, [statLines[k]])
   }
-  indexCache.set(statLines, { sig, map })
+  indexCache.set(statLines, { ...sig, epoch: scopes > 0 ? epoch : -1, map })
   return map
 }
 
@@ -106,6 +136,10 @@ const MIN_ATTEMPTS: Partial<Record<LeaderStat, ['fga' | 'tpa' | 'fta', number]>>
 }
 
 export function leaders(league: League, season: number, stat: LeaderStat, n: number): { playerId: string; value: number }[] {
+  return trustStatIndex(() => leadersIn(league, season, stat, n))
+}
+
+function leadersIn(league: League, season: number, stat: LeaderStat, n: number): { playerId: string; value: number }[] {
   const teamGames: Record<string, number> = {}
   for (const g of league.games)
     if (g.season === season && !g.playoff && g.result)

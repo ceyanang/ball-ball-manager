@@ -13,7 +13,7 @@ import type { EventFrequency, EventLogEntry } from '../engine/events/state'
 import { eventGame, playAllStarEvent, userSideIndex } from '../engine/allstar/allstar'
 import type { AllStarKind, Game, League, Rotation } from '../engine/types'
 import { deleteSave, flushSaves, listSaves, loadSave, onSaveWritten, parseImport, queueSave, rememberOpenedSave, savesPending, writeSave } from '../save/db'
-import { runCareerDay, runCareerOffseason, runCareerWatch, runSim, runWatch } from '../worker/client'
+import { runCareerDay, runCareerOffseason, runCareerWatch, runSim, runWatch, setWorkerSaveErrorHandler } from '../worker/client'
 import type { MomentAnswer, MomentPlay, MomentPrompt } from '../engine/sim/moments'
 import type { PlayEvent } from '../engine/sim/playlog'
 import type { SimCommand } from '../worker/protocol'
@@ -106,14 +106,16 @@ const newId = () => 'save_' + Date.now().toString(36) + Math.floor(Math.random()
 
 export const useStore = create<State>((set, get) => {
   installExternalSync(get, set)
+  // Sim results are saved by the worker itself (no extra copy of the league on this thread); a failed write still reports.
+  setWorkerSaveErrorHandler((e) => set({ error: `The sim finished but couldn’t be saved: ${e.message}` }))
   /** Runs a sim step on the open league, saves the result and shows an offer notice. A watch capture, if any, starts a watch session. */
-  async function runAndSave(run: (league: League) => Promise<{ league: League; watch: Omit<WatchSession, 'before'> | null }>) {
+  async function runAndSave(run: (league: League, saveId?: string) => Promise<{ league: League; watch: Omit<WatchSession, 'before'> | null }>) {
     const { league, busy, saveId } = get()
     if (busy || !league) return
     set({ busy: true, error: null, notice: null, watch: null })
     let res: { league: League; watch: Omit<WatchSession, 'before'> | null }
     try {
-      res = await run(league)
+      res = await run(league, saveId ?? undefined)
     } catch (e) {
       set({ error: `The sim stopped unexpectedly: ${(e as Error).message}`, busy: false })
       return
@@ -130,26 +132,19 @@ export const useStore = create<State>((set, get) => {
             : next.allStars.length > league.allStars.length ? '🌟 All-Star Weekend! The rosters are set — head to the All-Star page to watch, or keep simming.' : null,
           watch: res.watch ? { ...res.watch, before: league } : null,
         })
-      if (saveId) saveLater(saveId, next)
     } finally {
       set({ busy: false })
     }
   }
 
-  /** Persists in the background so the screen is free as soon as the result shows; a failed write still reports. */
-  function saveLater(saveId: string, league: League) {
-    queueSave(saveId, league).catch((e) => set({ error: `The sim finished but couldn’t be saved: ${(e as Error).message}` }))
-  }
-
   /** One MyCareer step: saves the result (a paused game saves its answers so a reload asks the same moment) and shows any moment. */
-  async function runCareer(run: (league: League) => Promise<{ league: League; moment: MomentPrompt | null }>) {
+  async function runCareer(run: (league: League, saveId?: string) => Promise<{ league: League; moment: MomentPrompt | null }>) {
     const { league, busy, saveId } = get()
     if (busy || !league) return
     set({ busy: true, error: null, notice: null })
     try {
-      const res = await run(league)
+      const res = await run(league, saveId ?? undefined)
       if (get().saveId === saveId) set({ league: res.league, moment: res.moment })
-      if (saveId) saveLater(saveId, res.league)
     } catch (e) {
       set({ error: `The sim stopped unexpectedly: ${(e as Error).message}` })
     } finally {
@@ -217,19 +212,19 @@ export const useStore = create<State>((set, get) => {
   },
 
   async sim(cmd) {
-    await runAndSave((league) => runSim(league, cmd).then((next) => ({ league: next, watch: null })))
+    await runAndSave((league, saveId) => runSim(league, cmd, saveId).then((next) => ({ league: next, watch: null })))
   },
 
   async careerDay(mode) {
-    await runCareer((league) => runCareerDay(league, { mode }))
+    await runCareer((league, saveId) => runCareerDay(league, { mode }, saveId))
   },
 
   async careerAnswer(answer) {
-    await runCareer((league) => runCareerDay(league, { answer }))
+    await runCareer((league, saveId) => runCareerDay(league, { answer }, saveId))
   },
 
   async careerOffseason(stopAtReady = false) {
-    await runCareer((league) => runCareerOffseason(league, stopAtReady).then((next) => ({ league: next, moment: null })))
+    await runCareer((league, saveId) => runCareerOffseason(league, stopAtReady, saveId).then((next) => ({ league: next, moment: null })))
   },
 
   chooseOffer(index) {
@@ -259,9 +254,9 @@ export const useStore = create<State>((set, get) => {
 
   async startWatch() {
     // MyCareer: watching is playing — the replay stops at each of his moments and asks.
-    await runAndSave(async (league) => {
-      if (!isCareer(league)) return runWatch(league)
-      const r = await runCareerWatch(league, { mode: 'play' })
+    await runAndSave(async (league, saveId) => {
+      if (!isCareer(league)) return runWatch(league, saveId)
+      const r = await runCareerWatch(league, { mode: 'play' }, saveId)
       return { league: r.league, watch: r.watch && { ...r.watch, prompt: r.moment, ...(r.preview && { preview: r.preview }) } }
     })
   },
@@ -271,7 +266,7 @@ export const useStore = create<State>((set, get) => {
     if (busy || !league || !watch?.prompt) return
     set({ busy: true, error: null })
     try {
-      const r = await runCareerWatch(league, { answer })
+      const r = await runCareerWatch(league, { answer }, saveId ?? undefined)
       if (get().saveId !== saveId) return
       const cur = get().watch
       set({
@@ -280,7 +275,6 @@ export const useStore = create<State>((set, get) => {
           ? { ...cur, log: r.watch.log, moments: r.watch.moments, plays: r.watch.plays, prompt: r.moment, preview: r.preview ?? undefined }
           : cur,
       })
-      if (saveId) saveLater(saveId, r.league)
     } catch (e) {
       set({ error: `The sim stopped unexpectedly: ${(e as Error).message}` })
     } finally {

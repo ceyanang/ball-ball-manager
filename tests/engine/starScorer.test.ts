@@ -48,6 +48,8 @@ describe('play style balance', () => {
       ...star.ratings, closeShot: 90, midRangeShot: 90, threePointShot: 92, layup: 92, drivingDunk: 90, standingDunk: 78, postControl: 82, postHook: 75, postFade: 82,
       passAccuracy: 94, passIQ: 95, passVision: 95, ballHandle: 92, perimeterDefense: 88, steal: 85, defensiveRebound: 80, strength: 80, stamina: 95,
     }
+    // Styles alone: no badges (his seeded ones came from his old ratings and would favour one style's shot diet).
+    star.badges = { held: {} }
     const me = l.teams[star.teamId!]
     const opps = Object.values(l.teams).filter((t) => t !== me)
     const ppg = (style: PlayStyle) => {

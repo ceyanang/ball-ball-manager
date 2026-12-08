@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createLeague } from '../../src/engine/league/create'
 import { teamFull } from '../../src/ui/util'
 
-vi.mock('../../src/worker/client', () => ({ runSim: vi.fn(), runWatch: vi.fn() }))
+vi.mock('../../src/worker/client', () => ({ runSim: vi.fn(), runWatch: vi.fn(), setWorkerSaveErrorHandler: vi.fn() }))
 
 const { RosterPeekView } = await import('../../src/ui/components/RosterPeek')
 

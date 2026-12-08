@@ -62,7 +62,8 @@ describe('position impact parity', () => {
     for (const v of vals) expect(Math.abs(v - mean), lines.join(" | ")).toBeLessThan(2.2)
     expect(mean).toBeGreaterThan(7.5)
     // 11.5: go-to scorer styles (Offense / All-Around / Power) and the three-level scorer credit make a 99 a little more
-    // ball-dominant (was 10.46 against a 10.5 bound before that change).
-    expect(mean).toBeLessThan(11.5)
+    // ball-dominant (was 10.46 against a 10.5 bound before that change). 13: scoring badges were made twice as strong and
+    // earn the ball (`BADGE_USAGE`), so a 99 with a full badge budget carries a team further (10.7 → 12.1).
+    expect(mean).toBeLessThan(13)
   }, 300_000)
 })

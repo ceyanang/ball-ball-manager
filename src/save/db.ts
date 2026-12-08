@@ -54,12 +54,21 @@ export function onSaveWritten(fn: (id: string) => void): () => void {
 }
 
 export async function writeSave(id: string, league: League): Promise<void> {
+  await (await putSave(id, league, TAB_ID)).written
+}
+
+/**
+ * Starts writing a save: resolves once the league has been handed to IndexedDB (copied; it may change from then on),
+ * with `written`, which settles when the write is committed. `tab` names the window the write is for, so that window's
+ * own `onSaveWritten` ignores it (the sim worker writes on behalf of its window).
+ */
+export async function putSave(id: string, league: League, tab: string): Promise<{ written: Promise<void> }> {
   const d = await db()
   const team = league.teams[league.userTeamId]
   const meta: SaveMeta = { id, name: league.name, teamName: `${team.city} ${team.name}`, season: league.season, updatedAt: Date.now(), careerPeak: finishedCareerPeak(league) }
   const tx = d.transaction(['meta', 'leagues'], 'readwrite')
-  await Promise.all([tx.objectStore('meta').put(meta), tx.objectStore('leagues').put(league, id), tx.done])
-  try { channel?.postMessage({ tab: TAB_ID, id }) } catch { /* another tab simply won't refresh */ }
+  const writes = Promise.all([tx.objectStore('meta').put(meta), tx.objectStore('leagues').put(league, id), tx.done])
+  return { written: writes.then(() => { try { channel?.postMessage({ tab, id }) } catch { /* another tab simply won't refresh */ } }) }
 }
 
 /**
@@ -83,6 +92,15 @@ export function queueSave(id: string, league: League): Promise<void> {
       try { await writeSave(id, job.league); job.done.forEach((d) => d.ok()) } catch (e) { job.done.forEach((d) => d.fail(e)) }
     })
   }).finally(() => { inFlight-- })
+}
+/**
+ * A save written elsewhere (the sim worker writes sim results itself, off this thread): later saves queue behind it,
+ * and it counts as pending until it settles.
+ */
+export function trackSave(written: Promise<void>): void {
+  inFlight++
+  const done = written.catch(() => { /* reported by whoever started it */ }).finally(() => { inFlight-- })
+  chain = chain.then(() => done)
 }
 /** Resolves once every queued background save has been written (or failed). */
 export function flushSaves(): Promise<void> {

@@ -74,3 +74,22 @@ describe('worker handler: MyCareer moments', () => {
     expect(handle({ id: 4, cmd: { type: 'careerAnswer', answer: ans, watch: true }, heldKey: first.held!.key })).toMatchObject({ stale: true })
   })
 })
+
+describe('worker handler: kept league', () => {
+  it('a sim can start from the league of the last reply by key, and a wrong key is stale', async () => {
+    const { createLeague } = await import('../../src/engine/league/create')
+    const { simDays } = await import('../../src/engine/season/advance')
+    const l = createLeague({ seed: 3, userTeamIndex: 0, name: 'K' })
+    const handle = createHandler(() => {})
+    const r1 = ok(handle({ id: 1, cmd: { type: 'simDays', days: 2 }, league: structuredClone(l) }))
+    expect(r1.kept).toBeTypeOf('number')
+    expect(handle.savable()).toBe(r1.league)
+    const r2 = ok(handle({ id: 2, cmd: { type: 'simDays', days: 1 }, keptKey: r1.kept }))
+    // Same as simming three days in one go from the start.
+    const direct = simDays(simDays(l, 2), 1)
+    expect(r2.league!.day).toBe(direct.day)
+    expect(JSON.stringify(r2.league!.games)).toBe(JSON.stringify(direct.games))
+    const stale = handle({ id: 3, cmd: { type: 'simDays', days: 1 }, keptKey: r1.kept })
+    expect('error' in stale && stale.stale).toBe(true)
+  })
+})

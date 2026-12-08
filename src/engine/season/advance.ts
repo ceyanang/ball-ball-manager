@@ -14,7 +14,7 @@ import { advanceOffseason, simFreeAgency, startOffseason } from '../gm/offseason
 import { aiFillRosters, processWaivers } from '../gm/roster'
 import { aiTrades } from '../gm/trade'
 import { rollInjuries, tickInjuries } from '../sim/injury'
-import { addBoxToStatLines } from '../stats/stats'
+import { addBoxToStatLines, trustStatIndex } from '../stats/stats'
 import { foldGameTally, type GameTally } from '../badges/tally'
 import { judgeInSeason } from '../badges/judge'
 import type { Game, League, Phase, Player, Series } from '../types'
@@ -130,6 +130,10 @@ function autoUserRotation(league: League): void {
 
 /** Mutates `league`: plays the current day and advances the calendar. Returns true when the user should look (a trade offer, or All-Star Weekend just got set). */
 export function stepDay(league: League, rng: Rng, capture?: Capture, pause = false, careerAuto = true): boolean {
+  return trustStatIndex(() => stepDayIn(league, rng, capture, pause, careerAuto))
+}
+
+function stepDayIn(league: League, rng: Rng, capture: Capture | undefined, pause: boolean, careerAuto: boolean): boolean {
   if (league.phase === 'offseason') return false
   // MyCareer: a contract decision is waiting on him, so the calendar holds until he answers.
   if (league.career?.offers || league.career?.retirement) return true

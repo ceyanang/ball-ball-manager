@@ -61,7 +61,8 @@ describe('regular season', () => {
     const ppg = leaders(regEnd, 1, 'pts', 1)[0].value
     const apg = leaders(regEnd, 1, 'ast', 1)[0].value
     const rpg = leaders(regEnd, 1, 'reb', 1)[0].value
-    expect(ppg).toBeGreaterThanOrEqual(25); expect(ppg).toBeLessThanOrEqual(36)
+    // 38: scoring badges were made twice as strong and earn the ball, so a badge-loaded star scores a little more (was 36).
+    expect(ppg).toBeGreaterThanOrEqual(25); expect(ppg).toBeLessThanOrEqual(38)
     expect(apg).toBeGreaterThanOrEqual(7); expect(apg).toBeLessThanOrEqual(13.5)
     // 15.5: a single seeded season's max sits right at the edge (15.1 after matchup defense reshuffled the shot stream).
     expect(rpg).toBeGreaterThanOrEqual(9.5); expect(rpg).toBeLessThanOrEqual(15.5)

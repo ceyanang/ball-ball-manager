@@ -5,7 +5,7 @@ import { createLeague } from '../../src/engine/league/create'
 import { committed } from '../../src/engine/gm/cap'
 import { fullName, moodOf, ovrOf } from '../../src/ui/util'
 
-vi.mock('../../src/worker/client', () => ({ runSim: vi.fn(), runWatch: vi.fn() }))
+vi.mock('../../src/worker/client', () => ({ runSim: vi.fn(), runWatch: vi.fn(), setWorkerSaveErrorHandler: vi.fn() }))
 
 const { EventPlayer } = await import('../../src/ui/components/EventModal')
 

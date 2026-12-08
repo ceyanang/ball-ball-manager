@@ -13,8 +13,10 @@ import { simRollsEvents, type SimReply, type SimRequest, type SimResponse } from
  * - while the card is up, every option's outcome is worked out in the background (`schedule`), one per task so a
  *   real request never waits behind more than one, and the answer that comes in is served from there.
  */
-export function createHandler(schedule: (fn: () => void) => void = (fn) => setTimeout(fn, 0)) {
+export function createHandler(schedule: (fn: () => void) => void = (fn) => setTimeout(fn, 0)): Handler {
   let held: { key: number; league: League } | null = null
+  /** The league of the last full reply: the next sim may start from it (`keptKey`) and work on it in place. */
+  let kept: { key: number; league: League } | null = null
   let nextKey = 1
   /** Background work on the held league: answer key → its outcome (undefined while still queued). */
   let spec = new Map<string, DayResult | undefined>()
@@ -34,7 +36,7 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
     if (r.kind !== 'moment' || !r.league.career) {
       held = null
       spec = new Map()
-      return { ...base, league: r.league, moment: null }
+      return { ...base, ...keep(r.league), moment: null }
     }
     const key = nextKey++
     held = { key, league: r.league }
@@ -53,11 +55,18 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
     return { ...base, held: { key, pending: r.league.career.pending }, moment: r.prompt }
   }
 
-  return function handle({ id, cmd, league: sent, heldKey }: SimRequest): SimResponse {
+  /** A full reply: the league goes back to the app and stays here under a new key for the next sim. */
+  const keep = (league: League): { league: League; kept: number } => {
+    kept = { key: nextKey++, league }
+    return { league, kept: kept.key }
+  }
+
+  const handle = function handle({ id, cmd, league: sent, heldKey, keptKey }: SimRequest): SimResponse {
     // postMessage already gave this worker its own copy of the league, so the engine may work on it in place.
     const OPTS = { stopOnOffer: true, pauseForEvents: simRollsEvents(cmd), owned: true }
     try {
       if (heldKey !== undefined) {
+        kept = null
         if (!held || held.key !== heldKey || cmd.type !== 'careerAnswer') return { id, error: 'stale', stale: true }
         const watch = !!cmd.watch
         const ready = spec.get(ansKey(cmd.answer, watch))
@@ -65,9 +74,12 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
       }
       held = null
       spec = new Map()
-      const league = sent!
-      if (cmd.type === 'watchDay') return { id, ...watchDay(league, OPTS) }
-      if (cmd.type === 'careerOffseason') return { id, league: careerAdvanceOffseason(league, { stopAtReady: !!cmd.stopAtReady, owned: true }).league }
+      if (keptKey !== undefined && kept?.key !== keptKey) { kept = null; return { id, error: 'stale', stale: true } }
+      const league = keptKey !== undefined ? kept!.league : sent!
+      // From here the league is being changed in place: if anything throws, it is no longer one the app has.
+      kept = null
+      if (cmd.type === 'watchDay') { const r = watchDay(league, OPTS); return { id, watch: r.watch, ...keep(r.league) } }
+      if (cmd.type === 'careerOffseason') return { id, ...keep(careerAdvanceOffseason(league, { stopAtReady: !!cmd.stopAtReady, owned: true }).league) }
       if (cmd.type === 'careerDay' || cmd.type === 'careerAnswer') {
         const opts = { ...OPTS, watch: !!cmd.watch }
         const r = cmd.type === 'careerDay' ? careerPlayDay(league, cmd.mode, undefined, opts) : careerPlayDay(league, 'play', cmd.answer, opts)
@@ -75,12 +87,17 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
       }
       return {
         id,
-        league: cmd.type === 'simDays' ? simDays(league, cmd.days, OPTS) : cmd.type === 'simUntil' ? simUntil(league, cmd.target, OPTS) : offseasonStep(league, cmd, { owned: true }),
+        ...keep(cmd.type === 'simDays' ? simDays(league, cmd.days, OPTS) : cmd.type === 'simUntil' ? simUntil(league, cmd.target, OPTS) : offseasonStep(league, cmd, { owned: true })),
       }
     } catch (err) {
       held = null
+      kept = null
       spec = new Map()
       return { id, error: err instanceof Error ? err.message : String(err) }
     }
   }
+  /** The league the app now has after the last reply (whole or held): what a save of that reply writes. */
+  return Object.assign(handle, { savable: (): League | null => kept?.league ?? held?.league ?? null })
 }
+
+export type Handler = ((req: SimRequest) => SimResponse) & { savable: () => League | null }

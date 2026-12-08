@@ -42,7 +42,7 @@ describe('stored badge seeds', () => {
     for (const id of Object.keys(m.players)) expect(reload.players[id].badges).toEqual(m.players[id].badges)
   })
   it('a mid-season v18 save is nudged by box scores without losing seeded badges', () => {
-    const l = simDays(createLeague({ seed: 9, userTeamIndex: 0, name: 'M' }), 30)
+    const l = simDays(createLeague({ seed: 9, userTeamIndex: 0, name: 'M' }), 45) // 45 days: enough box-score sample that some rates clear a nudge (30 sat right at the edge)
     const raw = JSON.parse(JSON.stringify(l))
     raw.version = 18
     delete raw.badgeTally

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILD_TEMPLATES } from '../../src/engine/career/build'
 import { isGmPath, SIDEBAR_GROUPS, TABS, withoutGm, withoutGmGroups } from '../../src/ui/nav'
 
-vi.mock('../../src/worker/client', () => ({ runSim: vi.fn(), runWatch: vi.fn() }))
+vi.mock('../../src/worker/client', () => ({ runSim: vi.fn(), runWatch: vi.fn(), setWorkerSaveErrorHandler: vi.fn() }))
 const { useStore } = await import('../../src/ui/store')
 
 const t = BUILD_TEMPLATES[0]

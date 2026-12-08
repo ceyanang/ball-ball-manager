@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { League } from '../../src/engine/types'
 
 let resolveSim: ((l: League) => void) | null = null
-const runSim = vi.fn((_l: League, _c: unknown) => new Promise<League>((r) => (resolveSim = r)))
+const runSim = vi.fn((_l: League, _c: unknown, _save?: string) => new Promise<League>((r) => (resolveSim = r)))
 const runWatch = vi.fn()
-vi.mock('../../src/worker/client', () => ({ runSim: (l: League, c: unknown) => runSim(l, c), runWatch: (l: League) => runWatch(l) }))
+// The worker writes sim results to the save it is handed (`save`); the store only has to name the right one.
+vi.mock('../../src/worker/client', () => ({ runSim: (l: League, c: unknown, save?: string) => runSim(l, c, save), runWatch: (l: League, save?: string) => runWatch(l, save), setWorkerSaveErrorHandler: () => {} }))
 
 const { useStore } = await import('../../src/ui/store')
 
@@ -83,7 +84,7 @@ describe('store', () => {
     await p
     expect(useStore.getState().league!.name).toBe('B')
     expect((await loadSave(idB)).name).toBe('B')
-    expect((await loadSave(idA)).day).toBe(5)
+    expect(runSim.mock.calls[0][2]).toBe(idA) // the worker saves the result to the save it came from
   })
   it('act: a GM error becomes a friendly message and leaves the league untouched; success shows a notice', async () => {
     const { GmError } = await import('../../src/engine/gm/cap')
@@ -98,7 +99,6 @@ describe('store', () => {
     expect(useStore.getState().notice).toBe('Done!')
   })
   it('startWatch stores the capture with the pre-game league and saves the new one', async () => {
-    const { loadSave } = await import('../../src/save/db')
     await useStore.getState().newLeague({ seed: 3, userTeamIndex: 1, name: 'N' })
     const before = useStore.getState().league!
     const id = useStore.getState().saveId!
@@ -109,7 +109,7 @@ describe('store', () => {
     expect(s.busy).toBe(false)
     expect(s.league!.day).toBe(2)
     expect(s.watch).toEqual({ gameId: 'g1', log: [], before })
-    expect((await loadSave(id)).day).toBe(2)
+    expect(runWatch).toHaveBeenCalledWith(before, id) // the worker saves the new league
     s.endWatch()
     expect(useStore.getState().watch).toBeNull()
   })

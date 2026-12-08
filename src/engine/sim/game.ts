@@ -14,7 +14,7 @@ import { MomentPause, lookFor, momentTriggers, type MomentOption } from './momen
 import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situations'
 import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
 import { emptyGameTally, type GameTally } from '../badges/tally'
-import { badgeEffects } from '../badges/effects'
+import { badgeEffects, badgeUsageMult } from '../badges/effects'
 import type { BadgeId } from '../badges/catalog'
 
 /** Tuning constants (calibrated by the realism tests). */
@@ -30,11 +30,11 @@ export const K = {
   tovBase: 0.131,
   stealShare: 0.56,
   commonFoul: 0.07,
-  rimBase: 0.574,
-  closeBase: 0.4794,
-  postBase: 0.4648,
-  midBase: 0.3648,
-  threeBase: 0.2335,
+  rimBase: 0.57,
+  closeBase: 0.4704,
+  postBase: 0.4563,
+  midBase: 0.3538,
+  threeBase: 0.2278,
   /** Three-point make-probability per rating point (steeper than `shooterK`: picky shot selection leaves the good shooters taking them). */
   threeK: 0.0055,
   /** Three-point shot-zone volume weight per point above 32 (lower = fewer threes taken). */
@@ -476,7 +476,7 @@ function simGameRaw(
       const zm = t.zoneMult
 
       prof[id] = {
-        usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star),
+        usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
         handlerW: Math.pow(scoring / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
         rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
         rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
@@ -723,7 +723,7 @@ function simGameRaw(
   }
 
   const freeThrows = (off: Side, shooter: string, n: number): boolean => {
-    const pct = 0.4265 + R(shooter).freeThrow * 0.0045 + B(shooter, 'ftAce')
+    const pct = 0.4262 + R(shooter).freeThrow * 0.0045 + B(shooter, 'ftAce')
     let lastMade = true
     for (let i = 0; i < n; i++) {
       box[shooter].fta++

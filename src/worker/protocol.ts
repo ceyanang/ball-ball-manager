@@ -16,16 +16,22 @@ export type SimCommand =
   /** MyCareer: runs the whole offseason (stops if he owes a contract decision). */
   | { type: 'careerOffseason'; stopAtReady?: boolean }
 /**
+ * `keptKey` (instead of `league`): sim on from the league the worker returned last time (it keeps it, see
+ * `SimReply.kept`) when the app hasn't changed it since, so ~MBs of league don't travel to the worker on every sim.
  * `heldKey` (instead of `league`): answer a moment on the paused league the worker still holds from its last reply,
  * so the ~MBs of league don't travel again for every answer.
  */
-export interface SimRequest { id: number; cmd: SimCommand; league?: League; heldKey?: number }
+export interface SimRequest { id: number; cmd: SimCommand; league?: League; heldKey?: number; keptKey?: number; save?: SaveTarget }
+/** Write the result to this save from the worker (`tab`: the window asking, see `putSave`). */
+export interface SaveTarget { id: string; tab: string }
+/** Sent after a reply whose request carried `save`: the write is committed (or failed). */
+export interface SaveAck { saved: number; error?: string }
 /**
  * A paused MyCareer game comes back as `held` instead of `league`: the worker keeps that league, and it differs from
  * the one sent only in `career.pending`. Every other reply carries `league`.
  */
-export interface SimReply { league?: League; held?: { key: number; pending: PendingGame | null }; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null }
-/** `stale`: the worker no longer holds the league a `heldKey` named (send it in full again). */
+export interface SimReply { league?: League; kept?: number; held?: { key: number; pending: PendingGame | null }; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null }
+/** `stale`: the worker no longer holds the league a `heldKey` / `keptKey` named (send it in full again). */
 export type SimResponse =
   | ({ id: number } & SimReply)
   | { id: number; error: string; stale?: boolean }

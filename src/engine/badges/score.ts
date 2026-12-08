@@ -1,5 +1,5 @@
 import type { League, Position, StatLine } from '../types'
-import { playerSeasonStats } from '../stats/stats'
+import { playerSeasonStats, trustStatIndex } from '../stats/stats'
 import { BADGE_IDS, BADGES, type BadgeId, type BadgeTier } from './catalog'
 import { emptyTally, tallyKey, type BadgeTally } from './tally'
 
@@ -208,6 +208,10 @@ export function leanOf(id: BadgeId, pos: Position, style: string): number {
  * nudge and the small position/style lean. Rebound Chaser ranks within position.
  */
 export function seasonScores(l: League, season: number): SeasonScores {
+  return trustStatIndex(() => seasonScoresIn(l, season))
+}
+
+function seasonScoresIn(l: League, season: number): SeasonScores {
   const ids = new Set<string>()
   for (const t of Object.values(l.badgeTally)) if (t.season === season) ids.add(t.playerId)
   const ev = new Map<string, { t: BadgeTally; s: StatLine | null }>()

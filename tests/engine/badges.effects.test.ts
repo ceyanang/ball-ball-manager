@@ -50,3 +50,23 @@ describe('specialists', () => {
     expect(a.m / a.n).toBeGreaterThan(b.m / b.n)
   })
 })
+
+describe('scoring badges show in the box score', () => {
+  it('a 99 shooter with Gold shooting badges scores clearly more than the same player without them', { timeout: 120_000 }, () => {
+    const l = createLeague({ seed: 7, userTeamIndex: 0, name: 'E' })
+    const [home, away] = Object.values(l.teams)
+    const id = home.rotation.starters[1]
+    const base = structuredClone(l.players[id])
+    for (const k of Object.keys(base.ratings) as (keyof Player['ratings'])[]) base.ratings[k] = 99
+    base.injury = null
+    const ppg = (badges: Player['badges']) => {
+      l.players[id] = { ...structuredClone(base), badges }
+      let pts = 0
+      for (let s = 1; s <= 250; s++) pts += simGame(home, away, l.players, l.coaches, Rng.fromSeed(5000 + s)).box.find((q) => q.playerId === id)!.pts
+      return pts / 250
+    }
+    const none = ppg({ held: {} })
+    const gold = ppg({ held: { deadeye: 3, catchShoot: 3, agent3: 3, midMaestro: 3, spaceCreator: 3, greenMachine: 3, clutchShooter: 3, blinders: 3 } })
+    expect(gold - none).toBeGreaterThan(2.5)
+  })
+})

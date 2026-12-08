@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('a6642656') // re-recorded for play-style balance: usage on stored ratings, three-level scorer credit, style zones (was 06ed1b26, shot selection)
+    expect(hash).toBe('ff2b8786') // re-recorded for stronger scoring badges + badge usage, recalibrated bases (was a6642656, play-style balance)
   })
 })
