@@ -1,5 +1,6 @@
 import type { WatchCapture } from '../engine/season/advance'
 import type { MomentAnswer, MomentPrompt } from '../engine/sim/moments'
+import type { PendingGame } from '../engine/career/types'
 import type { Game, League } from '../engine/types'
 
 export type SimCommand =
@@ -14,8 +15,20 @@ export type SimCommand =
   | { type: 'careerAnswer'; answer: MomentAnswer; watch?: boolean }
   /** MyCareer: runs the whole offseason (stops if he owes a contract decision). */
   | { type: 'careerOffseason'; stopAtReady?: boolean }
-export interface SimRequest { id: number; cmd: SimCommand; league: League }
-export type SimResponse = { id: number; league: League; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null } | { id: number; error: string }
+/**
+ * `heldKey` (instead of `league`): answer a moment on the paused league the worker still holds from its last reply,
+ * so the ~MBs of league don't travel again for every answer.
+ */
+export interface SimRequest { id: number; cmd: SimCommand; league?: League; heldKey?: number }
+/**
+ * A paused MyCareer game comes back as `held` instead of `league`: the worker keeps that league, and it differs from
+ * the one sent only in `career.pending`. Every other reply carries `league`.
+ */
+export interface SimReply { league?: League; held?: { key: number; pending: PendingGame | null }; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null }
+/** `stale`: the worker no longer holds the league a `heldKey` named (send it in full again). */
+export type SimResponse =
+  | ({ id: number } & SimReply)
+  | { id: number; error: string; stale?: boolean }
 
 /**
  * Only the step-by-step sims roll pop-up events: one day, "sim to next event" and watching a game. Sim week, sim to

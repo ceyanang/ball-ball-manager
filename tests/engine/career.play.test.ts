@@ -146,4 +146,27 @@ describe('careerPlayDay', () => {
     }
     expect(checked).toBeGreaterThan(0)
   })
+  it('watching asks the same moments and ends in the same league as playing without the broadcast', () => {
+    let l = active(14)
+    let compared = 0
+    for (let i = 0; i < 30 && compared < 2; i++) {
+      l = toGameDay(l)
+      let a = careerPlayDay(l, 'play')
+      let b = careerPlayDay(l, 'play', undefined, { watch: true })
+      let n = 0
+      while (a.kind === 'moment') {
+        expect(b.kind).toBe('moment')
+        if (b.kind !== 'moment') break
+        expect(b.prompt).toEqual(a.prompt)
+        const ans = a.prompt.options[n++ % a.prompt.options.length].answer
+        a = careerPlayDay(a.league, 'play', ans)
+        b = careerPlayDay(b.league, 'play', ans, { watch: true })
+      }
+      expect(b.kind).toBe('done')
+      expect(b.league).toEqual(a.league)
+      if (n > 0) compared++
+      l = a.league
+    }
+    expect(compared).toBeGreaterThan(0)
+  })
 })

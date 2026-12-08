@@ -1074,11 +1074,14 @@ function simGameRaw(
           if (!ans) {
             if (!cm.auto) {
               const per = Math.max(1, Math.round((2 * poss48 * QUARTER_MIN) / 48))
-              throw new MomentPause({
+              const prompt = {
                 index: idx, period: periodNo, clock: Math.round(Math.max(0, 1 - possInPeriod / per) * QUARTER_MIN * 60),
                 score: { home: score.home, away: score.away }, situation: { id: sit.id, name: sit.name, scene: sit.scene },
                 options, clutch, rival: !!mods?.volatility,
-              })
+              }
+              // Previewing: note the moment and play on with the best-looking option (identical up to here).
+              if (!cm.onPrompt) throw new MomentPause(prompt)
+              cm.onPrompt(prompt)
             }
             ans = cands.reduce((a, b) => (b.v > a.v ? b : a)).opt.answer
           }

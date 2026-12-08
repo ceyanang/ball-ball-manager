@@ -2,7 +2,7 @@ import { playPendingAllStar, selectAllStars } from '../allstar/allstar'
 import { progressTick } from '../player/progress'
 import { Rng } from '../rng'
 import { simGame } from '../sim/game'
-import { DEFAULT_MOMENT_RATE, momentOutcome, type MomentPlay } from '../sim/moments'
+import { DEFAULT_MOMENT_RATE, momentOutcome, type MomentPlay, type MomentPrompt } from '../sim/moments'
 import { awardGameSp } from '../career/training'
 import { careerCoachRotation, recordTrustGame } from '../career/trust'
 import { rollSuddenMove } from '../career/contracts'
@@ -31,22 +31,32 @@ const PROGRESS_EVERY = 10
 /** `moments`: MyCareer only — the log position of each of his moments, by moment index. */
 /** `plays`: MyCareer only — what each moment turned into (his choice, the shooter, the zone), by moment index. */
 export interface WatchCapture { gameId: string; log: PlayEvent[]; moments?: number[]; plays?: MomentPlay[] }
-export interface Capture { teamId: string; out: WatchCapture | null }
+/**
+ * `preview` (MyCareer, watching): his first unanswered moment is noted in `preview.prompt` instead of pausing, the
+ * game plays on with the best-looking picks, and the day stops right after his game (`PreviewStop`).
+ */
+export interface Capture { teamId: string; out: WatchCapture | null; preview?: { prompt: MomentPrompt | null } }
+
+/** Thrown by `stepDay` once a previewed game (see `Capture.preview`) has reached a moment and finished. */
+export class PreviewStop extends Error {
+  constructor() { super('PreviewStop'); this.name = 'PreviewStop' }
+}
 
 /** MyCareer: the followed player's moment settings for `g` (his team plays, he is signed); undefined in every other game. */
-function careerMods(league: League, g: Game, mods: GameMods | undefined, auto: boolean): GameMods | undefined {
+function careerMods(league: League, g: Game, mods: GameMods | undefined, auto: boolean, preview?: Capture['preview']): GameMods | undefined {
   const c = league.career
   if (!c || c.status !== 'active') return mods
   const p = league.players[c.playerId]
   if (!p || !p.teamId || (g.homeId !== p.teamId && g.awayId !== p.teamId)) return mods
   const answers = c.pending?.gameId === g.id ? c.pending.answers : []
   const base: GameMods = mods ?? { shooting: {}, defense: {}, energy: {}, sit: [], chemistry: {} }
-  return { ...base, career: { playerId: p.id, rate: DEFAULT_MOMENT_RATE, answers, auto, playoffs: g.playoff !== null } }
+  const onPrompt = preview && ((prompt: MomentPrompt) => { preview.prompt ??= prompt })
+  return { ...base, career: { playerId: p.id, rate: DEFAULT_MOMENT_RATE, answers, auto, playoffs: g.playoff !== null, ...(onPrompt && { onPrompt }) } }
 }
 
 function playGame(league: League, g: Game, rng: Rng, capture?: Capture, careerAuto = true): void {
   let log: PlayEvent[] | undefined = capture && (g.homeId === capture.teamId || g.awayId === capture.teamId) ? [] : undefined
-  const mods = careerMods(league, g, buildMods(league, g), careerAuto)
+  const mods = careerMods(league, g, buildMods(league, g), careerAuto, capture?.preview)
   // A game he plays by hand always keeps a log, so the moments that went his way can pay out skill points.
   const ownLog = !log && !!mods?.career && !careerAuto
   if (ownLog) log = []
@@ -93,6 +103,7 @@ function playGame(league: League, g: Game, rng: Rng, capture?: Capture, careerAu
     if (homeWon) { hc.wins++; ac.losses++ } else { hc.losses++; ac.wins++ }
   }
   afterGame(league, g)
+  if (mods?.career && capture?.preview?.prompt) throw new PreviewStop()
 }
 
 /**

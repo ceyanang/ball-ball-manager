@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createLeague } from '../../src/engine/league/create'
+import { BUILD_TEMPLATES } from '../../src/engine/career/build'
+import { createCareerLeague } from '../../src/engine/career/create'
+import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../src/engine/career/draftNight'
+import { careerPlayDay } from '../../src/engine/career/play'
+import { Rng } from '../../src/engine/rng'
+import { createHandler } from '../../src/worker/handler'
+import type { SimRequest } from '../../src/worker/protocol'
 
 describe('worker client', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -32,5 +39,38 @@ describe('worker client', () => {
     vi.resetModules()
     const { runWatch } = await import('../../src/worker/client')
     await expect(runWatch(l)).resolves.toEqual({ league: l, watch })
+  })
+  it('MyCareer moments: answers name the held league, and the game ends exactly as the engine plays it', async () => {
+    const t = BUILD_TEMPLATES[0]
+    let l = createCareerLeague({ seed: 12, name: 'P', build: { max: t.max, pos: t.pos, first: 'A', last: 'B', heightIn: 76 } })
+    pickPrompts(l).forEach((p, i) => answerDraftPrompt(l, p.id, i % p.choices.length))
+    resolveCareerDraft(l, new Rng(l.rng))
+    const opts = { stopOnOffer: true, pauseForEvents: true, watch: true }
+    for (let i = 0; i < 80 && careerPlayDay(l, 'play', undefined, opts).kind !== 'moment'; i++) l = careerPlayDay(l, 'sim').league
+    const sent: SimRequest[] = []
+    class LoopbackWorker {
+      handle = createHandler((fn) => setTimeout(fn))
+      onmessage: ((e: unknown) => void) | null = null
+      postMessage(m: SimRequest) { sent.push(m); const copy = structuredClone(m); setTimeout(() => this.onmessage?.({ data: structuredClone(this.handle(copy)) })) }
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', LoopbackWorker)
+    vi.resetModules()
+    const { runCareerWatch } = await import('../../src/worker/client')
+    let ref = careerPlayDay(l, 'play', undefined, opts)
+    let r = await runCareerWatch(l, { mode: 'play' })
+    let n = 0
+    while (ref.kind === 'moment') {
+      expect(r.moment).toEqual(ref.prompt)
+      expect(r.league).toEqual(ref.league)
+      const answer = ref.prompt.options[0].answer
+      ref = careerPlayDay(ref.league, 'play', answer, opts)
+      r = await runCareerWatch(r.league, { answer })
+      n++
+    }
+    expect(r.moment).toBeNull()
+    expect(r.league).toEqual(ref.league)
+    expect(sent.length).toBe(n + 1)
+    expect(sent.slice(1).every((m) => m.league === undefined && m.heldKey !== undefined)).toBe(true)
   })
 })

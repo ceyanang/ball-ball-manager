@@ -1,12 +1,14 @@
 import type { WatchCapture } from '../engine/season/advance'
 import type { MomentAnswer, MomentPrompt } from '../engine/sim/moments'
 import type { Game, League } from '../engine/types'
-import type { SimCommand, SimResponse } from './protocol'
+import type { SimCommand, SimRequest, SimResponse } from './protocol'
 
 let worker: Worker | null = null
 let nextId = 1
 type Reply = { league: League; watch: WatchCapture | null; moment: MomentPrompt | null; preview: Game | null }
-const pending = new Map<number, { resolve: (r: Reply) => void; reject: (e: Error) => void }>()
+const pending = new Map<number, { resolve: (r: SimResponse) => void; reject: (e: Error) => void }>()
+/** The paused MyCareer league the worker kept from its last reply (see `SimReply.held`): answers name it by key. */
+let held: { key: number; league: League } | null = null
 
 function getWorker(): Worker {
   if (worker) return worker
@@ -15,12 +17,12 @@ function getWorker(): Worker {
     const p = pending.get(e.data.id)
     if (!p) return
     pending.delete(e.data.id)
-    if ('error' in e.data) p.reject(new Error(e.data.error))
-    else p.resolve({ league: e.data.league, watch: e.data.watch ?? null, moment: e.data.moment ?? null, preview: e.data.preview ?? null })
+    p.resolve(e.data)
   }
   const fail = (msg: string) => {
     for (const p of pending.values()) p.reject(new Error(msg))
     pending.clear()
+    held = null
     worker?.terminate()
     worker = null
   }
@@ -29,12 +31,27 @@ function getWorker(): Worker {
   return worker
 }
 
-function request(league: League, cmd: SimCommand): Promise<Reply> {
-  const id = nextId++
+function post(msg: SimRequest): Promise<SimResponse> {
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject })
-    getWorker().postMessage({ id, cmd, league })
+    pending.set(msg.id, { resolve, reject })
+    getWorker().postMessage(msg)
   })
+}
+
+async function request(league: League, cmd: SimCommand): Promise<Reply> {
+  // The worker already holds this exact league (a paused game): name it instead of copying it over again.
+  const h = held && held.league === league ? held : null
+  held = null
+  let res = await post(h ? { id: nextId++, cmd, heldKey: h.key } : { id: nextId++, cmd, league })
+  if ('error' in res && res.stale) res = await post({ id: nextId++, cmd, league })
+  if ('error' in res) throw new Error(res.error)
+  let next: League
+  if (res.held) {
+    // Only his answers so far changed: rebuild the league here instead of receiving it whole.
+    next = { ...league, career: league.career && { ...league.career, pending: res.held.pending } }
+    held = { key: res.held.key, league: next }
+  } else next = res.league!
+  return { league: next, watch: res.watch ?? null, moment: res.moment ?? null, preview: res.preview ?? null }
 }
 
 export function runSim(league: League, cmd: SimCommand): Promise<League> {

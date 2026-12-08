@@ -1,4 +1,4 @@
-import { stepDay, type Capture, type WatchCapture } from '../season/advance'
+import { PreviewStop, stepDay, type Capture, type WatchCapture } from '../season/advance'
 import { Rng } from '../rng'
 import { MomentPause, type MomentAnswer, type MomentPrompt } from '../sim/moments'
 import type { Game, League } from '../types'
@@ -47,17 +47,26 @@ export function careerPlayDay(l: League, mode: 'play' | 'sim', answer?: MomentAn
   c!.pending = pend
 
   const attempt = structuredClone(base)
+  if (opts.watch) {
+    // One run gives both: his next unanswered moment (noted, not paused on) and the game played out past it with the
+    // best-looking picks — exact up to that moment. The rest of the day only runs once every moment is answered.
+    const cap: Capture = { teamId: base.userTeamId, out: null, preview: { prompt: null } }
+    try {
+      stepDay(attempt, new Rng(attempt.rng), cap, opts.pauseForEvents, false)
+    } catch (e) {
+      if (!(e instanceof PreviewStop)) throw e
+    }
+    const prompt = cap.preview!.prompt
+    if (prompt) return { kind: 'moment', league: base, prompt, watch: cap.out, preview: attempt.games.find((g) => g.id === game!.id) }
+    if (attempt.career) attempt.career.pending = null
+    return { kind: 'done', league: attempt, watch: cap.out }
+  }
   const cap = capture()
   try {
     stepDay(attempt, new Rng(attempt.rng), cap, opts.pauseForEvents, false)
   } catch (e) {
     if (!(e instanceof MomentPause)) throw e
-    if (!opts.watch) return { kind: 'moment', league: base, prompt: e.prompt }
-    // Same day, same seed, answers so far locked in, the rest auto-picked: identical up to this moment.
-    const preview = structuredClone(base)
-    const pc = capture()!
-    stepDay(preview, new Rng(preview.rng), pc, opts.pauseForEvents, true)
-    return { kind: 'moment', league: base, prompt: e.prompt, watch: pc.out, preview: preview.games.find((g) => g.id === game!.id) }
+    return { kind: 'moment', league: base, prompt: e.prompt }
   }
   if (attempt.career) attempt.career.pending = null
   return { kind: 'done', league: attempt, ...(cap && { watch: cap.out }) }

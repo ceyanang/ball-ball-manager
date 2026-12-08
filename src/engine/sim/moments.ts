@@ -41,6 +41,11 @@ export interface CareerMods {
   /** Never pause: take the best-looking option at every moment (a simmed game). */
   auto: boolean
   playoffs?: boolean
+  /**
+   * Instead of pausing on a moment with no answer, report it and take the best-looking option (as `auto` would):
+   * one run gives both the prompt and a preview of the rest of the game that is exact up to that moment.
+   */
+  onPrompt?: (prompt: MomentPrompt) => void
   /** Watching: filled with the play-log position of each moment (by index), so a replay can pause right there. */
   marks?: number[]
   /** Watching: filled with what he chose at each moment (by index) and the shot that came of it, for the result call. */
