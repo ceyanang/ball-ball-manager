@@ -37,9 +37,13 @@ const name = (l: League, id: string) => pname(l.players[id])
 
 /** A team's current run of wins (positive) or losses (negative) this season. */
 export function streakOf(l: League, teamId: string, playoffs = false): number {
-  const games = l.games
-    .filter((g) => g.season === l.season && g.result && (g.playoff !== null) === playoffs && (g.homeId === teamId || g.awayId === teamId))
-    .sort((a, b) => b.day - a.day)
+  const games: Game[] = []
+  const all = l.games
+  for (let i = 0; i < all.length; i++) {
+    const g = all[i]
+    if (g.season === l.season && g.result && (g.playoff !== null) === playoffs && (g.homeId === teamId || g.awayId === teamId)) games.push(g)
+  }
+  games.sort((a, b) => b.day - a.day)
   let n = 0
   for (const g of games) {
     const won = (g.homeId === teamId) === g.result!.homeScore > g.result!.awayScore

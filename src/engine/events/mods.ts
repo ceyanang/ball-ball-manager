@@ -1,6 +1,7 @@
 import { STARTERS } from '../constants'
 import { isRivalGame } from '../rivals/rivalry'
 import { tenureMap, tiltFor } from '../rivals/tilt'
+import { teamPlayers } from '../gm/cap'
 import { clamp } from '../stories/state'
 import type { CareerMods } from '../sim/moments'
 import type { Game, League } from '../types'
@@ -31,7 +32,7 @@ function rivalVolatility(l: League, g: Game): Record<string, number> {
   const out: Record<string, number> = {}
   for (const teamId of [g.homeId, g.awayId]) {
     const tenure = tenureMap(l, teamId)
-    for (const p of Object.values(l.players)) if (p.teamId === teamId && !p.retired) out[p.id] = tiltFor(l, p, tenure)
+    for (const p of teamPlayers(l, teamId)) out[p.id] = tiltFor(l, p, tenure)
   }
   return out
 }
@@ -41,7 +42,7 @@ export function buildMods(l: League, g: Game): GameMods | undefined {
   const volatility = isRivalGame(l, g) ? rivalVolatility(l, g) : undefined
   if (!isUserGame(l, g)) return volatility ? { shooting: {}, defense: {}, energy: {}, sit: [], chemistry: {}, volatility } : undefined
   const me = l.userTeamId
-  const roster = Object.values(l.players).filter((p) => p.teamId === me && !p.retired)
+  const roster = teamPlayers(l, me)
   const mods: GameMods = { shooting: {}, defense: {}, energy: {}, sit: [], chemistry: {} }
   const add = (rec: Record<string, number>, id: string, v: number) => { rec[id] = (rec[id] ?? 0) + v }
   const rests: string[] = []
