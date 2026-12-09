@@ -7,6 +7,7 @@ import { AwardChips } from '../components/AwardChips'
 import { playerAwards } from '../../engine/stories/awards'
 import { JerseyRafters } from '../components/JerseyRafters'
 import { TeamBadge } from '../components/TeamBadge'
+import { primePortrait } from '../../engine/stories/primePortrait'
 import { Face } from '../face/Face'
 import { useStore } from '../store'
 import { fullName, hasBox, teamFull } from '../util'
@@ -183,12 +184,13 @@ function HallOfFame({ league }: { league: League }) {
       {hof.map((h, i) => {
         const p = league.players[h.playerId]
         if (!p) return null
-        const lastTeam = [...Object.values(league.statLines)].filter((s) => s.playerId === p.id).sort((a, b) => b.season - a.season)[0]?.teamId
-        const colors = lastTeam ? league.teams[lastTeam].colors : { primary: '#5b6378', secondary: '#fff' }
+        const prime = primePortrait(league, p.id)
+        const team = prime?.teamId ? league.teams[prime.teamId] : null
+        const colors = team ? team.colors : { primary: '#5b6378', secondary: '#fff' }
         return (
           <div key={h.playerId} className="hof-card">
             <Link to={`/player/${p.id}`} className="hof-card-link">
-              <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={72} title={fullName(p)} />
+              <Face seed={p.faceSeed} age={prime?.age ?? p.age} look={p.face} colors={colors} jersey={prime?.jersey} size={72} title={`${fullName(p)} in his prime`} />
               <div className="award-winner">{sort === 'rank' && <span className="muted">#{i + 1} </span>}{fullName(p)}{h.playerId === goatId && <span title="GOAT: highest Hall of Fame score"> 🐐</span>}</div>
               <div className="muted">{p.pos} · inducted S{h.season} · score {h.score}</div>
             </Link>
