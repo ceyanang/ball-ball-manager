@@ -309,8 +309,14 @@ export function startNewSeason(l: League, rng: Rng): void {
   l.faOffers = []
   aiTrimRosters(l)
   aiFillRosters(l)
-  // Keep full box scores for this season and last; older seasons keep their stat lines and results only.
-  for (const g of l.games) if (g.result && g.season < l.season - 1 && g.result.box.length) g.result.box = []
+  // Box scores are the bulk of a save. Last season keeps only its playoff games and the user's own; older seasons keep
+  // their stat lines and results only. (Nothing in the sim reads an old box score; a missing one just hides its link.)
+  for (const g of l.games) {
+    if (!g.result?.box.length || g.season >= l.season) continue
+    if (g.season < l.season - 1 || (g.playoff === null && g.homeId !== l.userTeamId && g.awayId !== l.userTeamId)) g.result.box = []
+  }
+  // The pop-up "player progressed" feed on Home only shows the current season.
+  l.progress = l.progress.filter((e) => e.season >= l.season)
   const teams = Object.values(l.teams)
   const games = generateSchedule(teams, l.season, rng)
   l.games.push(...games)

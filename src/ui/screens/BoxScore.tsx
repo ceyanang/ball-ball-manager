@@ -139,7 +139,7 @@ export function BoxScore() {
           <TeamBox league={league} team={away} lines={r.box.filter((b) => b.teamId === away.id)} rosterIds={roster(away)} compact={compact} onToggleCompact={setCompact} def={def} teamD={teamDrtg([r], away.id)} />
           <TeamBox league={league} team={home} lines={r.box.filter((b) => b.teamId === home.id)} rosterIds={roster(home)} compact={compact} onToggleCompact={setCompact} def={def} teamD={teamDrtg([r], home.id)} />
         </>
-      ) : <p className="muted">Full box scores are kept for this season and last; this one has been archived.</p>}
+      ) : <p className="muted">Full box scores are kept for this season; last season keeps only its playoff games and your own. This one has been archived.</p>}
     </div>
   )
 }
