@@ -1,4 +1,5 @@
-import type { BoxLine, Game, League } from '../types'
+import type { BoxLine, Game, League, StatLine } from '../types'
+import { mvpScore } from './awards'
 import { isRookie } from './highlights'
 import { gameScore } from './sentiment'
 
@@ -15,10 +16,7 @@ export interface LadderRow {
 }
 export interface Ladder { kind: LadderKind; day: number; games: number; rows: LadderRow[] }
 
-interface Tot { teamId: string; gp: number; gs: number; pts: number; reb: number; ast: number; box: Pick<BoxLine, 'pts' | 'fgm' | 'fga' | 'fta' | 'ftm' | 'oreb' | 'dreb' | 'stl' | 'ast' | 'blk' | 'pf' | 'tov'> }
-
-/** Same formula as the season MVP / ROY (`awards.ts`), so the ladder leader on the last day is the real winner. */
-const score = (gsPg: number, avail: number, pct: number) => gsPg * avail + pct * 8
+interface Tot { teamId: string; gp: number; gs: number; pts: number; reb: number; ast: number; min: number; dfga: number; dfgm: number; box: Pick<BoxLine, 'pts' | 'fgm' | 'fga' | 'fta' | 'ftm' | 'oreb' | 'dreb' | 'stl' | 'ast' | 'blk' | 'pf' | 'tov'> }
 
 /** The last regular-season day with a result this season. */
 export function ladderDay(l: League): number {
@@ -43,9 +41,9 @@ export function ladderAt(l: League, kind: LadderKind, day: number, limit = 10): 
     for (const b of r.box) {
       if (b.min <= 0) continue
       let t = tot.get(b.playerId)
-      if (!t) { t = { teamId: b.teamId, gp: 0, gs: 0, pts: 0, reb: 0, ast: 0, box: { pts: 0, fgm: 0, fga: 0, fta: 0, ftm: 0, oreb: 0, dreb: 0, stl: 0, ast: 0, blk: 0, pf: 0, tov: 0 } }; tot.set(b.playerId, t) }
+      if (!t) { t = { teamId: b.teamId, gp: 0, gs: 0, pts: 0, reb: 0, ast: 0, min: 0, dfga: 0, dfgm: 0, box: { pts: 0, fgm: 0, fga: 0, fta: 0, ftm: 0, oreb: 0, dreb: 0, stl: 0, ast: 0, blk: 0, pf: 0, tov: 0 } }; tot.set(b.playerId, t) }
       t.teamId = b.teamId
-      t.gp++; t.pts += b.pts; t.reb += b.oreb + b.dreb; t.ast += b.ast
+      t.gp++; t.pts += b.pts; t.reb += b.oreb + b.dreb; t.ast += b.ast; t.min += b.min; t.dfga += b.dfga ?? 0; t.dfgm += b.dfgm ?? 0
       for (const k of Object.keys(t.box) as (keyof Tot['box'])[]) t.box[k] += b[k]
     }
   }
@@ -57,7 +55,9 @@ export function ladderAt(l: League, kind: LadderKind, day: number, limit = 10): 
     if (!p || t.gp < minGp) continue
     if (kind === 'rookie' && !isRookie(l, p, season)) continue
     const pct = (wins[t.teamId] ?? 0) / Math.max(1, played[t.teamId] ?? 0)
-    const s = score(gameScore(t.box) / t.gp, Math.min(1, t.gp / (0.85 * teamGames)), pct)
+    // The season MVP / ROY formula itself (`awards.ts`), so the ladder leader on the last day is the real winner.
+    const line = { ...t.box, gp: t.gp, min: t.min, dfga: t.dfga, dfgm: t.dfgm } as unknown as StatLine
+    const s = mvpScore({ p, s: line, teamId: t.teamId, gsPg: gameScore(t.box) / t.gp, avail: Math.min(1, t.gp / (0.85 * teamGames)), pct })
     const rec = `${wins[t.teamId] ?? 0}-${(played[t.teamId] ?? 0) - (wins[t.teamId] ?? 0)}`
     rows.push({ playerId: id, teamId: t.teamId, score: s, line: `${(t.pts / t.gp).toFixed(1)} pts · ${(t.reb / t.gp).toFixed(1)} reb · ${(t.ast / t.gp).toFixed(1)} ast · team ${rec}` })
   }
