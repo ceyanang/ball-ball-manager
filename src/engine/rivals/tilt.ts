@@ -2,21 +2,26 @@ import { memo } from '../gm/cache'
 import { Rng } from '../rng'
 import type { League, Player } from '../types'
 
-/** Completed seasons (before this one) each player has appeared for `teamId`, in one pass over the stat lines. */
+/** Completed seasons (before this one) each player has appeared for `teamId`, from one pass over the stat lines for every team. */
 export function tenureMap(l: League, teamId: string): Map<string, number> {
   // Only finished seasons count and they never change, so one result per team serves the whole season.
-  return memo(l, `tenure:${teamId}`, `${l.season}|${l.history.length}`, () => tenureMapRaw(l, teamId))
+  const all = memo(l, 'tenure:all', `${l.season}|${l.history.length}`, () => tenureMaps(l))
+  return all.get(teamId) ?? EMPTY_TENURE
 }
 
-function tenureMapRaw(l: League, teamId: string): Map<string, number> {
-  const seen = new Map<string, Set<number>>()
+const EMPTY_TENURE: Map<string, number> = new Map()
+
+function tenureMaps(l: League): Map<string, Map<string, number>> {
+  const seen = new Map<string, Map<string, Set<number>>>()
   for (const s of Object.values(l.statLines)) {
-    if (s.teamId !== teamId || s.playoffs || s.gp <= 0 || s.season >= l.season) continue
-    let set = seen.get(s.playerId)
-    if (!set) seen.set(s.playerId, (set = new Set()))
+    if (s.playoffs || s.gp <= 0 || s.season >= l.season) continue
+    let byPlayer = seen.get(s.teamId)
+    if (!byPlayer) seen.set(s.teamId, (byPlayer = new Map()))
+    let set = byPlayer.get(s.playerId)
+    if (!set) byPlayer.set(s.playerId, (set = new Set()))
     set.add(s.season)
   }
-  return new Map([...seen].map(([id, set]) => [id, set.size]))
+  return new Map([...seen].map(([teamId, byPlayer]) => [teamId, new Map([...byPlayer].map(([id, set]) => [id, set.size] as [string, number]))]))
 }
 
 /** Vets (3+ seasons with the team) burst in rival games (+1); rookies and new arrivals struggle (−1). A founding league has no tenure yet (0). */

@@ -39,7 +39,10 @@ const name = (l: League, id: string) => pname(l.players[id])
 export function streakOf(l: League, teamId: string, playoffs = false): number {
   const games: Game[] = []
   const all = l.games
-  for (let i = 0; i < all.length; i++) {
+  // Games are appended season by season (a season's playoffs join before the next season's schedule), so older seasons sit up front.
+  let from = all.length
+  while (from > 0 && all[from - 1].season >= l.season) from--
+  for (let i = from; i < all.length; i++) {
     const g = all[i]
     if (g.season === l.season && g.result && (g.playoff !== null) === playoffs && (g.homeId === teamId || g.awayId === teamId)) games.push(g)
   }

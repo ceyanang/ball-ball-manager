@@ -10,7 +10,7 @@ import { derivedFor } from '../career/careerOvr'
 import { applyHabits, boostedRatings, smartIqOf } from '../player/playStyle'
 import { courtSlots, gameLineup, lineupPenalties, minutesTargets, SLOTS, slotFit } from './rotation'
 import { assignMatchups, helpFor, helpNeighbours } from './matchups'
-import { chooseSubs, isBlowout, returnStarterSwaps, SUB } from './subs'
+import { chooseSubs, isBlowout, returnStarterSwaps, SUB, type SubInput } from './subs'
 import { MomentPause, lookFor, momentTriggers, type MomentOption } from './moments'
 import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situations'
 import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
@@ -273,7 +273,29 @@ interface Ctx {
   dnp?: string[]
   quarters: number[]
   syn: LineupSynergy
+  /** Badge sums over the floor five (refreshed with the lineup): rebound chaser / boxout beast / interceptor / anchor / off-ball pest / rim protector. */
+  sRebCh: number
+  sBoxout: number
+  sIntercept: number
+  sAnchor: number
+  sOffBallPest: number
+  sRimProt: number
+  /** Any floor player holds a Dimer / Floor General / Post Playmaker effect (otherwise the teammate loop adds exactly 0). */
+  teamFx: boolean
 }
+
+/** A defence's live ratings per floor player, shared by every shot until the lineup, energy or quarter form changes. */
+interface DefView {
+  stamp: number
+  per: number[]
+  int: number[]
+  iq: number[]
+  perD: number
+  intD: number
+  anchor: number
+  helpCover: number
+}
+const newDefView = (): DefView => ({ stamp: -1, per: [], int: [], iq: [], perD: 0, intD: 0, anchor: 0, helpCover: 0 })
 
 /**
  * Badge tally (and the badges that read the same situations): a contest at or above `tight` (perimeter rating on
@@ -288,12 +310,129 @@ export const BADGE = { rebEdge: 0.03, rimBlock: 0.4, pickPocketShare: 10 }
 const SIDES: readonly Side[] = ['home', 'away']
 const ZONES: ShotZone[] = ['layup', 'driveDunk', 'standDunk', 'close', 'post', 'mid', 'three']
 
+/** Everything the sim reads about one player for a game (ratings `r` are his in-game ones: stored plus his style boost). */
+function buildProf(p: Player, r: Ratings): PlayerSim {
+  const arch = derivedFor('arch', p, () => generatePlayerArchetype(p))
+  // Play style habits ride on top of the archetype (archetype detection still reads stored ratings).
+  const style = applyHabits(arch.tendencies, p.playStyle)
+  const t = style.t
+  const rimThreat = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
+  const postThreat = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
+  // A scorer is judged only on how well he scores: his best skill and his two best together. Dribbling and shot IQ
+  // are not requirements (a dominant big has neither), so a true 99 finisher gets the same go-to usage as a 99 shooter.
+  // Judged on his stored ratings: a style's in-game boost makes him shoot better, but how often he is the go-to
+  // option is the style's `usageMult` alone (otherwise Offense's shooting boost doubled as a usage boost).
+  const scoring = scoringOf(p.ratings)
+  const iqTilt = (r.shotIQ - K.pivot) * 0.004
+  const star = starOf(scoring)
+
+  // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post
+  const wLayup = Math.max(1, r.layup * 0.65 + r.speedWithBall * 0.2 + r.agility * 0.15 - 24) * 0.52
+  const wDriveDunk = Math.max(0.5, r.drivingDunk * 0.72 + r.vertical * 0.18 + r.speedWithBall * 0.1 - 36) * 0.34
+  const wStandDunk = Math.max(0.5, r.standingDunk * 0.75 + r.strength * 0.15 + r.hands * 0.1 - 40) * 0.3
+  const wClose = Math.max(1, r.closeShot * 0.8 + r.hands * 0.2 - 26) * 0.4
+  const wPost = Math.max(0.4, r.postControl * 0.48 + r.strength * 0.22 + Math.max(r.postHook, r.postFade) * 0.3 - 44) * 0.32
+  // Higher shotIQ curbs forced mid-range jumpers and low-skill 3PA chucking
+  const wMid = Math.max(1, r.midRangeShot - 30) * 0.5 * Math.max(0.6, 1 - iqTilt * (r.midRangeShot < 72 ? 1.2 : 0.4))
+    * shotComfort(r.midRangeShot, SHOT.midComfort) * insideOut(rimThreat, postThreat, r.midRangeShot, SHOT.midLean)
+  const wThree = Math.max(1, r.threePointShot - 32) * K.threeVol * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
+    * shotComfort(r.threePointShot, SHOT.threeComfort) * insideOut(rimThreat, postThreat, r.threePointShot, SHOT.threeLean)
+    * (SHOT.threePos[p.pos] + (1 - SHOT.threePos[p.pos]) * shotComfort(r.threePointShot, SHOT.posShooter)) * SHOT.vol
+  const zm = t.zoneMult
+
+  return {
+    usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
+    handlerW: Math.pow(scoring / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
+    rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
+    rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
+    stealW: ((0.64 * r.steal + 0.22 * r.passPerception + 0.14 * r.helpDefenseIQ) ** 2) * t.stealMult,
+    blockW: ((0.76 * r.block + 0.24 * r.vertical) ** 3) * t.blockMult,
+    passerW: ((0.5 * r.passVision + 0.3 * r.passIQ + 0.2 * r.passAccuracy) ** 5.5) * t.passerMult,
+    shotZoneW: [
+      wLayup * zm[0],
+      wDriveDunk * zm[1],
+      wStandDunk * zm[2],
+      wClose * zm[3],
+      wPost * zm[4],
+      wMid * zm[5],
+      wThree * zm[6],
+    ],
+    tendZone: zm,
+    offSpread: 0.11 * (1 - (r.offensiveConsistency - 25) / 80),
+    defSpread: 6.5 * (1 - (r.defensiveConsistency - 25) / 80),
+    paceSkill: r.speed * 0.5 + r.agility * 0.3 + r.speedWithBall * 0.1 + r.hustle * 0.1 + style.paceDelta,
+    foulDrawMult: t.foulDrawMult * (1 + K.starWhistle * star),
+    tovDelta: t.tovDelta,
+    assistShareDelta: t.assistShareDelta,
+    isSlasherOrForce:
+      arch.baseRole === 'Slasher' ||
+      arch.baseRole === 'Slashing Playmaker' ||
+      arch.baseRole === 'Interior Force' ||
+      arch.baseRole === 'Paint Beast' ||
+      arch.baseRole === 'Glass-Cleaning Finisher',
+    isShooterRole:
+      arch.baseRole === 'Sharpshooter' ||
+      arch.baseRole === '3&D Wing' ||
+      arch.baseRole === 'Stretch Four' ||
+      arch.baseRole === 'Stretch Five' ||
+      arch.pillars.shooting >= 82,
+    isLobFinisher:
+      r.hands >= 78 &&
+      (arch.baseRole === 'Paint Beast' ||
+        arch.baseRole === 'Glass-Cleaning Finisher' ||
+        arch.baseRole === 'Interior Force' ||
+        arch.baseRole === 'Slasher' ||
+        Math.max(r.standingDunk, r.drivingDunk) >= 82),
+    synShooter80: arch.pillars.shooting >= 80,
+    synNonShooter: r.threePointShot < 70,
+    synStretchBig:
+      (p.pos === 'PF' || p.pos === 'C') &&
+      (arch.baseRole === 'Stretch Four' ||
+        arch.baseRole === 'Stretch Five' ||
+        arch.modifiers.includes('Floor-Spacing') ||
+        arch.modifiers.includes('Inside-Out')),
+    synPlaymaker:
+      (arch.baseRole === 'Floor General' ||
+        arch.baseRole === 'Point Forward' ||
+        arch.baseRole === 'Playmaking Big' ||
+        arch.modifiers.includes('Diming')) &&
+      r.passVision >= 78,
+    synShooterTarget:
+      arch.baseRole === 'Sharpshooter' ||
+      arch.baseRole === '3&D Wing' ||
+      arch.baseRole === 'Stretch Four' ||
+      arch.baseRole === 'Stretch Five' ||
+      arch.pillars.shooting >= 82,
+    synLobTarget:
+      r.hands >= 78 &&
+      (arch.baseRole === 'Paint Beast' ||
+        arch.baseRole === 'Glass-Cleaning Finisher' ||
+        arch.baseRole === 'Interior Force' ||
+        arch.baseRole === 'Slasher' ||
+        Math.max(r.standingDunk, r.drivingDunk) >= 82),
+    synRimProtector:
+      (arch.baseRole === 'Rim Protector' && (r.block + r.helpDefenseIQ) / 2 >= 80) ||
+      (r.block + r.helpDefenseIQ) / 2 >= 84,
+    synWeakPerim: r.perimeterDefense < 72 || arch.pillars.perimeterDefense < 72,
+    synLockdown:
+      arch.baseRole === 'Perimeter Lockdown' ||
+      arch.baseRole === '3&D Wing' ||
+      arch.baseRole === 'Wing Stopper' ||
+      (arch.modifiers.includes('2-Way') && arch.pillars.perimeterDefense >= 82),
+  }
+}
+
 /**
  * The ratings the sim plays each rostered player at this game: stored ratings plus his play style's boost
  * (capped at 99). Smart scales from the smartest Smart player in that team's top-8 rotation, fixed for the game.
  * New objects only; stored ratings and OVR never see the boost.
  */
 export function effectiveRatings(home: Team, away: Team, players: Record<string, Player>): Record<string, Ratings> {
+  return effectiveRatingsKeyed(home, away, players, {})
+}
+
+/** `effectiveRatings`, also noting per player the (Smart IQ, Smart mate) pair his boost was built from (`key`: -1 = no Smart mate). */
+function effectiveRatingsKeyed(home: Team, away: Team, players: Record<string, Player>, key: Record<string, number>): Record<string, Ratings> {
   const eff: Record<string, Ratings> = {}
   for (const t of [home, away]) {
     const lu = gameLineup(t, players)
@@ -307,7 +446,17 @@ export function effectiveRatings(home: Team, away: Team, players: Record<string,
     }
     for (const id of [...t.rotation.starters, ...t.rotation.bench, ...t.rotation.inactive]) {
       const p = players[id]
-      if (p && !eff[id]) eff[id] = boostedRatings(p, smartIq, hasSmart)
+      if (p && !eff[id]) {
+        const k = hasSmart ? smartIq : -1
+        // His boosted ratings are fixed until his ratings move (which restarts the memo scope): remembered per player.
+        const c = derivedFor('eff', p, () => ({ k: NaN, r: null as Ratings | null }))
+        if (c.r === null || c.k !== k) {
+          c.r = boostedRatings(p, smartIq, hasSmart)
+          c.k = k
+        }
+        eff[id] = c.r
+        key[id] = k
+      }
     }
   }
   return eff
@@ -336,16 +485,18 @@ function simGameRaw(
     if (n < STARTERS) throw new Error(`${t.name} has fewer than ${STARTERS} players and cannot play a game (has ${n}).`)
   }
   const momentSeed = rng.state.s
-  const eff = effectiveRatings(home, away, players)
+  const effKey: Record<string, number> = {}
+  const eff = effectiveRatingsKeyed(home, away, players, effKey)
   const R = (id: string) => eff[id] ?? players[id].ratings
   /** Badge effects at each player's tier, read once per game (only ever change probabilities in this game). */
   const bfx = badgeEffects(players, [home, away].flatMap((t) => [...t.rotation.starters, ...t.rotation.bench, ...t.rotation.inactive]))
   const B = (id: string, b: BadgeId): number => bfx[id]?.[b] ?? 0
-  const sumB = (ids: string[], b: BadgeId) => { let v = 0; for (const id of ids) v += B(id, b); return v }
   const prof: Record<string, PlayerSim> = {}
   const box: Record<string, BoxLine> = {}
   /** Energy 0–100 and the hot streak (made minus missed shots, 0..5) per player. */
   const energy: Record<string, number> = {}
+  const drainBase: Record<string, number> = {}
+  const drainMod: Record<string, number> = {}
   const heat: Record<string, number> = {}
   /** Quarter-by-quarter consistency variance (refreshed each period from offensiveConsistency / defensiveConsistency). */
   const qOffMod: Record<string, number> = {}
@@ -447,116 +598,16 @@ function simGameRaw(
     const ids = [...lu.starters, ...lu.bench]
     for (const id of ids) {
       const p = players[id]
-      const r = R(id)
-      const arch = derivedFor('arch', p, () => generatePlayerArchetype(p))
-      // Play style habits ride on top of the archetype (archetype detection still reads stored ratings).
-      const style = applyHabits(arch.tendencies, p.playStyle)
-      const t = style.t
-      const rimThreat = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
-      const postThreat = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
-      // A scorer is judged only on how well he scores: his best skill and his two best together. Dribbling and shot IQ
-      // are not requirements (a dominant big has neither), so a true 99 finisher gets the same go-to usage as a 99 shooter.
-      // Judged on his stored ratings: a style's in-game boost makes him shoot better, but how often he is the go-to
-      // option is the style's `usageMult` alone (otherwise Offense's shooting boost doubled as a usage boost).
-      const scoring = scoringOf(players[id].ratings)
-      const iqTilt = (r.shotIQ - K.pivot) * 0.004
-      const star = starOf(scoring)
-
-      // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post
-      const wLayup = Math.max(1, r.layup * 0.65 + r.speedWithBall * 0.2 + r.agility * 0.15 - 24) * 0.52
-      const wDriveDunk = Math.max(0.5, r.drivingDunk * 0.72 + r.vertical * 0.18 + r.speedWithBall * 0.1 - 36) * 0.34
-      const wStandDunk = Math.max(0.5, r.standingDunk * 0.75 + r.strength * 0.15 + r.hands * 0.1 - 40) * 0.3
-      const wClose = Math.max(1, r.closeShot * 0.8 + r.hands * 0.2 - 26) * 0.4
-      const wPost = Math.max(0.4, r.postControl * 0.48 + r.strength * 0.22 + Math.max(r.postHook, r.postFade) * 0.3 - 44) * 0.32
-      // Higher shotIQ curbs forced mid-range jumpers and low-skill 3PA chucking
-      const wMid = Math.max(1, r.midRangeShot - 30) * 0.5 * Math.max(0.6, 1 - iqTilt * (r.midRangeShot < 72 ? 1.2 : 0.4))
-        * shotComfort(r.midRangeShot, SHOT.midComfort) * insideOut(rimThreat, postThreat, r.midRangeShot, SHOT.midLean)
-      const wThree = Math.max(1, r.threePointShot - 32) * K.threeVol * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
-        * shotComfort(r.threePointShot, SHOT.threeComfort) * insideOut(rimThreat, postThreat, r.threePointShot, SHOT.threeLean)
-        * (SHOT.threePos[p.pos] + (1 - SHOT.threePos[p.pos]) * shotComfort(r.threePointShot, SHOT.posShooter)) * SHOT.vol
-      const zm = t.zoneMult
-
-      prof[id] = {
-        usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
-        handlerW: Math.pow(scoring / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
-        rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
-        rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
-        stealW: ((0.64 * r.steal + 0.22 * r.passPerception + 0.14 * r.helpDefenseIQ) ** 2) * t.stealMult,
-        blockW: ((0.76 * r.block + 0.24 * r.vertical) ** 3) * t.blockMult,
-        passerW: ((0.5 * r.passVision + 0.3 * r.passIQ + 0.2 * r.passAccuracy) ** 5.5) * t.passerMult,
-        shotZoneW: [
-          wLayup * zm[0],
-          wDriveDunk * zm[1],
-          wStandDunk * zm[2],
-          wClose * zm[3],
-          wPost * zm[4],
-          wMid * zm[5],
-          wThree * zm[6],
-        ],
-        tendZone: zm,
-        offSpread: 0.11 * (1 - (r.offensiveConsistency - 25) / 80),
-        defSpread: 6.5 * (1 - (r.defensiveConsistency - 25) / 80),
-        paceSkill: r.speed * 0.5 + r.agility * 0.3 + r.speedWithBall * 0.1 + r.hustle * 0.1 + style.paceDelta,
-        foulDrawMult: t.foulDrawMult * (1 + K.starWhistle * star),
-        tovDelta: t.tovDelta,
-        assistShareDelta: t.assistShareDelta,
-        isSlasherOrForce:
-          arch.baseRole === 'Slasher' ||
-          arch.baseRole === 'Slashing Playmaker' ||
-          arch.baseRole === 'Interior Force' ||
-          arch.baseRole === 'Paint Beast' ||
-          arch.baseRole === 'Glass-Cleaning Finisher',
-        isShooterRole:
-          arch.baseRole === 'Sharpshooter' ||
-          arch.baseRole === '3&D Wing' ||
-          arch.baseRole === 'Stretch Four' ||
-          arch.baseRole === 'Stretch Five' ||
-          arch.pillars.shooting >= 82,
-        isLobFinisher:
-          r.hands >= 78 &&
-          (arch.baseRole === 'Paint Beast' ||
-            arch.baseRole === 'Glass-Cleaning Finisher' ||
-            arch.baseRole === 'Interior Force' ||
-            arch.baseRole === 'Slasher' ||
-            Math.max(r.standingDunk, r.drivingDunk) >= 82),
-        synShooter80: arch.pillars.shooting >= 80,
-        synNonShooter: r.threePointShot < 70,
-        synStretchBig:
-          (p.pos === 'PF' || p.pos === 'C') &&
-          (arch.baseRole === 'Stretch Four' ||
-            arch.baseRole === 'Stretch Five' ||
-            arch.modifiers.includes('Floor-Spacing') ||
-            arch.modifiers.includes('Inside-Out')),
-        synPlaymaker:
-          (arch.baseRole === 'Floor General' ||
-            arch.baseRole === 'Point Forward' ||
-            arch.baseRole === 'Playmaking Big' ||
-            arch.modifiers.includes('Diming')) &&
-          r.passVision >= 78,
-        synShooterTarget:
-          arch.baseRole === 'Sharpshooter' ||
-          arch.baseRole === '3&D Wing' ||
-          arch.baseRole === 'Stretch Four' ||
-          arch.baseRole === 'Stretch Five' ||
-          arch.pillars.shooting >= 82,
-        synLobTarget:
-          r.hands >= 78 &&
-          (arch.baseRole === 'Paint Beast' ||
-            arch.baseRole === 'Glass-Cleaning Finisher' ||
-            arch.baseRole === 'Interior Force' ||
-            arch.baseRole === 'Slasher' ||
-            Math.max(r.standingDunk, r.drivingDunk) >= 82),
-        synRimProtector:
-          (arch.baseRole === 'Rim Protector' && (r.block + r.helpDefenseIQ) / 2 >= 80) ||
-          (r.block + r.helpDefenseIQ) / 2 >= 84,
-        synWeakPerim: r.perimeterDefense < 72 || arch.pillars.perimeterDefense < 72,
-        synLockdown:
-          arch.baseRole === 'Perimeter Lockdown' ||
-          arch.baseRole === '3&D Wing' ||
-          arch.baseRole === 'Wing Stopper' ||
-          (arch.modifiers.includes('2-Way') && arch.pillars.perimeterDefense >= 82),
+      const pc = derivedFor('prof', p, () => ({ k: NaN, v: null as PlayerSim | null }))
+      if (pc.v === null || pc.k !== effKey[id]) {
+        pc.v = buildProf(p, R(id))
+        pc.k = effKey[id]
       }
+      prof[id] = pc.v
       if (tallyOut) tallyOut[id] = emptyGameTally()
+      // Energy lost per minute on the floor (before the hot discount): stamina, and a rest/fatigue modifier from events.
+      drainBase[id] = FATIGUE.drain * (1 - FATIGUE.stamRelief * (p.ratings.stamina / 99))
+      drainMod[id] = 1 - Math.max(0, mods?.energy[id] ?? 0) / 100
       energy[id] = Math.max(0, 100 + Math.min(0, mods?.energy[id] ?? 0))
       heat[id] = 0
       qOffMod[id] = 0
@@ -573,6 +624,7 @@ function simGameRaw(
       dnp: team.rotation.minutes ? ids.filter((id) => team.rotation.minutes![id] === 0 && !lu.starters.includes(id)) : undefined,
       target: minutesTargets(lu, players, 0, team.rotation.minutes),
       quarters: [], syn: computeSynergy(lu.starters),
+      sRebCh: 0, sBoxout: 0, sIntercept: 0, sAnchor: 0, sOffBallPest: 0, sRimProt: 0, teamFx: false,
     }
   }
   const sides: Record<Side, Ctx> = { home: makeSide(home), away: makeSide(away) }
@@ -611,14 +663,70 @@ function simGameRaw(
     log.push(ev)
     pending.push({ e: ev, idx: possInPeriod })
   }
-  const emitScore = (e: { k: 'fg'; side: Side; player: string; made: boolean; three: boolean } | { k: 'ft'; side: Side; player: string; made: boolean }) => {
-    if (e.k === 'fg') shotHeat(e.player, e.made)
-    emit({ ...e, home: score.home, away: score.away })
+  const emitFg = (side: Side, player: string, made: boolean, three: boolean) => {
+    shotHeat(player, made)
+    if (log) emit({ k: 'fg', side, player, made, three, home: score.home, away: score.away })
   }
+  const emitFt = (side: Side, player: string, made: boolean) => {
+    if (log) emit({ k: 'ft', side, player, made, home: score.home, away: score.away })
+  }
+  /** Bumped whenever a defence's live ratings can change (lineup, minute of energy, new quarter): invalidates `DefView`s. */
+  let stamp = 0
+  const defViews: Record<Side, [DefView, DefView]> = { home: [newDefView(), newDefView()], away: [newDefView(), newDefView()] }
+  const NO_FX: Partial<Record<BadgeId, number>> = {}
+  /** `rng.weighted` with each weight read once (the weights are pure, so the draw and its arithmetic are identical). */
+  const wbuf: number[] = []
+  const weightedFn = (items: string[], w: (id: string) => number): string => {
+    const n = items.length
+    let total = 0
+    for (let i = 0; i < n; i++) {
+      const x = Math.max(0, w(items[i]))
+      wbuf[i] = x
+      total += x
+    }
+    let r = rng.next() * total
+    for (let i = 0; i < n; i++) {
+      r -= wbuf[i]
+      if (r < 0) return items[i]
+    }
+    return items[n - 1]
+  }
+  const wUsage = (id: string) => prof[id].usage
+  const wHandler = (id: string) => prof[id].handlerW
+  const wPasser = (id: string) => prof[id].passerW
+  const wBlock = (id: string) => prof[id].blockW
+  const wRebOff = (id: string) => prof[id].rebOffW * (1 + B(id, 'reboundChaser'))
+  const wRebDef = (id: string) => prof[id].rebDefW * (1 + B(id, 'reboundChaser'))
+  const wFoulPer = (id: string) => 40 + R(id).perimeterDefense
+  const wFoulInt = (id: string) => 40 + R(id).interiorDefense
+  /** Re-reads everything that depends on who is on the floor: out-of-position costs, slots, synergy and the badge sums. */
   const refreshPen = (c: Ctx) => {
-    c.pen = lineupPenalties(c.onCourt, c.starters, players)
-    c.slots = courtSlots(c.onCourt, c.starters, players)
-    c.syn = computeSynergy(c.onCourt)
+    const oc = c.onCourt
+    c.pen = lineupPenalties(oc, c.starters, players)
+    c.slots = courtSlots(oc, c.starters, players)
+    c.syn = computeSynergy(oc)
+    // One pass over the five (each badge summed in floor order, as `sumB` would).
+    let rebCh = 0, boxout = 0, intercept = 0, anchor = 0, pest = 0, rimProt = 0
+    let fx = false
+    for (let i = 0; i < oc.length; i++) {
+      const g = bfx[oc[i]]
+      if (!g) continue
+      rebCh += g.reboundChaser ?? 0
+      boxout += g.boxoutBeast ?? 0
+      intercept += g.interceptor ?? 0
+      anchor += g.anchor ?? 0
+      pest += g.offBallPest ?? 0
+      rimProt += g.rimProtector ?? 0
+      if (g.dimer !== undefined || g.floorGeneral !== undefined || g.postPlaymaker !== undefined) fx = true
+    }
+    c.sRebCh = rebCh
+    c.sBoxout = boxout
+    c.sIntercept = intercept
+    c.sAnchor = anchor
+    c.sOffBallPest = pest
+    c.sRimProt = rimProt
+    c.teamFx = fx
+    stamp++
   }
   /** Who guards whom for this offence vs defence lineup (cached per pairing) and the defenders' help neighbours. */
   const matchCache = new Map<string, { match: number[]; nb: number[][] }>()
@@ -648,7 +756,6 @@ function simGameRaw(
     byD.set(d, m)
     return m
   }
-  const perL: number[] = [], intL: number[] = [], iqL: number[] = []
   /** Apply swaps (logging each one) and refresh the out-of-position costs + lineup synergy. */
   const applySwaps = (side: Side, swaps: { slot: number; out: string; in: string }[]) => {
     if (!swaps.length) return
@@ -656,7 +763,7 @@ function simGameRaw(
     const next = [...c.onCourt]
     for (const w of swaps) {
       next[w.slot] = w.in
-      emit({ k: 'sub', side, out: w.out, in: w.in, slot: w.slot })
+      if (log) emit({ k: 'sub', side, out: w.out, in: w.in, slot: w.slot })
     }
     c.onCourt = next
     refreshPen(c)
@@ -689,6 +796,11 @@ function simGameRaw(
     for (let k = 0; k < c.onCourt.length; k++) if (c.starters.includes(c.onCourt[k])) n++
     return n
   }
+  /** One reusable input for the coach (chooseSubs reads it and keeps nothing). */
+  const subIn: SubInput = {
+    period: 0, minuteInPeriod: 0, periodMinutes: 0, elapsed: 0, gameMinutes: 0, margin: 0, onCourt: NOBODY, sitting: [],
+    stint: {}, played: {}, target: {}, starters: NOBODY, players, blowoutSeen: false, energy, dnp: undefined, oppStarters: 0,
+  }
   /** The coach's per-minute swaps (no RNG). */
   const subStep = (side: Side, minuteInPeriod: number, periodMinutes: number) => {
     const c = sides[side]
@@ -698,17 +810,27 @@ function simGameRaw(
     const out = fouledOut(c)
     if (out.length) applySwaps(side, foulOutSwaps(c))
     const starters = out.length ? c.starters.filter((id) => !out.includes(id)) : c.starters
-    const sitting: string[] = []
+    const sitting = subIn.sitting
+    sitting.length = 0
     for (let i = 0; i < c.ids.length; i++) {
       const id = c.ids[i]
       if (!c.onCourt.includes(id) && (!out.length || !out.includes(id))) sitting.push(id)
     }
-    applySwaps(side, chooseSubs({
-      period: periodNo, minuteInPeriod, periodMinutes, elapsed, gameMinutes: 48 + OT_MIN * ot, margin, onCourt: c.onCourt,
-      sitting, stint: c.stint, played: c.played, target: c.target,
-      starters, players, blowoutSeen: c.blowoutSeen, energy, dnp: c.dnp,
-      oppStarters: countOn(sides[other(side)]),
-    }))
+    subIn.period = periodNo
+    subIn.minuteInPeriod = minuteInPeriod
+    subIn.periodMinutes = periodMinutes
+    subIn.elapsed = elapsed
+    subIn.gameMinutes = 48 + OT_MIN * ot
+    subIn.margin = margin
+    subIn.onCourt = c.onCourt
+    subIn.stint = c.stint
+    subIn.played = c.played
+    subIn.target = c.target
+    subIn.starters = starters
+    subIn.blowoutSeen = c.blowoutSeen
+    subIn.dnp = c.dnp
+    subIn.oppStarters = countOn(sides[other(side)])
+    applySwaps(side, chooseSubs(subIn))
     if (c.blowoutSeen && Math.abs(margin) < SUB.blowoutReturn && starters.every((id) => c.onCourt.includes(id))) c.blowoutSeen = false
   }
 
@@ -728,23 +850,23 @@ function simGameRaw(
     const oc = sides[off], dc = sides[other(off)]
     const o = oc.onCourt, d = dc.onCourt
     const p = K.orebBase + (oc.syn.orebPower - dc.syn.drebPower) * K.rebK + (oc.syn.hustleMean - dc.syn.hustleMean) * 0.0006
-      + (sumB(o, 'reboundChaser') - sumB(d, 'reboundChaser')) * BADGE.rebEdge - sumB(d, 'boxoutBeast')
+      + (oc.sRebCh - dc.sRebCh) * BADGE.rebEdge - dc.sBoxout
     const tl = tallyOut
     if (tl) for (const x of d) tl[x].onDrebCh++
     if (rng.chance(p)) {
-      const id = rng.weighted(o, (id) => prof[id].rebOffW * (1 + B(id, 'reboundChaser')))
+      const id = weightedFn(o, wRebOff)
       box[id].oreb++
-      emit({ k: 'reb', side: off, player: id, off: true })
+      if (log) emit({ k: 'reb', side: off, player: id, off: true })
       return true
     }
-    const id = rng.weighted(d, (id) => prof[id].rebDefW * (1 + B(id, 'reboundChaser')))
+    const id = weightedFn(d, wRebDef)
     box[id].dreb++
     outlet = { side: other(off), id }
     if (tl) {
       for (const x of d) tl[x].onDreb++
       tl[id].outlets++
     }
-    emit({ k: 'reb', side: other(off), player: id, off: false })
+    if (log) emit({ k: 'reb', side: other(off), player: id, off: false })
     return false
   }
 
@@ -758,14 +880,14 @@ function simGameRaw(
         box[shooter].ftm++
         addPoints(off, 1, shooter, false)
       }
-      emitScore({ k: 'ft', side: off, player: shooter, made: lastMade })
+      emitFt(off, shooter, lastMade)
     }
     return lastMade
   }
 
   /** A defender picks up a foul: perimeter or interior defenders weighted by play zone. */
   const foul = (d: string[], guard: 'perimeterDefense' | 'interiorDefense') => {
-    const id = rng.weighted(d, (id) => 40 + R(id)[guard])
+    const id = weightedFn(d, guard === 'perimeterDefense' ? wFoulPer : wFoulInt)
     box[id].pf++
   }
 
@@ -784,11 +906,11 @@ function simGameRaw(
       if (rng.chance(0.9)) passer = passedBy
     } else if (rng.chance(assistChance(off, zone))) {
       const mates = o.filter((id) => id !== shooter)
-      passer = rng.weighted(mates, (id) => prof[id].passerW)
+      passer = weightedFn(mates, wPasser)
     }
     if (!passer) return null
     box[passer].ast++
-    emit({ k: 'ast', side: sideOf[passer], player: passer })
+    if (log) emit({ k: 'ast', side: sideOf[passer], player: passer })
     if (tallyOut) {
       tallyOut[shooter].zone[zone].astM++
       if (zone !== 'mid' && zone !== 'three') tallyOut[passer].insideAst++
@@ -796,16 +918,252 @@ function simGameRaw(
     return passer
   }
 
+  // ---- Per-possession state shared by the hoisted shot closures below (set at the top of `possession`) ----
+  let cOff: Side = 'home'
+  let cOc: Ctx = sides.home, cDc: Ctx = sides.away
+  let cO: string[] = NOBODY, cD: string[] = NOBODY
+  let cMu: Matchup = { match: [], nb: [] }
+  let cDv: DefView = defViews.home[0]
+  let cClutch = false, cClutchT = false
+  // The attempt being tallied (read by `rec`).
+  let aShooter = '', aZone: ShotZone = 'layup', aPassedBy: string | null = null
+  let aCt: { per: number; int: number; by: string } = { per: 0, int: 0, by: '' }
+
+  /** Defensive ratings of a side's floor five (OOP cost, fatigue, quarter consistency, clutch): fixed until the next stamp. */
+  const defViewFor = (dSide: Side, clutch: boolean): DefView => {
+    const v = defViews[dSide][clutch ? 1 : 0]
+    if (v.stamp === stamp) return v
+    const dc = sides[dSide]
+    const d = dc.onCourt, dPen = dc.pen
+    let perSum = 0, intSum = 0, intBest = 0, anchor = 0
+    const clutchDefBoost = clutch ? 1 : 0
+    for (let di = 0; di < d.length; di++) {
+      const id = d[di]
+      const dr = R(id)
+      const t = energy[id] < FATIGUE.line ? FATIGUE.line - energy[id] : 0
+      const modD = mods?.defense[id] ?? 0
+      const cost = (dPen[id] ?? 0) * K.oopDef + t * FATIGUE.def * (1 - Math.min(0.8, B(id, 'workHorse'))) - modD - qDefMod[id] - clutchDefBoost * ((dr.defensiveConsistency - 70) * 0.1)
+      const perOne = dr.perimeterDefense * 0.72 + dr.agility * 0.28 - cost
+      perSum += perOne
+      v.per[di] = perOne
+      const intOne = dr.interiorDefense * 0.68 + dr.strength * 0.18 + dr.vertical * 0.14 - cost
+      intSum += intOne
+      v.int[di] = intOne
+      v.iq[di] = dr.helpDefenseIQ
+      if (intOne > intBest) { intBest = intOne; anchor = di }
+    }
+    v.perD = perSum / d.length
+    // A true rim anchor is felt beyond his 1/5 share: the best interior defender counts extra, so a dominant big deters the paint.
+    v.intD = intSum / d.length * (1 - K.anchorShare) + intBest * K.anchorShare
+    // Weak perimeter defenders are partially covered by high helpDefenseIQ / rim anchor teammates
+    v.helpCover = Math.max(0, dc.syn.helpAnchor) * 0.25
+    v.anchor = anchor
+    v.stamp = stamp
+    return v
+  }
+
+  /**
+   * Man-to-man contest on `shooter` for a `zone` shot: his man (plus help from that defender's neighbours) blended
+   * with the team's defence; drives are mostly the rim anchor's, post/close shots carry a height edge. `by` is the
+   * defender credited with the contest (oFG%). Pure: no Rng.
+   */
+  const contestFor = (shooter: string, zone: ShotZone): { per: number; int: number; by: string } => {
+    const d = cD, mu = cMu, dv = cDv
+    const perD = dv.perD, intD = dv.intD, perL = dv.per, intL = dv.int, iqL = dv.iq, anchor = dv.anchor
+    const oi = cO.indexOf(shooter)
+    const di = oi >= 0 ? mu.match[oi] : 0
+    const hS = players[shooter].heightIn
+    const edge = (j: number, k: number, cap: number) => Math.max(-cap, Math.min(cap, (players[d[j]].heightIn - hS) * k))
+    const M = DEF.matchup
+    const perMan = perD + (perL[di] + helpFor(di, perL, iqL, mu.nb) - DEF.perCenter - perD) * DEF.spread
+    const intMan = intD + (intL[di] + helpFor(di, intL, iqL, mu.nb) - DEF.intCenter - intD) * DEF.spread
+    if (zone === 'three' || zone === 'mid') {
+      return { per: M * (perMan + edge(di, DEF.jumpInch, DEF.jumpCap)) + (1 - M) * perD, int: intD, by: d[di] }
+    }
+    const per = M * perMan + (1 - M) * perD
+    if (zone === 'layup' || zone === 'driveDunk') {
+      const manRim = intMan + edge(di, DEF.driveInch, DEF.postCap)
+      const anchorRim = intD + (intL[anchor] - DEF.intCenter - intD) * DEF.spread + edge(anchor, DEF.driveInch, DEF.postCap)
+      const rim = anchor === di ? manRim : manRim * (1 - DEF.anchorDrive) + anchorRim * DEF.anchorDrive
+      return { per, int: M * rim + (1 - M) * intD, by: d[anchor !== di && intL[anchor] > intL[di] ? anchor : di] }
+    }
+    return { per, int: M * (intMan + edge(di, DEF.postInch, DEF.postCap)) + (1 - M) * intD, by: d[di] }
+  }
+
+  /**
+   * Badge make-probability change for `shooter` taking a `zone` shot against `def` (pure: no Rng). Each badge acts
+   * only in its own situation; assisted/unassisted badges count at the chance the make would be assisted.
+   */
+  const badgeShot = (shooter: string, zone: ShotZone, def: { per: number; int: number; by?: string }): number => {
+    const o = cO, d = cD, mu = cMu, dv = cDv
+    const jumper = zone === 'mid' || zone === 'three'
+    const drive = zone === 'layup' || zone === 'driveDunk'
+    const rimZ = drive || zone === 'standDunk' || zone === 'close'
+    const tight = jumper ? def.per >= TALLY.tight : def.int >= TALLY.tightIn
+    const aExp = Math.max(0, Math.min(1, assistChance(cOff, zone)))
+    const f = bfx[shooter] ?? NO_FX
+    let q = 0
+    if (zone === 'layup' && tight) q += f.acrobat ?? 0
+    if (zone === 'driveDunk' && tight) q += f.posterizer ?? 0
+    if (zone === 'standDunk') q += f.riseUp ?? 0
+    if (zone === 'close') q += f.proTouch ?? 0
+    if (zone === 'post') q += f.dreamShake ?? 0
+    if ((zone === 'layup' || zone === 'close') && (players[shooter].pos === 'PF' || players[shooter].pos === 'C')) q += f.masher ?? 0
+    if (zone === 'three') q += (tight ? f.deadeye ?? 0 : 0) + (f.catchShoot ?? 0) * aExp + (f.agent3 ?? 0) * (1 - aExp)
+    if (zone === 'mid') q += (f.midMaestro ?? 0) + (f.spaceCreator ?? 0) * (1 - aExp)
+    if (jumper && (heat[shooter] ?? 0) >= 2) q += f.greenMachine ?? 0
+    if (cClutchT) q += f.clutchShooter ?? 0
+    if (drive) q += (f.ankleBreaker ?? 0) * (1 - aExp) + (f.quickFirstStep ?? 0)
+    const oi = o.indexOf(shooter)
+    const di = oi >= 0 ? mu.match[oi] : 0
+    if (f.blinders && helpFor(di, jumper ? dv.per : dv.int, dv.iq, mu.nb) >= TALLY.helpStrong) q += f.blinders
+    const by = def.by
+    if (by) {
+      if (rimZ && players[by].heightIn > players[shooter].heightIn) q += f.giantSlayer ?? 0
+      if (drive && R(shooter).strength > R(by).strength) q += f.bully ?? 0
+      q -= jumper ? B(by, 'clamps') : rimZ ? B(by, 'rimProtector') : B(by, 'postLockdown')
+    }
+    // Teammates on the floor: his passer share for Dimer, the whole unit for Floor General / Post Playmaker.
+    if (cOc.teamFx) {
+      let wSum = 0
+      for (const m of o) if (m !== shooter) wSum += prof[m].passerW
+      for (const m of o) {
+        if (m === shooter) continue
+        const g = bfx[m]
+        if (!g) continue
+        q += (g.dimer ?? 0) * (wSum > 0 ? prof[m].passerW / wSum : 0) * aExp + (g.floorGeneral ?? 0) + (jumper ? 0 : g.postPlaymaker ?? 0)
+      }
+    }
+    if (breakFrom && sideOf[breakFrom] === cOff) q += B(breakFrom, 'breakStarter')
+    if (jumper) {
+      const nbs = mu.nb[di]
+      if (nbs) for (const j of nbs) q -= B(d[j], 'challenger') / nbs.length
+    }
+    if (rimZ) q -= cDc.sAnchor
+    q -= cDc.sOffBallPest
+    return q
+  }
+
+  /** Make probability for `shooter` taking a `zone` shot right now (pure: no Rng), shared by the shot and by moment descriptors. */
+  const shotProb = (shooter: string, zone: ShotZone, def: { per: number; int: number; by?: string } = contestFor(shooter, zone)): number => {
+    const r = R(shooter)
+    const sp = prof[shooter]
+    const oc = cOc
+    const uEff = oc.syn
+    const dEff = cDc.syn
+    const helpCover = cDv.helpCover
+    const paintSyn =
+      uEff.spacingRimBonus * (sp.isSlasherOrForce ? 1 : 0.3) -
+      uEff.clutterPaintPenalty -
+      dEff.rimAnchorPaintPenalty
+
+    let p: number
+    if (zone === 'three') {
+      const contest = (def.per - K.pivot) * K.defK * 0.67 * (1 - (r.shotIQ - K.pivot) * 0.004)
+      p =
+        K.threeBase +
+        (r.threePointShot - K.pivot) * K.threeK -
+        contest +
+        oc.syn.playmaking * 0.7 +
+        uEff.linkThreeBonus * (sp.isShooterRole ? 1 : 0.45)
+    } else if (zone === 'mid') {
+      const contest = (def.per - K.pivot) * K.defK * (1 - (r.shotIQ - K.pivot) * 0.004)
+      p = K.midBase + (r.midRangeShot - K.pivot) * K.shooterK - contest + oc.syn.playmaking * 0.4
+    } else if (zone === 'layup') {
+      const driveSkill = r.layup * 0.72 + r.speedWithBall * 0.14 + r.agility * 0.08 + r.hands * 0.06
+      const rimDef = def.int * 0.68 + def.per * 0.32 + helpCover
+      p = K.rimBase + (driveSkill - K.pivot) * K.shooterK - (rimDef - K.pivot) * K.defK + oc.syn.spacing + oc.syn.playmaking * 0.5 + paintSyn
+    } else if (zone === 'driveDunk') {
+      const dunkSkill = r.drivingDunk * 0.72 + r.vertical * 0.18 + r.speedWithBall * 0.1
+      const rimDef = def.int * 0.75 + def.per * 0.25 + helpCover
+      p =
+        K.rimBase +
+        0.023 +
+        (dunkSkill - K.pivot) * K.shooterK -
+        (rimDef - K.pivot) * K.defK +
+        oc.syn.spacing +
+        oc.syn.playmaking * 0.5 +
+        paintSyn +
+        uEff.linkDunkBonus * (sp.isLobFinisher ? 1 : 0.4)
+    } else if (zone === 'standDunk') {
+      const finishSkill = r.standingDunk * 0.7 + r.hands * 0.18 + r.strength * 0.12
+      p =
+        K.rimBase +
+        0.0344 +
+        (finishSkill - K.pivot) * K.shooterK -
+        (def.int - K.pivot) * K.defK +
+        oc.syn.playmaking * 0.7 +
+        oc.syn.rollerHands +
+        paintSyn +
+        uEff.linkDunkBonus * (sp.isLobFinisher ? 1 : 0.4)
+    } else if (zone === 'close') {
+      const touchSkill = r.closeShot * 0.82 + r.hands * 0.18
+      p = K.closeBase + (touchSkill - K.pivot) * K.shooterK - (def.int + helpCover * 0.6 - K.pivot) * K.defK + oc.syn.spacing * 0.7 + paintSyn
+    } else {
+      const postSkill = r.postHook * 0.42 + r.postFade * 0.33 + r.postControl * 0.15 + r.strength * 0.1
+      p = K.postBase + (postSkill - K.pivot) * K.shooterK - (def.int - K.pivot) * K.defK + oc.syn.spacing * 0.8 + paintSyn
+    }
+
+    // Shot IQ, athleticism/speed edge, quarter consistency, fatigue, OOP, morale, chemistry, HFA, rubberband
+    p += (r.shotIQ - K.pivot) * 0.0007
+    p += ((r.speed + r.agility) * 0.5 - K.pivot) * 0.0005
+    p += qOffMod[shooter] + (rivalForm[shooter] ?? 0)
+    if (cClutch) p += (r.offensiveConsistency - 70) * 0.0005
+    p -= (oc.pen[shooter] ?? 0) * K.oopShot
+    p -= fatigueCost(tired(shooter)) * FATIGUE.shot * (zone === 'mid' || zone === 'three' ? 1 - Math.min(0.8, B(shooter, 'volumeShooter')) : 1)
+    p += ((players[shooter].morale ?? 60) - 60) * K.morale
+    p += (mods?.shooting[shooter] ?? 0) * 0.01 + ((mods?.chemistry[oc.team.id] ?? 50) - 50) * K.chemistry
+    if (cDc.style === 'defense') p -= K.defenseStyle
+    if (cOff === 'home') p += K.home
+    p += Math.min(K.rubberCap, Math.max(0, score[other(cOff)] - score[cOff])) * K.rubber
+    p += badgeShot(shooter, zone, def)
+    return p
+  }
+
+  /** Badge tally for the attempt in `a*` (pure reads); called once the attempt counts as a field goal. */
+  const rec = (made: boolean, blocked: boolean) => {
+    const tl = tallyOut
+    if (!tl) return
+    const shooter = aShooter, zone = aZone, ct = aCt
+    const o = cO, d = cD, mu = cMu, dv = cDv
+    const ts = tl[shooter], zt = ts.zone[zone]
+    const jumper = zone === 'mid' || zone === 'three'
+    const drive = zone === 'layup' || zone === 'driveDunk'
+    const isRim = drive || zone === 'standDunk' || zone === 'close'
+    const tight = jumper ? ct.per >= TALLY.tight : ct.int >= TALLY.tightIn
+    const oi = o.indexOf(shooter)
+    const di = oi >= 0 ? mu.match[oi] : 0
+    const taller = isRim && players[ct.by].heightIn > players[shooter].heightIn
+    const help = helpFor(di, jumper ? dv.per : dv.int, dv.iq, mu.nb) >= TALLY.helpStrong
+    const late = jumper && (cOc.stint[shooter] ?? 0) > TALLY.lateStint
+    const defLate = (cDc.stint[ct.by] ?? 0) > TALLY.lateStint
+    const nb = jumper ? mu.nb[di] : null
+    const aExp = aPassedBy ? 0.9 : Math.max(0, Math.min(1, assistChance(cOff, zone)))
+    const m = made ? 1 : 0
+    zt.fga++; zt.fgm += m; zt.astA += aExp
+    if (tight) { zt.tightA++; zt.tightM += m }
+    if (cClutchT) { ts.clutchA++; ts.clutchM += m }
+    if (taller) { ts.tallA++; ts.tallM += m }
+    if (help) { ts.helpA++; ts.helpM += m }
+    if (late) { ts.lateA++; ts.lateM += m }
+    if (drive && blocked) ts.stripped++
+    const bt = tl[ct.by], bz = bt.zone[zone]
+    bz.dfga++; bz.dfgm += m
+    if (defLate) { bt.lateDA++; bt.lateDM += m }
+    if (nb) for (const j of nb) { tl[d[j]].helpDA += 1 / nb.length; tl[d[j]].helpDM += m / nb.length }
+    if (isRim) for (const x of d) { tl[x].onRimA++; tl[x].onRimM += m }
+  }
+
   const possession = (off: Side) => {
     const oc = sides[off], dc = sides[other(off)]
     const o = oc.onCourt, d = dc.onCourt
-    const oStyle = oc.style, dStyle = dc.style
+    const oStyle = oc.style
     if (rng.chance(K.commonFoul)) foul(d, 'perimeterDefense')
 
     // Turnover (live-ball handle/speedWithBall/hands + bad-pass passAccuracy/passIQ vs steal/passPerception/helpDefenseIQ)
-    const handler = rng.weighted(o, (id) => prof[id].handlerW)
+    const handler = weightedFn(o, wHandler)
     const hr = R(handler)
-    const oPen = oc.pen, dPen = dc.pen
+    const oPen = oc.pen
     const ballCare = hr.ballHandle * 0.32 + hr.passAccuracy * 0.32 + hr.hands * 0.2 + hr.passIQ * 0.16
     const tovP = Math.max(
       0.03,
@@ -817,11 +1175,12 @@ function simGameRaw(
         + prof[handler].tovDelta
         + dc.syn.lockdownTovBoost
         - B(handler, 'unpluckable')
-        + sumB(d, 'interceptor'),
+        + dc.sIntercept,
     )
     const tl = tallyOut
+    const mu = matchupsFor(o, d, oc, dc)
     /** Who guards the handler (Pick Pocket and the badge tally). */
-    const onBall = d[matchupsFor(o, d, oc, dc).match[o.indexOf(handler)] ?? 0] ?? d[0]
+    const onBall = d[mu.match[o.indexOf(handler)] ?? 0] ?? d[0]
     const lateH = (oc.stint[handler] ?? 0) > TALLY.lateStint
     if (tl) {
       tl[handler].touches++
@@ -830,7 +1189,7 @@ function simGameRaw(
     }
     if (rng.chance(tovP)) {
       box[handler].tov++
-      emit({ k: 'tov', side: off, player: handler })
+      if (log) emit({ k: 'tov', side: off, player: handler })
       if (tl) {
         tl[handler].tovH++
         if (lateH) tl[handler].lateTov++
@@ -841,7 +1200,7 @@ function simGameRaw(
         // Pick Pocket: the handler's own defender takes a bigger share of the steals (weights only; same draws).
         const stealer = rng.weighted(d, (id) => prof[id].stealW * (id === onBall ? 1 + BADGE.pickPocketShare * B(onBall, 'pickPocket') : 1))
         box[stealer].stl++
-        emit({ k: 'stl', side: other(off), player: stealer })
+        if (log) emit({ k: 'stl', side: other(off), player: stealer })
         if (tl) {
           tl[handler].picked++
           if (stealer === onBall) tl[stealer].onBallStl++
@@ -853,6 +1212,8 @@ function simGameRaw(
     const clutch = (periodNo === 4 && lastStint && Math.abs(score.home - score.away) <= 8) || periodNo > 4
     /** The wider clutch window badges judge and use (NBA style: last 5 minutes within 5, or OT). */
     const clutchT = (periodNo === 4 && minuteNo >= QUARTER_MIN - TALLY.clutchMin && Math.abs(score.home - score.away) <= TALLY.clutchPts) || periodNo > 4
+    cOff = off; cOc = oc; cDc = dc; cO = o; cD = d; cMu = mu; cClutch = clutch; cClutchT = clutchT
+    cDv = defViewFor(other(off), clutch)
 
     // Game state: late in the 4th (or OT) a trailing offense hunts threes, a leading one takes fewer.
     let chaseMult = 1
@@ -864,7 +1225,7 @@ function simGameRaw(
     }
 
     for (let attempt = 0; attempt < 6; attempt++) {
-      let shooter = rng.weighted(o, (id) => prof[id].usage)
+      let shooter = weightedFn(o, wUsage)
       let r = R(shooter)
       const zw = prof[shooter].shotZoneW
       const w6 = (oStyle === 'three' ? zw[6] * K.threeStyle : zw[6]) * chaseMult
@@ -878,180 +1239,9 @@ function simGameRaw(
       let zone = ZONES[zIdx]
       let passedBy: string | null = null
 
-      // Live defensive ratings (accounting for OOP cost, progressive fatigue hurting agility/speed/defense, and quarter consistency)
-      let perSum = 0, intSum = 0, intBest = 0, anchor = 0
-      const clutchDefBoost = clutch ? 1 : 0
-      for (let di = 0; di < d.length; di++) {
-        const id = d[di]
-        const dr = R(id)
-        const t = energy[id] < FATIGUE.line ? FATIGUE.line - energy[id] : 0
-        const modD = mods?.defense[id] ?? 0
-        const cost = (dPen[id] ?? 0) * K.oopDef + t * FATIGUE.def * (1 - Math.min(0.8, B(id, 'workHorse'))) - modD - qDefMod[id] - clutchDefBoost * ((dr.defensiveConsistency - 70) * 0.1)
-        const perOne = dr.perimeterDefense * 0.72 + dr.agility * 0.28 - cost
-        perSum += perOne
-        perL[di] = perOne
-        const intOne = dr.interiorDefense * 0.68 + dr.strength * 0.18 + dr.vertical * 0.14 - cost
-        intSum += intOne
-        intL[di] = intOne
-        iqL[di] = dr.helpDefenseIQ
-        if (intOne > intBest) { intBest = intOne; anchor = di }
-      }
-      const perD = perSum / d.length
-      // A true rim anchor is felt beyond his 1/5 share: the best interior defender counts extra, so a dominant big deters the paint.
-      const intD = intSum / d.length * (1 - K.anchorShare) + intBest * K.anchorShare
-      // Weak perimeter defenders are partially covered by high helpDefenseIQ / rim anchor teammates
-      const helpCover = Math.max(0, dc.syn.helpAnchor) * 0.25
-      const mu = matchupsFor(o, d, oc, dc)
-
-      /**
-       * Man-to-man contest on `shooter` for a `zone` shot: his man (plus help from that defender's neighbours) blended
-       * with the team's defence; drives are mostly the rim anchor's, post/close shots carry a height edge. `by` is the
-       * defender credited with the contest (oFG%). Pure: no Rng.
-       */
-      const contestFor = (shooter: string, zone: ShotZone): { per: number; int: number; by: string } => {
-        const oi = o.indexOf(shooter)
-        const di = oi >= 0 ? mu.match[oi] : 0
-        const hS = players[shooter].heightIn
-        const edge = (j: number, k: number, cap: number) => Math.max(-cap, Math.min(cap, (players[d[j]].heightIn - hS) * k))
-        const M = DEF.matchup
-        const perMan = perD + (perL[di] + helpFor(di, perL, iqL, mu.nb) - DEF.perCenter - perD) * DEF.spread
-        const intMan = intD + (intL[di] + helpFor(di, intL, iqL, mu.nb) - DEF.intCenter - intD) * DEF.spread
-        if (zone === 'three' || zone === 'mid') {
-          return { per: M * (perMan + edge(di, DEF.jumpInch, DEF.jumpCap)) + (1 - M) * perD, int: intD, by: d[di] }
-        }
-        const per = M * perMan + (1 - M) * perD
-        if (zone === 'layup' || zone === 'driveDunk') {
-          const manRim = intMan + edge(di, DEF.driveInch, DEF.postCap)
-          const anchorRim = intD + (intL[anchor] - DEF.intCenter - intD) * DEF.spread + edge(anchor, DEF.driveInch, DEF.postCap)
-          const rim = anchor === di ? manRim : manRim * (1 - DEF.anchorDrive) + anchorRim * DEF.anchorDrive
-          return { per, int: M * rim + (1 - M) * intD, by: d[anchor !== di && intL[anchor] > intL[di] ? anchor : di] }
-        }
-        return { per, int: M * (intMan + edge(di, DEF.postInch, DEF.postCap)) + (1 - M) * intD, by: d[di] }
-      }
-
-      /** Make probability for `shooter` taking a `zone` shot right now (pure: no Rng), shared by the shot and by moment descriptors. */
-      /**
-       * Badge make-probability change for `shooter` taking a `zone` shot against `def` (pure: no Rng). Each badge acts
-       * only in its own situation; assisted/unassisted badges count at the chance the make would be assisted.
-       */
-      const badgeShot = (shooter: string, zone: ShotZone, def: { per: number; int: number; by?: string }): number => {
-        const jumper = zone === 'mid' || zone === 'three'
-        const drive = zone === 'layup' || zone === 'driveDunk'
-        const rimZ = drive || zone === 'standDunk' || zone === 'close'
-        const tight = jumper ? def.per >= TALLY.tight : def.int >= TALLY.tightIn
-        const aExp = Math.max(0, Math.min(1, assistChance(off, zone)))
-        const f = bfx[shooter] ?? {}
-        let q = 0
-        if (zone === 'layup' && tight) q += f.acrobat ?? 0
-        if (zone === 'driveDunk' && tight) q += f.posterizer ?? 0
-        if (zone === 'standDunk') q += f.riseUp ?? 0
-        if (zone === 'close') q += f.proTouch ?? 0
-        if (zone === 'post') q += f.dreamShake ?? 0
-        if ((zone === 'layup' || zone === 'close') && (players[shooter].pos === 'PF' || players[shooter].pos === 'C')) q += f.masher ?? 0
-        if (zone === 'three') q += (tight ? f.deadeye ?? 0 : 0) + (f.catchShoot ?? 0) * aExp + (f.agent3 ?? 0) * (1 - aExp)
-        if (zone === 'mid') q += (f.midMaestro ?? 0) + (f.spaceCreator ?? 0) * (1 - aExp)
-        if (jumper && (heat[shooter] ?? 0) >= 2) q += f.greenMachine ?? 0
-        if (clutchT) q += f.clutchShooter ?? 0
-        if (drive) q += (f.ankleBreaker ?? 0) * (1 - aExp) + (f.quickFirstStep ?? 0)
-        const oi = o.indexOf(shooter)
-        const di = oi >= 0 ? mu.match[oi] : 0
-        if (f.blinders && helpFor(di, jumper ? perL : intL, iqL, mu.nb) >= TALLY.helpStrong) q += f.blinders
-        const by = def.by
-        if (by) {
-          if (rimZ && players[by].heightIn > players[shooter].heightIn) q += f.giantSlayer ?? 0
-          if (drive && R(shooter).strength > R(by).strength) q += f.bully ?? 0
-          q -= jumper ? B(by, 'clamps') : rimZ ? B(by, 'rimProtector') : B(by, 'postLockdown')
-        }
-        // Teammates on the floor: his passer share for Dimer, the whole unit for Floor General / Post Playmaker.
-        let wSum = 0
-        for (const m of o) if (m !== shooter) wSum += prof[m].passerW
-        for (const m of o) {
-          if (m === shooter) continue
-          const g = bfx[m]
-          if (!g) continue
-          q += (g.dimer ?? 0) * (wSum > 0 ? prof[m].passerW / wSum : 0) * aExp + (g.floorGeneral ?? 0) + (jumper ? 0 : g.postPlaymaker ?? 0)
-        }
-        if (breakFrom && sideOf[breakFrom] === off) q += B(breakFrom, 'breakStarter')
-        if (jumper) for (const j of mu.nb[di] ?? []) q -= B(d[j], 'challenger') / mu.nb[di].length
-        if (rimZ) q -= sumB(d, 'anchor')
-        q -= sumB(d, 'offBallPest')
-        return q
-      }
-
-      const shotProb = (shooter: string, zone: ShotZone, def: { per: number; int: number; by?: string } = contestFor(shooter, zone)): number => {
-        const r = R(shooter)
-        const sp = prof[shooter]
-        const uEff = oc.syn
-        const dEff = dc.syn
-        const paintSyn =
-          uEff.spacingRimBonus * (sp.isSlasherOrForce ? 1 : 0.3) -
-          uEff.clutterPaintPenalty -
-          dEff.rimAnchorPaintPenalty
-
-        let p: number
-        if (zone === 'three') {
-          const contest = (def.per - K.pivot) * K.defK * 0.67 * (1 - (r.shotIQ - K.pivot) * 0.004)
-          p =
-            K.threeBase +
-            (r.threePointShot - K.pivot) * K.threeK -
-            contest +
-            oc.syn.playmaking * 0.7 +
-            uEff.linkThreeBonus * (sp.isShooterRole ? 1 : 0.45)
-        } else if (zone === 'mid') {
-          const contest = (def.per - K.pivot) * K.defK * (1 - (r.shotIQ - K.pivot) * 0.004)
-          p = K.midBase + (r.midRangeShot - K.pivot) * K.shooterK - contest + oc.syn.playmaking * 0.4
-        } else if (zone === 'layup') {
-          const driveSkill = r.layup * 0.72 + r.speedWithBall * 0.14 + r.agility * 0.08 + r.hands * 0.06
-          const rimDef = def.int * 0.68 + def.per * 0.32 + helpCover
-          p = K.rimBase + (driveSkill - K.pivot) * K.shooterK - (rimDef - K.pivot) * K.defK + oc.syn.spacing + oc.syn.playmaking * 0.5 + paintSyn
-        } else if (zone === 'driveDunk') {
-          const dunkSkill = r.drivingDunk * 0.72 + r.vertical * 0.18 + r.speedWithBall * 0.1
-          const rimDef = def.int * 0.75 + def.per * 0.25 + helpCover
-          p =
-            K.rimBase +
-            0.023 +
-            (dunkSkill - K.pivot) * K.shooterK -
-            (rimDef - K.pivot) * K.defK +
-            oc.syn.spacing +
-            oc.syn.playmaking * 0.5 +
-            paintSyn +
-            uEff.linkDunkBonus * (sp.isLobFinisher ? 1 : 0.4)
-        } else if (zone === 'standDunk') {
-          const finishSkill = r.standingDunk * 0.7 + r.hands * 0.18 + r.strength * 0.12
-          p =
-            K.rimBase +
-            0.0344 +
-            (finishSkill - K.pivot) * K.shooterK -
-            (def.int - K.pivot) * K.defK +
-            oc.syn.playmaking * 0.7 +
-            oc.syn.rollerHands +
-            paintSyn +
-            uEff.linkDunkBonus * (sp.isLobFinisher ? 1 : 0.4)
-        } else if (zone === 'close') {
-          const touchSkill = r.closeShot * 0.82 + r.hands * 0.18
-          p = K.closeBase + (touchSkill - K.pivot) * K.shooterK - (def.int + helpCover * 0.6 - K.pivot) * K.defK + oc.syn.spacing * 0.7 + paintSyn
-        } else {
-          const postSkill = r.postHook * 0.42 + r.postFade * 0.33 + r.postControl * 0.15 + r.strength * 0.1
-          p = K.postBase + (postSkill - K.pivot) * K.shooterK - (def.int - K.pivot) * K.defK + oc.syn.spacing * 0.8 + paintSyn
-        }
-
-        // Shot IQ, athleticism/speed edge, quarter consistency, fatigue, OOP, morale, chemistry, HFA, rubberband
-        p += (r.shotIQ - K.pivot) * 0.0007
-        p += ((r.speed + r.agility) * 0.5 - K.pivot) * 0.0005
-        p += qOffMod[shooter] + (rivalForm[shooter] ?? 0)
-        if (clutch) p += (r.offensiveConsistency - 70) * 0.0005
-        p -= (oPen[shooter] ?? 0) * K.oopShot
-        p -= fatigueCost(tired(shooter)) * FATIGUE.shot * (zone === 'mid' || zone === 'three' ? 1 - Math.min(0.8, B(shooter, 'volumeShooter')) : 1)
-        p += ((players[shooter].morale ?? 60) - 60) * K.morale
-        p += (mods?.shooting[shooter] ?? 0) * 0.01 + ((mods?.chemistry[oc.team.id] ?? 50) - 50) * K.chemistry
-        if (dStyle === 'defense') p -= K.defenseStyle
-        if (off === 'home') p += K.home
-        p += Math.min(K.rubberCap, Math.max(0, score[other(off)] - score[off])) * K.rubber
-        p += badgeShot(shooter, zone, def)
-        return p
-      }
-
-      let p = shotProb(shooter, zone)
+      const ct0 = contestFor(shooter, zone)
+      const shooter0 = shooter, zone0 = zone
+      let p = shotProb(shooter, zone, ct0)
       let sp = prof[shooter]
       const cm = mods?.career
       if (cm && shooter === cm.playerId) {
@@ -1114,8 +1304,8 @@ function simGameRaw(
           let ending: 'strip' | 'steal' | 'charge' | undefined
           const lose = (stealer: string | null) => {
             box[shooter].tov++
-            emit({ k: 'tov', side: off, player: shooter })
-            if (stealer) { box[stealer].stl++; emit({ k: 'stl', side: other(off), player: stealer }) }
+            if (log) emit({ k: 'tov', side: off, player: shooter })
+            if (stealer) { box[stealer].stl++; if (log) emit({ k: 'stl', side: other(off), player: stealer }) }
           }
           if (ans.kind === 'shoot') {
             // A bare `shoot` (older saves) keeps the sim's own shot untouched; a chosen zone is judged against his matchup.
@@ -1149,41 +1339,10 @@ function simGameRaw(
       const isRim = zone === 'layup' || zone === 'driveDunk' || zone === 'standDunk' || zone === 'close'
       const pts = zone === 'three' ? 3 : 2
       /** The defender credited with this contest (oFG%). */
-      const ct = contestFor(shooter, zone)
+      const ct = shooter === shooter0 && zone === zone0 ? ct0 : contestFor(shooter, zone)
       const cb = box[ct.by]
-      /** Badge tally for this attempt (pure); `rec(made, blocked)` is called once the attempt counts as a field goal. */
-      const tl = tallyOut
-      let rec = (_made: boolean, _blocked: boolean) => {}
-      if (tl) {
-        const ts = tl[shooter], zt = ts.zone[zone]
-        const jumper = zone === 'mid' || zone === 'three'
-        const drive = zone === 'layup' || zone === 'driveDunk'
-        const tight = jumper ? ct.per >= TALLY.tight : ct.int >= TALLY.tightIn
-        const oi = o.indexOf(shooter)
-        const di = oi >= 0 ? mu.match[oi] : 0
-        const taller = isRim && players[ct.by].heightIn > players[shooter].heightIn
-        const help = helpFor(di, jumper ? perL : intL, iqL, mu.nb) >= TALLY.helpStrong
-        const late = jumper && (oc.stint[shooter] ?? 0) > TALLY.lateStint
-        const defLate = (dc.stint[ct.by] ?? 0) > TALLY.lateStint
-        const nb = jumper ? mu.nb[di] : []
-        const aExp = passedBy ? 0.9 : Math.max(0, Math.min(1, assistChance(off, zone)))
-        if (drive) ts.drives++
-        rec = (made, blocked) => {
-          const m = made ? 1 : 0
-          zt.fga++; zt.fgm += m; zt.astA += aExp
-          if (tight) { zt.tightA++; zt.tightM += m }
-          if (clutchT) { ts.clutchA++; ts.clutchM += m }
-          if (taller) { ts.tallA++; ts.tallM += m }
-          if (help) { ts.helpA++; ts.helpM += m }
-          if (late) { ts.lateA++; ts.lateM += m }
-          if (drive && blocked) ts.stripped++
-          const bt = tl[ct.by], bz = bt.zone[zone]
-          bz.dfga++; bz.dfgm += m
-          if (defLate) { bt.lateDA++; bt.lateDM += m }
-          for (const j of nb) { tl[d[j]].helpDA += 1 / nb.length; tl[d[j]].helpDM += m / nb.length }
-          if (isRim) for (const x of d) { tl[x].onRimA++; tl[x].onRimM += m }
-        }
-      }
+      aShooter = shooter; aZone = zone; aPassedBy = passedBy; aCt = ct
+      if (tl && (zone === 'layup' || zone === 'driveDunk')) tl[shooter].drives++
       const baseFoul =
         zone === 'three' ? K.foulThree
         : zone === 'mid' ? K.foulMid
@@ -1202,7 +1361,7 @@ function simGameRaw(
           if (tl) tl[shooter].andOnes++
           if (pts === 3) { box[shooter].tpa++; box[shooter].tpm++ }
           addPoints(off, pts, shooter)
-          emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })
+          emitFg(off, shooter, true, pts === 3)
           maybeAssist(off, o, shooter, zone, passedBy)
           if (freeThrows(off, shooter, 1) || !rebound(off)) return
           continue
@@ -1215,16 +1374,16 @@ function simGameRaw(
       cb.dfga!++
       if (pts === 3) box[shooter].tpa++
       const blockP =
-        isRim ? Math.max(0.01, (K.blockRim + (dc.syn.rimBlock - K.pivot) * K.blockK - (r.vertical - K.pivot) * 0.0005 + sumB(d, 'rimProtector') * BADGE.rimBlock)
+        isRim ? Math.max(0.01, (K.blockRim + (dc.syn.rimBlock - K.pivot) * K.blockK - (r.vertical - K.pivot) * 0.0005 + dc.sRimProt * BADGE.rimBlock)
           * (zone === 'layup' || zone === 'driveDunk' ? 1 - Math.min(0.8, B(shooter, 'slithery')) : 1))
         : zone === 'mid' || zone === 'post' ? Math.max(0.005, K.blockMid + (dc.syn.rimBlock - K.pivot) * 0.0005)
         : 0
       if (blockP > 0 && rng.chance(blockP)) {
-        const blocker = rng.weighted(d, (id) => prof[id].blockW)
+        const blocker = weightedFn(d, wBlock)
         box[blocker].blk++
         rec(false, true)
-        emitScore({ k: 'fg', side: off, player: shooter, made: false, three: pts === 3 })
-        emit({ k: 'blk', side: other(off), player: blocker })
+        emitFg(off, shooter, false, pts === 3)
+        if (log) emit({ k: 'blk', side: other(off), player: blocker })
         if (!rebound(off)) return
         continue
       }
@@ -1234,12 +1393,12 @@ function simGameRaw(
         rec(true, false)
         if (pts === 3) box[shooter].tpm++
         addPoints(off, pts, shooter)
-        emitScore({ k: 'fg', side: off, player: shooter, made: true, three: pts === 3 })
+        emitFg(off, shooter, true, pts === 3)
         maybeAssist(off, o, shooter, zone, passedBy)
         return
       }
       rec(false, false)
-      emitScore({ k: 'fg', side: off, player: shooter, made: false, three: pts === 3 })
+      emitFg(off, shooter, false, pts === 3)
       if (!rebound(off)) return
     }
   }
@@ -1265,6 +1424,7 @@ function simGameRaw(
       const rest = periodNo === 3 ? FATIGUE.halftime : FATIGUE.quarterBreak
       for (const id of Object.keys(energy)) energy[id] = Math.min(100, energy[id] + rest)
     }
+    stamp++
     stints.forEach((sl, i) => {
       lastStint = i === stints.length - 1
       minuteNo = i
@@ -1273,25 +1433,29 @@ function simGameRaw(
         if (periodNo === 1 && i === 0) {
           c.onCourt = [...c.starters]
           refreshPen(c)
-          emit({ k: 'lineup', side: s, players: [...c.onCourt] })
+          if (log) emit({ k: 'lineup', side: s, players: [...c.onCourt] })
         } else if (opening && i === 0) {
           // Second-half tip: the starters return unless the game is already decided.
           if (isBlowout(3, Math.abs(score.home - score.away))) c.blowoutSeen = true
           else applySwaps(s, returnStarterSwaps(c.onCourt, c.starters.filter((id) => !fouledOut(c).includes(id)), players))
         } else subStep(s, i, stints.length)
       }
-      for (const s of SIDES) for (const id of sides[s].onCourt) sides[s].played[id] += sl
       for (const s of SIDES) {
         const c = sides[s]
+        const oc = c.onCourt
+        for (let k = 0; k < oc.length; k++) c.played[oc[k]] += sl
         for (let idx = 0; idx < c.ids.length; idx++) {
           const id = c.ids[idx]
-          const on = c.onCourt.includes(id)
-          c.stint[id] = on ? c.stint[id] + sl : 0
-          energy[id] = on
-            ? Math.max(0, energy[id] - drainPerMinute(players[id], heat[id] >= FATIGUE.hotHeat) * (1 - Math.max(0, mods?.energy[id] ?? 0) / 100) * sl)
-            : Math.min(100, energy[id] + FATIGUE.bench * sl)
+          if (oc.includes(id)) {
+            c.stint[id] += sl
+            energy[id] = Math.max(0, energy[id] - drainBase[id] * (heat[id] >= FATIGUE.hotHeat ? FATIGUE.hotDrain : 1) * drainMod[id] * sl)
+          } else {
+            c.stint[id] = 0
+            energy[id] = Math.min(100, energy[id] + FATIGUE.bench * sl)
+          }
         }
       }
+      stamp++
       elapsed += sl
       carry += (2 * poss48 * sl) / 48
       const n = Math.floor(carry)

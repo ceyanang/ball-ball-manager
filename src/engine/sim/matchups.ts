@@ -31,6 +31,9 @@ const PERMS5: number[][] = (() => {
   rec([], [0, 1, 2, 3, 4])
   return out
 })()
+/** The same permutations flattened (5 per row) for the cost scan. */
+const PERMS5_FLAT = Int8Array.from(PERMS5.flat())
+const COST = new Float64Array(25)
 
 /** Cost of defender `d` guarding offensive player `o`. */
 export function matchCost(o: Body, d: Body): number {
@@ -43,21 +46,29 @@ export function matchCost(o: Body, d: Body): number {
  */
 export function assignMatchups(off: Body[], def: Body[]): number[] {
   if (off.length !== 5 || def.length !== 5) return off.map((_, i) => i % Math.max(1, def.length))
-  const c = off.map((o) => def.map((d) => matchCost(o, d)))
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) COST[i * 5 + j] = matchCost(off[i], def[j])
   // Identity first so a tie keeps it (PERMS5[0] is the identity).
-  let best = PERMS5[0], bestCost = Infinity
-  for (const p of PERMS5) {
-    const cost = c[0][p[0]] + c[1][p[1]] + c[2][p[2]] + c[3][p[3]] + c[4][p[4]]
-    if (cost < bestCost - 1e-9) { best = p; bestCost = cost }
+  let best = 0, bestCost = Infinity
+  for (let r = 0, n = PERMS5.length; r < n; r++) {
+    const b = r * 5
+    const cost = COST[PERMS5_FLAT[b]] + COST[5 + PERMS5_FLAT[b + 1]] + COST[10 + PERMS5_FLAT[b + 2]] + COST[15 + PERMS5_FLAT[b + 3]] + COST[20 + PERMS5_FLAT[b + 4]]
+    if (cost < bestCost - 1e-9) { best = r; bestCost = cost }
   }
-  return [...best]
+  return [...PERMS5[best]]
 }
 
 /** Each defender's help neighbours: teammates one slot away or of similar height. */
 export function helpNeighbours(def: Body[]): number[][] {
-  return def.map((a, i) =>
-    def.flatMap((b, j) => (j !== i && (Math.abs(a.slot - b.slot) === 1 || Math.abs(a.height - b.height) <= MATCH.nearInches) ? [j] : [])),
-  )
+  const out: number[][] = []
+  for (let i = 0; i < def.length; i++) {
+    const a = def[i]
+    const nb: number[] = []
+    for (let j = 0; j < def.length; j++) {
+      if (j !== i && (Math.abs(a.slot - def[j].slot) === 1 || Math.abs(a.height - def[j].height) <= MATCH.nearInches)) nb.push(j)
+    }
+    out.push(nb)
+  }
+  return out
 }
 
 /**

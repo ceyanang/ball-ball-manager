@@ -235,6 +235,21 @@ export function minutesTargets(
   return out
 }
 
+/** Indices 0..4 ordered by natural position, ties by index: what `sort((a, b) => nat[a] - nat[b] || a - b)` gives (a stable insertion sort). */
+function orderByNat(nat: number[]): number[] {
+  const order = [0, 1, 2, 3, 4]
+  for (let i = 1; i < 5; i++) {
+    const v = order[i]
+    let j = i - 1
+    while (j >= 0 && nat[order[j]] > nat[v]) {
+      order[j + 1] = order[j]
+      j--
+    }
+    order[j + 1] = v
+  }
+  return order
+}
+
 export function courtPenalties(ids: string[], players: Record<string, Player>, slotted: boolean): Record<string, number> {
   const out: Record<string, number> = {}
   const nat = ids.map((id) => SLOT_IDX[players[id].pos])
@@ -244,7 +259,7 @@ export function courtPenalties(ids: string[], players: Record<string, Player>, s
     return out
   }
   // OFF_POS_PENALTY[|nat - slot|] is convex in distance, so sorting players by natural position matches PERMS' minimum.
-  const order = [0, 1, 2, 3, 4].sort((a, b) => nat[a] - nat[b] || a - b)
+  const order = orderByNat(nat)
   for (let slot = 0; slot < 5; slot++) {
     const i = order[slot]
     out[ids[i]] = cost(i, slot)
@@ -261,7 +276,7 @@ export function courtSlots(onCourt: string[], starters: string[], players: Recor
   if (same) return onCourt.map((id) => starters.indexOf(id))
   if (onCourt.length !== STARTERS) return onCourt.map((_, i) => Math.min(i, 4))
   const nat = onCourt.map((id) => SLOT_IDX[players[id].pos])
-  const order = [0, 1, 2, 3, 4].sort((a, b) => nat[a] - nat[b] || a - b)
+  const order = orderByNat(nat)
   const out = new Array<number>(onCourt.length)
   order.forEach((i, slot) => (out[i] = slot))
   return out

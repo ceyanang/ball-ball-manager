@@ -5,7 +5,7 @@ import { simGame } from '../sim/game'
 import { DEFAULT_MOMENT_RATE, momentOutcome, type MomentPlay, type MomentPrompt } from '../sim/moments'
 import { awardGameSp } from '../career/training'
 import { careerCoachRotation, recordTrustGame } from '../career/trust'
-import { withOvrMemo, withoutOvrMemo } from '../career/careerOvr'
+import { scopedPlayersOf, scopedRoster, withOvrMemo, withoutOvrMemo } from '../career/careerOvr'
 import { rollSuddenMove } from '../career/contracts'
 import { onCareerOffseasonStart } from '../career/offseason'
 import { storyRng } from '../stories/state'
@@ -93,8 +93,9 @@ function playGameInner(league: League, g: Game, rng: Rng, capture?: Capture, car
   g.result = res
   addBoxToStatLines(league.statLines, g)
   foldGameTally(league, g.season, g.playoff !== null, tally, res.box)
-  const hurt = Object.values(league.players).filter((p) => p.injury && (p.teamId === g.homeId || p.teamId === g.awayId)).map((p) => p.id)
-  tickInjuries([g.homeId, g.awayId], league.players)
+  const duo = scopedPlayersOf(league, g.homeId, g.awayId)
+  const hurt = (duo ?? Object.values(league.players)).filter((p) => p.injury && (p.teamId === g.homeId || p.teamId === g.awayId)).map((p) => p.id)
+  tickInjuries([g.homeId, g.awayId], league.players, duo ?? undefined)
   for (const id of hurt) if (!league.players[id].injury) onReturn(league, id)
   for (const { playerId, injury } of rollInjuries(res, league.players, rng)) {
     league.players[playerId].injury = injury
@@ -129,7 +130,7 @@ export function refreshAiRotations(league: League): void {
 function autoUserRotation(league: League): void {
   const t = league.teams[league.userTeamId]
   if (!t?.rotation.auto) return
-  const roster = Object.values(league.players).filter((p) => p.teamId === t.id)
+  const roster = scopedRoster(league, t.id) ?? Object.values(league.players).filter((p) => p.teamId === t.id)
   if (roster.length) t.rotation = careerCoachRotation(league, roster)
 }
 
@@ -217,8 +218,19 @@ export function simDays(league: League, days: number, opts: SimOpts = {}): Leagu
   const next = opts.owned ? league : structuredClone(league)
   const rng = new Rng(next.rng)
   const phase = next.phase
-  for (let i = 0; i < days && next.phase === phase && !next.career?.offers && !next.career?.retirement; i++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
+  inDaysScope(next, () => {
+    for (let i = 0; i < days && next.phase === phase && !next.career?.offers && !next.career?.retirement; i++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
+  })
   return next
+}
+
+/**
+ * One scope for a whole run of sim days: the stat index is checked once, and (outside MyCareer leagues, whose Career OVR
+ * moves with training) OVRs are remembered from day to day. Ratings only change inside `withoutOvrMemo` blocks, which
+ * restart the memo, so a remembered OVR is never stale.
+ */
+function inDaysScope(league: League, run: () => void): void {
+  trustStatIndex(() => (league.career ? run() : withOvrMemo(run)))
 }
 
 /** Plays one day exactly like `simDays(league, 1)`, also capturing the user's game as a play log (null on an off day). */
@@ -250,7 +262,9 @@ export function simUntil(league: League, target: 'regularEnd' | 'playoffsEnd' | 
     target === 'deadline' ? next.phase !== 'regular' || next.day >= next.tradeDeadlineDay
     : target === 'regularEnd' ? next.phase !== 'regular' : next.phase === 'offseason'
   // A trade offer for the user pauses the sim so they can answer it.
-  for (let guard = 0; !done() && !next.career?.offers && !next.career?.retirement && guard < 1000; guard++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
+  inDaysScope(next, () => {
+    for (let guard = 0; !done() && !next.career?.offers && !next.career?.retirement && guard < 1000; guard++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
+  })
   return next
 }
 
@@ -261,8 +275,12 @@ export function offseasonStep(league: League, cmd: { type: 'offseason' } | { typ
   const newsFrom = next.news.length, txFrom = next.transactions.length
   // Free-agency days post their own stories day by day.
   const faStep = cmd.type === 'faDays' || next.offseason?.step === 'freeAgency'
-  if (cmd.type === 'offseason') advanceOffseason(next, rng)
-  else simFreeAgency(next, rng, cmd.days)
-  if (!faStep) afterOffseason(next, newsFrom, txFrom, false)
+  // Ratings are fixed after the Finals' progression (MyCareer excepted), so one scope covers the step and its stories.
+  const scoped = <T>(fn: () => T): T => (next.career ? fn() : withOvrMemo(fn))
+  scoped(() => {
+    if (cmd.type === 'offseason') advanceOffseason(next, rng)
+    else simFreeAgency(next, rng, cmd.days)
+    if (!faStep) afterOffseason(next, newsFrom, txFrom, false)
+  })
   return next
 }

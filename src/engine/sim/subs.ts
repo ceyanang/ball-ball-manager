@@ -151,53 +151,20 @@ export function chooseSubs(i: SubInput): Swap[] {
   if (isCrunch(i.period, remaining, lead)) return crunchSwaps(i, remaining)
 
   const share = i.gameMinutes > 0 ? i.elapsed / i.gameMinutes : 0
-  const ahead = (id: string) => (i.played[id] ?? 0) - (i.target[id] ?? 0) * share
-  const isStarter = (id: string) => i.starters.includes(id)
   const rest = isBlowout(i.period, lead, remaining)
   const comeback = i.blowoutSeen && i.period >= 3 && lead < SUB.blowoutReturn
   // Stagger the rests: outside a blowout at least `minStarters` starters stay on the floor.
   const want = (i.oppStarters ?? 0) >= SUB.oppStartersHeavy ? SUB.minStartersVsStarters : SUB.minStarters
   const floor = rest ? 0 : Math.min(want, i.starters.length)
 
-  const outScore = (id: string) => {
-    const stam = i.players[id]?.ratings.stamina ?? 50
-    const allow = SUB.allowBase + SUB.allowStam * (stam / 99)
-    const shoved = (rest && isStarter(id)) || (comeback && !isStarter(id))
-    if ((i.stint[id] ?? 0) < SUB.minStint && !shoved) return -Infinity
-    let s = Math.max(0, (i.stint[id] ?? 0) - allow) + Math.max(0, ahead(id) - SUB.aheadSlack)
-    s += Math.max(0, SUB.tiredOut - (i.energy?.[id] ?? 100)) / SUB.tiredOutScale
-    if (rest && isStarter(id)) s += SUB.blowoutShove
-    if (comeback && !isStarter(id)) s += SUB.blowoutShove / 2
-    return s
-  }
-  /** A sitter's pull before any floor bonus; the same for every slot, so it is worked out once per sitter. */
-  const inBase = (id: string) => {
-    if (i.dnp?.includes(id)) return -Infinity
-    // A starter who has been rested for the blowout stays out; he only returns once the game tightens.
-    if (rest && isStarter(id)) return -Infinity
-    let s = -ahead(id) - Math.max(0, SUB.tiredIn - (i.energy?.[id] ?? 100)) / SUB.tiredInScale
-    if (rest && !isStarter(id)) s += SUB.blowoutShove / 2
-    if (comeback && isStarter(id)) s += SUB.blowoutShove
-    return s
-  }
-  const inScore = (base: number, bonus: number) => {
-    if (base === -Infinity) return -Infinity
-    const s = base + bonus
-    return s >= SUB.minOwed ? s : -Infinity
-  }
-  const startersOn = (court: string[]) => {
-    let n = 0
-    for (let k = 0; k < court.length; k++) if (isStarter(court[k])) n++
-    return n
-  }
   // Most minutes nobody is due out: bail before building anything.
   let anyOut = false
-  for (let slot = 0; slot < i.onCourt.length; slot++) if (outScore(i.onCourt[slot]) > 0) { anyOut = true; break }
+  for (let slot = 0; slot < i.onCourt.length; slot++) if (outScoreOf(i, i.onCourt[slot], share, rest, comeback) > 0) { anyOut = true; break }
   if (!anyOut) return []
 
   const court = [...i.onCourt]
   const sit = [...i.sitting]
-  const sitBase = sit.map(inBase)
+  const sitBase = sit.map((id) => inBaseOf(i, id, share, rest, comeback))
   const swaps: Swap[] = []
   const used = new Set<string>()
   for (let round = 0; round < 2; round++) {
@@ -205,17 +172,17 @@ export function chooseSubs(i: SubInput): Swap[] {
     for (let slot = 0; slot < court.length; slot++) {
       const out = court[slot]
       if (used.has(out)) continue
-      const o = outScore(out)
+      const o = outScoreOf(i, out, share, rest, comeback)
       if (!(o > 0)) continue
-      const on = startersOn(court)
+      const on = startersOnCourt(i, court)
       for (let k = 0; k < sit.length; k++) {
         if (used.has(sit[k])) continue
         const p = i.players[sit[k]]
         if (!p) continue
         // Never drop below the starter floor; under it, a starter checking in is pulled harder.
-        const after = on - (isStarter(out) ? 1 : 0) + (isStarter(sit[k]) ? 1 : 0)
+        const after = on - (i.starters.includes(out) ? 1 : 0) + (i.starters.includes(sit[k]) ? 1 : 0)
         if (after < floor && after <= on) continue
-        const pull = on < floor && isStarter(sit[k]) && !isStarter(out) ? SUB.floorPull : 0
+        const pull = on < floor && i.starters.includes(sit[k]) && !i.starters.includes(out) ? SUB.floorPull : 0
         const pen = OFF_POS_PENALTY[Math.abs(SLOT_IDX[p.pos] - SLOT_IDX[SLOTS[Math.min(slot, 4)]])]
         const base = o + inScore(sitBase[k], pull) - pen / SUB.posCost
         if (base < SUB.threshold) continue
@@ -233,4 +200,52 @@ export function chooseSubs(i: SubInput): Swap[] {
     sitBase.splice(best.k, 1)
   }
   return swaps
+}
+
+/** Minutes a player has played beyond his share of the plan so far. */
+function aheadOf(i: SubInput, id: string, share: number): number {
+  return (i.played[id] ?? 0) - (i.target[id] ?? 0) * share
+}
+
+/** How badly the coach wants `id` (on the floor) out: stint length, minutes ahead of plan, tiredness, blowout/comeback shoves. */
+function outScoreOf(i: SubInput, id: string, share: number, rest: boolean, comeback: boolean): number {
+  const stint = i.stint[id] ?? 0
+  if (stint < SUB.minStint) {
+    // Nobody comes out this early unless a blowout / comeback shoves him.
+    if (!rest && !comeback) return -Infinity
+    const isStarter = i.starters.includes(id)
+    if (!((rest && isStarter) || (comeback && !isStarter))) return -Infinity
+  }
+  const stam = i.players[id]?.ratings.stamina ?? 50
+  const allow = SUB.allowBase + SUB.allowStam * (stam / 99)
+  const starter = (rest || comeback) && i.starters.includes(id)
+  let s = Math.max(0, stint - allow) + Math.max(0, aheadOf(i, id, share) - SUB.aheadSlack)
+  s += Math.max(0, SUB.tiredOut - (i.energy?.[id] ?? 100)) / SUB.tiredOutScale
+  if (rest && starter) s += SUB.blowoutShove
+  if (comeback && !starter) s += SUB.blowoutShove / 2
+  return s
+}
+
+/** A sitter's pull before any floor bonus; the same for every slot, so it is worked out once per sitter. */
+function inBaseOf(i: SubInput, id: string, share: number, rest: boolean, comeback: boolean): number {
+  if (i.dnp?.includes(id)) return -Infinity
+  const starter = (rest || comeback) && i.starters.includes(id)
+  // A starter who has been rested for the blowout stays out; he only returns once the game tightens.
+  if (rest && starter) return -Infinity
+  let s = -aheadOf(i, id, share) - Math.max(0, SUB.tiredIn - (i.energy?.[id] ?? 100)) / SUB.tiredInScale
+  if (rest && !starter) s += SUB.blowoutShove / 2
+  if (comeback && starter) s += SUB.blowoutShove
+  return s
+}
+
+function inScore(base: number, bonus: number): number {
+  if (base === -Infinity) return -Infinity
+  const s = base + bonus
+  return s >= SUB.minOwed ? s : -Infinity
+}
+
+function startersOnCourt(i: SubInput, court: string[]): number {
+  let n = 0
+  for (let k = 0; k < court.length; k++) if (i.starters.includes(court[k])) n++
+  return n
 }
