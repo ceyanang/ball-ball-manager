@@ -10,7 +10,9 @@ import type { Player, Position, Ratings } from '../types'
 export const CURVE = {
   knee: 80,
   slope: 0.5,
-  keySlope: { threePointShot: 0.7 } as Partial<Record<keyof Ratings, number>>,
+  /** Free throws are uncontested: a 90% shooter stays a 90% shooter (slope 1 = no compression). */
+  /** Defense and the glass compress less than other skills, so a dominant defender or rebounder stays felt. */
+  keySlope: { threePointShot: 0.7, freeThrow: 1, interiorDefense: 0.75, perimeterDefense: 0.65, block: 0.75, steal: 0.65, defensiveRebound: 0.65, offensiveRebound: 0.65 } as Partial<Record<keyof Ratings, number>>,
   /** Keys read by things other than skill formulas (energy, injuries, intangibles): left as stored. */
   skip: ['intangibles', 'stamina', 'overallDurability'] as (keyof Ratings)[],
 }
@@ -33,6 +35,8 @@ export function curveRatings(r: Ratings): Ratings {
  * better per extra pillar, up to `cap` (a Barnes/LeBron who does everything well is more than the sum of his 80s).
  */
 export const VERSA = { from: 78, minPillars: 3, per: 0.8, cap: 2.4 }
+/** Jump shots are a shooter's own craft (ratings and shooting badges): versatility never lifts them. */
+const NO_VERSA = new Set<keyof Ratings>(['threePointShot', 'midRangeShot', 'freeThrow', 'shotIQ', 'offensiveConsistency'])
 
 export function versatilityBonus(r: Ratings, pos: Position): number {
   const pillars = computePillars(r, pos)
@@ -41,10 +45,10 @@ export function versatilityBonus(r: Ratings, pos: Position): number {
   return Math.min(VERSA.cap, (n - VERSA.minPillars + 1) * VERSA.per)
 }
 
-/** The ratings `simGame` plays him at: his boosted (play-style) ratings curved, plus his versatility bonus. */
+/** The ratings `simGame` plays him at: his boosted (play-style) ratings curved, plus his versatility bonus (not on jumpers). */
 export function simRatings(p: Pick<Player, 'ratings' | 'pos'>, boosted: Ratings): Ratings {
   const out = curveRatings(boosted)
   const bonus = versatilityBonus(p.ratings, p.pos)
-  if (bonus > 0) for (const k of RATING_KEYS) if (!SKIP.has(k)) out[k] = Math.min(RATING_MAX, out[k] + bonus)
+  if (bonus > 0) for (const k of RATING_KEYS) if (!SKIP.has(k) && !NO_VERSA.has(k)) out[k] = Math.min(RATING_MAX, out[k] + bonus)
   return out
 }

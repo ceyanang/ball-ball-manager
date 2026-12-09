@@ -16,6 +16,7 @@ import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situa
 import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
 import { emptyGameTally, type GameTally } from '../badges/tally'
 import { badgeEffects, badgeUsageMult } from '../badges/effects'
+import { curveRating, simRatings, versatilityBonus } from './skillCurve'
 import type { BadgeId } from '../badges/catalog'
 
 /** Tuning constants (calibrated by the realism tests). */
@@ -25,17 +26,17 @@ export const K = {
   rivalTilt: 0.03,
   /** Rating treated as league-average in all make/miss formulas. */
   pivot: 75,
-  basePace: 97,
+  basePace: 97.8,
   paceStyle: 4,
   defenseStylePace: -2,
-  tovBase: 0.131,
+  tovBase: 0.1295,
   stealShare: 0.56,
   commonFoul: 0.07,
-  rimBase: 0.57,
-  closeBase: 0.4704,
-  postBase: 0.4563,
-  midBase: 0.3538,
-  threeBase: 0.2278,
+  rimBase: 0.574,
+  closeBase: 0.4744,
+  postBase: 0.4603,
+  midBase: 0.3558,
+  threeBase: 0.2508,
   /** Three-point make-probability per rating point (steeper than `shooterK`: picky shot selection leaves the good shooters taking them). */
   threeK: 0.0055,
   /** Three-point shot-zone volume weight per point above 32 (lower = fewer threes taken). */
@@ -46,8 +47,8 @@ export const K = {
   home: 0.014,
   blockRim: 0.14,
   blockMid: 0.032,
-  foulRim: 0.178,
-  foulPost: 0.18,
+  foulRim: 0.186,
+  foulPost: 0.182,
   foulMid: 0.08,
   foulThree: 0.032,
   andOne: 0.44,
@@ -85,6 +86,8 @@ export const K = {
   /** Three-level scorer credit in `scoringOf`: per point his third-best scoring zone is above `from`, up to `cap`. */
   versatile: { from: 80, per: 0.3, cap: 4 },
   starWhistle: 0.28,
+  /** Usage points per versatility-bonus point (`sim/skillCurve.ts`): an all-around player is a real option. */
+  versaUsage: 4.5,
 }
 
 /** 0 for an ordinary scorer, rising to 1 at a 99 `scoring` composite. */
@@ -325,6 +328,10 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
   const scoring = scoringOf(p.ratings)
   const iqTilt = (r.shotIQ - K.pivot) * 0.004
   const star = starOf(scoring)
+  // Usage reads the scorer composite through the skill curve (a 99 is an edge over an 80, not 2.5x the touches), plus
+  // the versatility bonus scaled by `K.versaUsage`; the star factor still reads the stored composite.
+  // Capped at a curved 99: versatility lifts an all-around player toward go-to touches, never a superstar past them.
+  const usageScore = Math.min(curveRating(99), curveRating(scoring) + versatilityBonus(p.ratings, p.pos) * K.versaUsage)
 
   // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post
   const wLayup = Math.max(1, r.layup * 0.65 + r.speedWithBall * 0.2 + r.agility * 0.15 - 24) * 0.52
@@ -341,8 +348,8 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
   const zm = t.zoneMult
 
   return {
-    usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
-    handlerW: Math.pow(scoring / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
+    usage: Math.pow(usageScore / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
+    handlerW: Math.pow(usageScore / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
     rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
     rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
     stealW: ((0.64 * r.steal + 0.22 * r.passPerception + 0.14 * r.helpDefenseIQ) ** 2) * t.stealMult,
@@ -451,7 +458,7 @@ function effectiveRatingsKeyed(home: Team, away: Team, players: Record<string, P
         // His boosted ratings are fixed until his ratings move (which restarts the memo scope): remembered per player.
         const c = derivedFor('eff', p, () => ({ k: NaN, r: null as Ratings | null }))
         if (c.r === null || c.k !== k) {
-          c.r = boostedRatings(p, smartIq, hasSmart)
+          c.r = simRatings(p, boostedRatings(p, smartIq, hasSmart))
           c.k = k
         }
         eff[id] = c.r
@@ -871,7 +878,7 @@ function simGameRaw(
   }
 
   const freeThrows = (off: Side, shooter: string, n: number): boolean => {
-    const pct = 0.4262 + R(shooter).freeThrow * 0.0045 + B(shooter, 'ftAce')
+    const pct = 0.4282 + R(shooter).freeThrow * 0.0045 + B(shooter, 'ftAce')
     let lastMade = true
     for (let i = 0; i < n; i++) {
       box[shooter].fta++

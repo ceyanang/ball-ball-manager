@@ -117,7 +117,8 @@ describe('moments', () => {
 
 describe('moments: old saved answers', () => {
   it('a pending answer without a zone ({ kind: "shoot" }) still plays out', () => {
-    const { result, moments } = playOut(3, () => ({ kind: 'shoot' }))
+    // The first matchup (from 3) whose game asks him anything: a game can roll no moments at all.
+    const { result, moments } = [3, 4, 5, 6, 7, 8].map((i) => playOut(i, () => ({ kind: 'shoot' }))).find((x) => x.moments > 0)!
     expect(moments).toBeGreaterThan(0)
     expect(result.homeScore + result.awayScore).toBeGreaterThan(0)
   })

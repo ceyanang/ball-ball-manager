@@ -132,6 +132,9 @@ function avgOvr(ps: Player[]): number {
 describe('effectiveRatings (the per-game sim ratings)', () => {
   it('boosts every rostered player once per game, Smart scaling from the top-8 only', async () => {
     const { effectiveRatings } = await import('../../src/engine/sim/game')
+    const { simRatings } = await import('../../src/engine/sim/skillCurve')
+    // The sim plays the boosted ratings through the skill curve (+ versatility): compare in that space.
+    const sim = (id: string, k: keyof Player['ratings'], v: number) => simRatings(ps[id], { ...ps[id].ratings, [k]: v })[k]
     const { gameLineup } = await import('../../src/engine/sim/rotation')
     const l = createLeague({ seed: 6, userTeamIndex: 0, name: 'E' })
     const [h, a] = Object.values(l.teams)
@@ -143,12 +146,12 @@ describe('effectiveRatings (the per-game sim ratings)', () => {
     // A genius Smart player outside the top 8 must not set the Smart scaling or lift teammates.
     ps[outside[0]] = { ...ps[outside[0]], playStyle: 'smart', ratings: { ...ps[outside[0]].ratings, passVision: 99, passIQ: 99, shotIQ: 99 } }
     let eff = effectiveRatings(h, a, ps)
-    expect(eff[top8[0]].shotIQ).toBe(ps[top8[0]].ratings.shotIQ)
-    expect(eff[top8[0]].steal).toBe(Math.min(99, ps[top8[0]].ratings.steal + STYLE_BOOST.defensive))
+    expect(eff[top8[0]].shotIQ).toBe(sim(top8[0], 'shotIQ', ps[top8[0]].ratings.shotIQ))
+    expect(eff[top8[0]].steal).toBe(sim(top8[0], 'steal', Math.min(99, ps[top8[0]].ratings.steal + STYLE_BOOST.defensive)))
     // Inside the top 8 he lifts his teammates.
     ps[top8[7]] = { ...ps[top8[7]], playStyle: 'smart' }
     eff = effectiveRatings(h, a, ps)
-    expect(eff[top8[0]].shotIQ).toBe(Math.min(99, ps[top8[0]].ratings.shotIQ + 1))
-    expect(eff[top8[7]].passVision).toBe(Math.min(99, ps[top8[7]].ratings.passVision + smartBump(smartIqOf(ps[top8[7]].ratings))))
+    expect(eff[top8[0]].shotIQ).toBe(sim(top8[0], 'shotIQ', Math.min(99, ps[top8[0]].ratings.shotIQ + 1)))
+    expect(eff[top8[7]].passVision).toBe(sim(top8[7], 'passVision', Math.min(99, ps[top8[7]].ratings.passVision + smartBump(smartIqOf(ps[top8[7]].ratings)))))
   })
 })

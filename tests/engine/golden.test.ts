@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('ff2b8786') // re-recorded for stronger scoring badges + badge usage, recalibrated bases (was a6642656, play-style balance)
+    expect(hash).toBe('ed494f12') // re-recorded for the skill curve + versatility (sim/skillCurve.ts) and recalibrated bases (was ff2b8786, stronger scoring badges)
   })
 })

@@ -3,7 +3,7 @@ import { RATING_KEYS } from '../../src/engine/player/ratings'
 import { CURVE, curveRating, curveRatings, VERSA, versatilityBonus } from '../../src/engine/sim/skillCurve'
 import type { Ratings } from '../../src/engine/types'
 
-const flat = (v: number): Ratings => Object.fromEntries(RATING_KEYS.map((k) => [k, v])) as Ratings
+const flat = (v: number): Ratings => Object.fromEntries(RATING_KEYS.map((k) => [k, v])) as unknown as Ratings
 
 describe('skill curve', () => {
   it('leaves ratings at or below the knee alone and compresses above it', () => {

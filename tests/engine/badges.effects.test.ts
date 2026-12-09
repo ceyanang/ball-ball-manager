@@ -34,7 +34,7 @@ describe('specialists', () => {
       return p
     }
     const spec = mk(s1, 74, { held: { deadeye: 3, catchShoot: 2 } })
-    const gen = mk(s2, 84, { held: { clamps: 2, interceptor: 1 } })
+    const gen = mk(s2, 80, { held: { clamps: 2, interceptor: 1 } })
     l.players[s1] = spec
     l.players[s2] = gen
     expect(ovrOf(spec)).toBeLessThan(ovrOf(gen))

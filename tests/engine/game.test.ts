@@ -230,3 +230,16 @@ describe('simGame substitutions', () => {
     expect(box.filter((x) => x.min > 0).length).toBeGreaterThanOrEqual(5)
   })
 })
+
+describe('simGame leaves stored ratings alone', () => {
+  it('curve, style boost and versatility never write back to player.ratings', async () => {
+    const { createLeague } = await import('../../src/engine/league/create')
+    const { Rng } = await import('../../src/engine/rng')
+    const { simGame } = await import('../../src/engine/sim/game')
+    const l = createLeague({ seed: 4, userTeamIndex: 0, name: 'R' })
+    const before = JSON.stringify(Object.values(l.players).map((p) => p.ratings))
+    const ids = Object.keys(l.teams)
+    for (let s = 1; s <= 5; s++) simGame(l.teams[ids[0]], l.teams[ids[1]], l.players, l.coaches, Rng.fromSeed(s))
+    expect(JSON.stringify(Object.values(l.players).map((p) => p.ratings))).toBe(before)
+  })
+})
