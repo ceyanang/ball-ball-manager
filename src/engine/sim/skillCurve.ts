@@ -1,0 +1,50 @@
+import { computePillars, PILLAR_KEYS, RATING_KEYS, RATING_MAX } from '../player/ratings'
+import type { Player, Position, Ratings } from '../types'
+
+/**
+ * Diminishing returns on in-game ratings: a point counts fully up to `knee`, then at `slope` (per-key overrides in
+ * `keySlope`). An 80 gets most of what a 99 gets; a 99 is an edge, not a different sport. Threes compress least, so a
+ * true 99 shooter stays elite. Only `simGame` sees this (via `simRatings`); stored ratings, OVR and value never do.
+ * Spec: docs/superpowers/specs/2026-12-09-skill-curve-design.md
+ */
+export const CURVE = {
+  knee: 80,
+  slope: 0.5,
+  keySlope: { threePointShot: 0.7 } as Partial<Record<keyof Ratings, number>>,
+  /** Keys read by things other than skill formulas (energy, injuries, intangibles): left as stored. */
+  skip: ['intangibles', 'stamina', 'overallDurability'] as (keyof Ratings)[],
+}
+
+export function curveRating(v: number, slope: number = CURVE.slope): number {
+  return v <= CURVE.knee ? v : CURVE.knee + (v - CURVE.knee) * slope
+}
+
+const SKIP = new Set(CURVE.skip)
+
+/** A new ratings object with the curve applied per key. */
+export function curveRatings(r: Ratings): Ratings {
+  const out = { ...r }
+  for (const k of RATING_KEYS) if (!SKIP.has(k)) out[k] = curveRating(r[k], CURVE.keySlope[k] ?? CURVE.slope)
+  return out
+}
+
+/**
+ * Versatility: a player strong (≥ `from`) in at least `minPillars` of the six pillars plays every skill `per` points
+ * better per extra pillar, up to `cap` (a Barnes/LeBron who does everything well is more than the sum of his 80s).
+ */
+export const VERSA = { from: 78, minPillars: 3, per: 0.8, cap: 2.4 }
+
+export function versatilityBonus(r: Ratings, pos: Position): number {
+  const pillars = computePillars(r, pos)
+  const n = PILLAR_KEYS.filter((k) => pillars[k] >= VERSA.from).length
+  if (n < VERSA.minPillars) return 0
+  return Math.min(VERSA.cap, (n - VERSA.minPillars + 1) * VERSA.per)
+}
+
+/** The ratings `simGame` plays him at: his boosted (play-style) ratings curved, plus his versatility bonus. */
+export function simRatings(p: Pick<Player, 'ratings' | 'pos'>, boosted: Ratings): Ratings {
+  const out = curveRatings(boosted)
+  const bonus = versatilityBonus(p.ratings, p.pos)
+  if (bonus > 0) for (const k of RATING_KEYS) if (!SKIP.has(k)) out[k] = Math.min(RATING_MAX, out[k] + bonus)
+  return out
+}
