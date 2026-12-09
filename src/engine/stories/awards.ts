@@ -6,7 +6,7 @@ import type { League, Player, Position, SeasonAwards, SeasonHistory, StatLine } 
 import { addNews, isRookie } from './highlights'
 import { gameScore } from './sentiment'
 
-interface Cand { p: Player; s: StatLine; teamId: string; gsPg: number; avail: number; pct: number }
+export interface Cand { p: Player; s: StatLine; teamId: string; gsPg: number; avail: number; pct: number }
 
 function candidates(l: League, season: number): Cand[] {
   return trustStatIndex(() => candidatesRaw(l, season))
@@ -28,13 +28,33 @@ function candidatesRaw(l: League, season: number): Cand[] {
   return out
 }
 
-const mvpScore = (c: Cand) => c.gsPg * c.avail + c.pct * 8
-const dpoyScore = (c: Cand) => (c.s.stl * 2.6 + c.s.blk * 3 + c.s.dreb * 0.25) / c.s.gp + (c.p.ratings.perimeterDefense + c.p.ratings.interiorDefense + c.p.ratings.helpDefenseIQ * 0.3) * 0.06 + c.pct * 3 + (c.s.min / c.s.gp) * 0.04
+/**
+ * Award weights (spec: docs/superpowers/specs/2026-12-09-skill-curve-design.md). `def` turns defensive value into
+ * game-score points for MVP / All-League / ROY; `dpoyDef` weighs it for DPOY; `stopAt` is the opponent FG% a contest
+ * is judged against (each shot held under it counts `stop`).
+ */
+export const AWARD_W = { def: 0.45, dpoyDef: 1, stopAt: 0.46, stop: 1.6 }
+
+/**
+ * Defensive value per game: steals, blocks and boards, his defensive ratings, and (when the season has matchup data)
+ * the shots he contested held under `AWARD_W.stopAt`. Seasons from before matchup defence have no `dfga`: that part is 0.
+ */
+export function defenseValue(c: Cand): number {
+  const s = c.s, r = c.p.ratings, gp = Math.max(1, s.gp)
+  const box = (s.stl * 2.6 + s.blk * 3 + s.dreb * 0.25) / gp
+  const rated = (r.perimeterDefense + r.interiorDefense + r.helpDefenseIQ * 0.3) * 0.06
+  const stops = s.dfga ? ((s.dfga * AWARD_W.stopAt - (s.dfgm ?? 0)) / gp) * AWARD_W.stop : 0
+  return box + rated + stops
+}
+
+/** MVP / All-League / ROY: offense (game score per game, available) plus defense, plus winning. */
+export const mvpScore = (c: Cand) => c.gsPg * c.avail + defenseValue(c) * AWARD_W.def * c.avail + c.pct * 8
+const dpoyScore = (c: Cand) => defenseValue(c) * AWARD_W.dpoyDef + c.pct * 3 + (c.s.min / c.s.gp) * 0.04
 const best = <T>(xs: T[], f: (x: T) => number): T | null => (xs.length ? xs.reduce((a, b) => (f(b) > f(a) ? b : a)) : null)
 
 const GROUP: Record<Position, 'G' | 'F' | 'C'> = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' }
 /** Teams of five: two guards, two forwards, a center, best first. Falls back to anyone when a slot runs dry. */
-function teamsOfFive(cands: Cand[], score: (c: Cand) => number, n: number): string[][] {
+export function teamsOfFive(cands: Cand[], score: (c: Cand) => number, n: number): string[][] {
   const pool = [...cands].sort((a, b) => score(b) - score(a))
   const used = new Set<string>()
   const out: string[][] = []
@@ -186,10 +206,10 @@ export function awardPoints(a: SeasonAwards, playerId: string, titleTeamId?: str
   if (a.mvp === playerId) score += 6
   if (a.finalsMvp === playerId) score += 3
   if (a.championRoster.includes(playerId) && (!titleTeamId || a.championId === titleTeamId)) score += 1.5
-  if (a.dpoy === playerId) score += 2
+  if (a.dpoy === playerId) score += 3
   if (a.roy === playerId) score += 1
   a.allLeague.forEach((t, i) => { if (t.includes(playerId)) score += 3 - i })
-  a.allDefense.forEach((t) => { if (t.includes(playerId)) score += 0.5 })
+  a.allDefense.forEach((t, i) => { if (t.includes(playerId)) score += 1.5 - i * 0.5 })
   return score
 }
 
