@@ -160,3 +160,19 @@ describe('career 40 floor', () => {
     expect(careerOvr(p)).toBe(START_OVR)
   })
 })
+
+describe('templates spread build points (skill-curve rebalance)', () => {
+  it('only the shooter templates max the three; the rest keep a solid one', async () => {
+    const { BUILD_TEMPLATES: T, BUILD_BUDGET: BUDGET, buildCost: cost, isValidBuild: valid } = await import('../../src/engine/career/build')
+    const maxed = T.filter((t) => t.max.threePointShot >= 95).map((t) => t.id).sort()
+    expect(maxed).toEqual(['sharpshooter', 'shot-creator', 'stretch-five', 'stretch-four'])
+    expect(maxed.length).toBeLessThan(T.length / 2)
+    for (const id of ['floor-general', 'slasher', 'two-way-wing', 'point-forward']) expect(T.find((t) => t.id === id)!.max.threePointShot, id).toBeGreaterThanOrEqual(75)
+    const best = (id: string, keys: string[]) => Math.max(...keys.map((k) => T.find((t) => t.id === id)!.max[k as 'steal']))
+    expect(best('two-way-wing', ['perimeterDefense', 'steal'])).toBeGreaterThanOrEqual(90)
+    expect(best('rim-protector', ['interiorDefense', 'block'])).toBeGreaterThanOrEqual(90)
+    expect(best('floor-general', ['passVision', 'passAccuracy'])).toBeGreaterThanOrEqual(90)
+    expect(best('point-forward', ['passVision', 'passAccuracy'])).toBeGreaterThanOrEqual(90)
+    for (const t of T) { expect(valid(t.max), t.id).toBe(true); expect(cost(t.max), t.id).toBe(BUDGET) }
+  })
+})
