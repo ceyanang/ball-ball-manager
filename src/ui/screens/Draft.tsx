@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { autoPick, currentSlot, draftUntilUser, makePick, projectedArchetype, releaseRights, rookieSalary, rookieYears, scoutProspect, signRights } from '../../engine/gm/draft'
+import { currentSlot, projectedArchetype, rookieSalary, rookieYears, scoutProspect } from '../../engine/gm/draft'
 import { gradeFor } from '../../engine/player/grades'
 import { ratingColor } from '../ratingColor'
 import { needThresholds, teamNeeds, type NeedLevel } from '../../engine/gm/needs'
@@ -19,7 +19,7 @@ interface ProspectRow { p: Player; rank: number; sc: Scout; need: NeedLevel; aft
 
 export function Draft() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const sim = useStore((s) => s.sim)
   const busy = useStore((s) => s.busy)
   const d = league.draft
@@ -77,12 +77,7 @@ export function Draft() {
   ]
   const rights = Object.entries(league.draftRights).filter(([, t]) => t === me).map(([id]) => league.players[id])
 
-  const pick = (id: string) => act((l) => {
-    makePick(l, id)
-    const name = fullName(l.players[id])
-    draftUntilUser(l)
-    return `🎉 You drafted ${name}!`
-  })
+  const pick = (id: string) => void move({ op: 'draftPick', playerId: id }, { notice: (_, before) => `🎉 You drafted ${fullName(before.players[id])}!` })
 
   const lotteryList = (
     <ol className="lottery">
@@ -143,8 +138,8 @@ export function Draft() {
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <h2>{onClock ? '⏰ You’re on the clock!' : <>On the clock: <Link className="link" to={`/team/${slot.teamId}`}>{league.teams[slot.teamId].name}</Link></>}</h2>
             <div className="row">
-              {onClock && <button className="btn" onClick={() => act((l) => { autoPick(l); const s = l.draft!.order.find((x) => x.pick === slot.pick)!; draftUntilUser(l); return `Auto-picked ${fullName(l.players[s.playerId!])}.` })}>Auto-pick</button>}
-              {!onClock && <button className="btn" onClick={() => act((l) => { draftUntilUser(l) })}>Sim to my pick</button>}
+              {onClock && <button className="btn" onClick={() => void move<{ playerId: string }>({ op: 'draftAuto', pick: slot.pick }, { notice: (r, _, after) => `Auto-picked ${fullName(after.players[r.playerId])}.` })}>Auto-pick</button>}
+              {!onClock && <button className="btn" onClick={() => void move({ op: 'draftSim' })}>Sim to my pick</button>}
               <button className="btn btn-primary" disabled={busy} onClick={() => sim({ type: 'offseason' })}>Finish draft</button>
             </div>
           </div>
@@ -230,8 +225,8 @@ export function Draft() {
                       <td className="m-key">{money(rookieSalary(s))} × {rookieYears(s)} yrs</td>
                       <td className="m-act">
                         <div className="row" style={{ justifyContent: 'flex-end', gap: '0.4rem' }}>
-                          <button className="btn btn-primary" onClick={() => act((l) => { signRights(l, p.id); return `✍️ ${fullName(p)} signed his rookie deal.` })}>Sign</button>
-                          <button className="btn" onClick={() => { if (confirm(`Release the rights to ${fullName(p)}?`)) act((l) => { releaseRights(l, p.id) }) }}>Release</button>
+                          <button className="btn btn-primary" onClick={() => void move({ op: 'signRights', playerId: p.id }, { notice: () => `✍️ ${fullName(p)} signed his rookie deal.` })}>Sign</button>
+                          <button className="btn" onClick={() => { if (confirm(`Release the rights to ${fullName(p)}?`)) void move({ op: 'releaseRights', playerId: p.id }) }}>Release</button>
                         </div>
                       </td>
                     </tr>

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { tradeLabel } from '../tradeText'
-import { respondToOffer } from '../../engine/stories/inbox'
 import type { InboxItem, League, TradeAsset } from '../../engine/types'
 import { TeamBadge } from '../components/TeamBadge'
 import { useStore } from '../store'
@@ -28,7 +27,7 @@ type Filter = 'all' | 'unread' | 'offers'
 
 export function Inbox() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const [showDismissed, setShowDismissed] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const items = [...league.inbox].reverse().filter((i) => {
@@ -39,7 +38,7 @@ export function Inbox() {
   })
   const unread = league.inbox.filter((i) => !i.read && !i.dismissed).length
   const openOffers = league.inbox.filter((i) => !i.dismissed && i.offer?.status === 'open').length
-  const mark = (id: string, patch: Partial<InboxItem>) => act((l) => { Object.assign(l.inbox.find((i) => i.id === id)!, patch) }, { career: true })
+  const mark = (id: string, patch: Partial<InboxItem>) => void move({ op: 'inboxMark', id, patch }, { career: true })
 
   return (
     <div className="stack">
@@ -47,7 +46,7 @@ export function Inbox() {
         <h1>Inbox {unread > 0 && <span className="count-pill">{unread}</span>}</h1>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <Link className="btn" to="/events">🎲 Events</Link>
-          {unread > 0 && <button className="btn" onClick={() => act((l) => { for (const i of l.inbox) i.read = true }, { career: true })}>Mark all read</button>}
+          {unread > 0 && <button className="btn" onClick={() => void move({ op: 'inboxReadAll' }, { career: true })}>Mark all read</button>}
           <label className="row" style={{ gap: '0.4rem' }}><input type="checkbox" checked={showDismissed} onChange={(e) => setShowDismissed(e.target.checked)} /> Show dismissed</label>
         </div>
       </div>
@@ -84,8 +83,8 @@ export function Inbox() {
                 </div>
                 {o.status === 'open' ? (
                   <div className="row" style={{ flexWrap: 'wrap' }}>
-                    <button className="btn btn-primary" onClick={(e) => { e.stopPropagation(); act((l) => respondToOffer(l, i.id, true)) }}>✅ Accept</button>
-                    <button className="btn" onClick={(e) => { e.stopPropagation(); act((l) => respondToOffer(l, i.id, false)) }}>Decline</button>
+                    <button className="btn btn-primary" onClick={(e) => { e.stopPropagation(); void move({ op: 'respondOffer', id: i.id, accept: true }) }}>✅ Accept</button>
+                    <button className="btn" onClick={(e) => { e.stopPropagation(); void move({ op: 'respondOffer', id: i.id, accept: false }) }}>Decline</button>
                     <Link className="link muted" to={`/trade?team=${team.id}`} onClick={(e) => e.stopPropagation()}>Counter in the trade builder →</Link>
                   </div>
                 ) : <span className={`offer-status ${o.status}`}>{{ accepted: '✅ Accepted', declined: '❌ Declined', expired: '⌛ Expired', open: '' }[o.status]}</span>}

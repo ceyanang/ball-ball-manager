@@ -1,12 +1,12 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../../engine/career/draftNight'
+import { pickPrompts } from '../../../engine/career/draftNight'
 import { ordinal } from '../../util'
 import { useStore } from '../../store'
 
 /** MyCareer step two: three ominous questions, then the draft resolves. No odds anywhere. */
 export function DraftNight() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const busy = useStore((s) => s.busy)
   const navigate = useNavigate()
   const c = league.career
@@ -45,7 +45,7 @@ export function DraftNight() {
           <p style={{ margin: 0 }}>{prompt.text}</p>
           <div className="stack cb-choices">
             {prompt.choices.map((ch, i) => (
-              <button key={i} className="btn" disabled={busy} onClick={() => act((l) => { answerDraftPrompt(l, prompt.id, i) }, { career: true })}>
+              <button key={i} className="btn" disabled={busy} onClick={() => void move({ op: 'careerDraftAnswer', promptId: prompt.id, choice: i }, { career: true })}>
                 <b>{ch.label}</b> <span className="muted">— {ch.sub}</span>
               </button>
             ))}
@@ -54,7 +54,7 @@ export function DraftNight() {
       ) : (
         <div className="panel stack">
           <p style={{ margin: 0 }}>That’s everything you can do. The war rooms are deciding.</p>
-          <div><button className="btn btn-primary" disabled={busy} onClick={() => act((l, rng) => { resolveCareerDraft(l, rng) }, { career: true })}>Watch the draft</button></div>
+          <div><button className="btn btn-primary" disabled={busy} onClick={() => void move({ op: 'careerDraftResolve' }, { career: true })}>Watch the draft</button></div>
         </div>
       )}
       <Link to="/saves" className="muted">Saves</Link>

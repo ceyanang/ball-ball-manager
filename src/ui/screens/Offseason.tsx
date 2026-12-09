@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { seasonStartProblem } from '../../engine/gm/offseason'
-import { FA_DAYS, offerResign, resignChance } from '../../engine/gm/roster'
+import { FA_DAYS, resignChance } from '../../engine/gm/roster'
 import { needThresholds, teamNeeds } from '../../engine/gm/needs'
 import { askSalary, askYears } from '../../engine/gm/value'
 import type { OffseasonStep, Player } from '../../engine/types'
@@ -31,7 +31,7 @@ interface ReSignRow { p: Player; ask: number; yrs: number; need: NeedLevel; afte
 
 export function Offseason() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const sim = useStore((s) => s.sim)
   const busy = useStore((s) => s.busy)
   const [open, setOpen] = useState<string | null>(null)
@@ -184,11 +184,10 @@ export function Offseason() {
               expanded={(r) => open === r.p.id && (
                 <OfferForm ask={r.ask} years={r.yrs} onCancel={() => setOpen(null)} onSubmit={(salary, years) => {
                   const p = r.p
-                  act((l, rng) => {
-                    const res = offerResign(l, rng, p.id, salary, years)
-                    return res === 'signed' ? `✅ ${fullName(p)} re-signed: ${years} yrs, ${money(salary)}/yr.`
+                  void move<'signed' | 'rejected' | 'walked'>({ op: 'offerResign', playerId: p.id, salary, years }, {
+                    notice: (res) => res === 'signed' ? `✅ ${fullName(p)} re-signed: ${years} yrs, ${money(salary)}/yr.`
                       : res === 'walked' ? `👋 ${fullName(p)} is done negotiating and will test free agency.`
-                      : `❌ ${fullName(p)} said no. Try a better offer.`
+                      : `❌ ${fullName(p)} said no. Try a better offer.`,
                   })
                   setOpen(null)
                 }} />

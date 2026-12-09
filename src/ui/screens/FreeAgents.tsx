@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { capRoom, isFreeAgent } from '../../engine/gm/cap'
-import { FA_DAYS, claimWaiver, currentAsk, offerFreeAgent } from '../../engine/gm/roster'
+import { FA_DAYS, currentAsk } from '../../engine/gm/roster'
 import { askYears, formOf } from '../../engine/gm/value'
 import { needThresholds, teamNeeds, type NeedLevel } from '../../engine/gm/needs'
 import { NEED_RANK } from '../needRank'
@@ -22,7 +22,7 @@ interface FaRow { p: Player; ask: number; yrs: number; need: NeedLevel; after: N
 
 export function FreeAgents() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const sim = useStore((s) => s.sim)
   const busy = useStore((s) => s.busy)
   const [open, setOpen] = useState<string | null>(null)
@@ -96,7 +96,7 @@ export function FreeAgents() {
                       <td className="m-main"><PlayerCell league={league} p={p} subtitle={archetypeFor(p)} badges /></td>
                       <td data-label="From"><Link className="link" to={`/team/${w.fromTeamId}`}>{league.teams[w.fromTeamId].abbrev}</Link></td><td className="m-key"><OvrPill value={ovrOf(p)} pot={p.pot} /></td>
                       <td className="m-key">{money(w.contract.salary)} through {w.contract.expires}</td>
-                      <td className="m-act">{w.fromTeamId !== me && <button className="btn" onClick={() => act((l) => { claimWaiver(l, me, p.id); return `You claimed ${fullName(p)}.` })}>Claim</button>}</td>
+                      <td className="m-act">{w.fromTeamId !== me && <button className="btn" onClick={() => void move({ op: 'claimWaiver', teamId: me, playerId: p.id }, { notice: () => `You claimed ${fullName(p)}.` })}>Claim</button>}</td>
                     </tr>
                   )
                 })}
@@ -145,14 +145,11 @@ export function FreeAgents() {
           expanded={(r) => open === r.p.id && (
             <OfferForm ask={r.ask} years={r.yrs} onCancel={() => setOpen(null)} onSubmit={(salary, years) => {
               const p = r.p
-              let res = ''
-              const ok = act((l) => {
-                res = offerFreeAgent(l, me, p.id, salary, years)
-                return res === 'signed' ? `✅ ${fullName(p)} signed: ${years} yrs, ${money(salary)}/yr.`
+              void move<'signed' | 'pending' | 'rejected'>({ op: 'offerFa', teamId: me, playerId: p.id, salary, years }, {
+                notice: (res) => res === 'signed' ? `✅ ${fullName(p)} signed: ${years} yrs, ${money(salary)}/yr.`
                   : res === 'pending' ? `📨 Offer sent to ${fullName(p)}. He'll decide at the end of the day.`
-                  : `❌ ${fullName(p)} turned it down. He wants about ${money(r.ask)}.`
-              })
-              if (ok && res !== 'rejected') setOpen(null)
+                  : `❌ ${fullName(p)} turned it down. He wants about ${money(r.ask)}.`,
+              }).then((out) => { if (out.ok && out.data !== 'rejected') setOpen(null) })
             }} />
           )}
         />

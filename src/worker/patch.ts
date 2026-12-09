@@ -133,3 +133,85 @@ export function diffMove(before: MoveSnapshot, l: League): LeaguePatch {
   if (Object.keys(players).length) patch.players = players
   return patch
 }
+
+/**
+ * GM moves (a trade, a signing, a draft pick, a rotation edit...) can touch almost any small key and a few players, but
+ * never a game, a stat line or a badge tally: those three stay out of the comparison (their sizes are checked, so a move
+ * that adds or drops entries makes `diffOp` give up and the league travels whole). Everything else is compared as
+ * JSON, so any move can be described without it listing what it touches, and `rollbackOp` can undo a refused one.
+ */
+export interface OpSnapshot {
+  keys: Map<string, string>
+  /** Length of each append-only log. */
+  lens: Map<string, number>
+  players: Map<string, string>
+  heavy: [number, number, number]
+}
+
+const heavySizes = (l: League): [number, number, number] => [l.games.length, Object.keys(l.statLines).length, Object.keys(l.badgeTally).length]
+const compared = (k: string) => k !== 'players' && !(HEAVY as readonly string[]).includes(k)
+const jsonOf = (v: unknown): string => JSON.stringify(v) ?? ''
+
+export function snapshotOp(l: League): OpSnapshot {
+  const keys = new Map<string, string>()
+  const lens = new Map<string, number>()
+  for (const k of Object.keys(l)) {
+    if (!compared(k)) continue
+    const v = (l as unknown as Record<string, unknown>)[k]
+    keys.set(k, jsonOf(v))
+    if ((TAILS as readonly string[]).includes(k)) lens.set(k, (v as unknown[]).length)
+  }
+  const players = new Map<string, string>()
+  for (const id in l.players) players.set(id, JSON.stringify(l.players[id]))
+  return { keys, lens, players, heavy: heavySizes(l) }
+}
+
+/** The patch from the league `before` was taken from to `l`, or null when it can't say (players or heavy entries came or went). */
+export function diffOp(before: OpSnapshot, l: League): LeaguePatch | null {
+  const now = heavySizes(l)
+  if (now.some((n, i) => n !== before.heavy[i])) return null
+  const set: Record<string, unknown> = {}
+  const tails: NonNullable<LeaguePatch['tails']> = {}
+  const seen = new Set<string>()
+  for (const k of Object.keys(l)) {
+    if (!compared(k)) continue
+    seen.add(k)
+    const v = (l as unknown as Record<string, unknown>)[k]
+    const s = jsonOf(v)
+    const old = before.keys.get(k)
+    if (old === s) continue
+    const len = before.lens.get(k)
+    if (len !== undefined && old !== undefined) {
+      const arr = v as unknown[]
+      // Grew at the end only: the old text minus its closing bracket still starts the new one.
+      const prefix = len === 0 ? '[' : old.slice(0, -1) + ','
+      if (arr.length > len && s.startsWith(prefix)) { tails[k as TailKey] = { from: len, items: arr.slice(len) }; continue }
+    }
+    set[k] = v
+  }
+  for (const k of before.keys.keys()) if (!seen.has(k)) set[k] = undefined
+  const players: Record<string, Player> = {}
+  let count = 0
+  for (const id in l.players) {
+    count++
+    if (before.players.get(id) !== JSON.stringify(l.players[id])) players[id] = l.players[id]
+  }
+  if (count < before.players.size) return null
+  const patch: LeaguePatch = { set: set as Partial<League> }
+  if (Object.keys(players).length) patch.players = players
+  if (Object.keys(tails).length) patch.tails = tails
+  return patch
+}
+
+/** Puts `l` back as `before` found it (everything `diffOp` looks at); used when a move is refused half way. */
+export function rollbackOp(before: OpSnapshot, l: League): void {
+  const rec = l as unknown as Record<string, unknown>
+  for (const k of Object.keys(rec)) if (compared(k) && !before.keys.has(k)) delete rec[k]
+  for (const [k, old] of before.keys) {
+    if (jsonOf(rec[k]) === old) continue
+    if (old === '') delete rec[k]
+    else rec[k] = JSON.parse(old)
+  }
+  for (const id of Object.keys(l.players)) if (!before.players.has(id)) delete l.players[id]
+  for (const [id, old] of before.players) if (JSON.stringify(l.players[id]) !== old) l.players[id] = JSON.parse(old)
+}

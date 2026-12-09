@@ -3,6 +3,7 @@ import { careerPlayDay, type DayResult } from '../engine/career/play'
 import { offseasonStep, simDays, simUntil, watchDay } from '../engine/season/advance'
 import type { MomentAnswer } from '../engine/sim/moments'
 import type { League } from '../engine/types'
+import { isGmMutation, runGmMutation } from './gmOps'
 import { runMutation } from './mutations'
 import { diffSim, snapshotSim, type SimSnapshot } from './patch'
 import { simRollsEvents, type SimReply, type SimRequest, type SimResponse } from './protocol'
@@ -84,8 +85,15 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
       const league = keptKey !== undefined ? kept!.league : sent!
       // From here the league is being changed in place: if anything throws, it is no longer one the app has.
       kept = null
+      if (cmd.type === 'mutate' && isGmMutation(cmd.mutation)) {
+        // A refused move is rolled back: the league is still the one the app has, and stays kept.
+        const r = runGmMutation(league, cmd.mutation)
+        kept = { key: nextKey++, league }
+        if ('gmError' in r) return { id, kept: kept.key, gmError: r.gmError }
+        return r.patch ? { id, kept: kept.key, patch: r.patch, result: r.reply } : { id, kept: kept.key, league, result: r.reply }
+      }
       if (cmd.type === 'mutate') {
-        const r = runMutation(league, cmd.mutation)
+        const r = runMutation(league, cmd.mutation as Parameters<typeof runMutation>[1])
         kept = { key: nextKey++, league }
         return { id, kept: kept.key, patch: r.patch, result: r.result }
       }

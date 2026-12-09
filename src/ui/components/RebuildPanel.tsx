@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { applyAutoMoves, planAuto, type AutoMove } from '../../engine/gm/autosign'
-import { emergencyRebuild, REBUILD_SELL_AGE, REBUILD_YOUTH_AGE, rebuildCandidates, rebuildProblem, type RebuildDeal } from '../../engine/gm/rebuild'
+import type { AutoMove } from '../../engine/gm/autosign'
+import { REBUILD_SELL_AGE, REBUILD_YOUTH_AGE, rebuildCandidates, rebuildProblem, type RebuildDeal } from '../../engine/gm/rebuild'
 import { assetLabel } from '../../engine/gm/trade'
 import type { League } from '../../engine/types'
 import { useStore } from '../store'
@@ -9,7 +9,7 @@ import { fullName, money, ovrOf } from '../util'
 
 /** Offseason "blow it up" button: the AI sells your vets for youngsters and picks in one go. */
 export function RebuildPanel({ league }: { league: League }) {
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const busy = useStore((s) => s.busy)
   const [deals, setDeals] = useState<RebuildDeal[] | null>(null)
   const [snap, setSnap] = useState<League | null>(null)
@@ -69,22 +69,12 @@ export function RebuildPanel({ league }: { league: League }) {
     if (!sellable.length) return
     const names = sellable.slice(0, 4).map((p) => `${fullName(p)} (${ovrOf(p)})`).join(', ')
     if (!confirm(`Blow it up? Your front office will try to trade every player ${REBUILD_SELL_AGE}+ (${names}${sellable.length > 4 ? '…' : ''}) for youngsters and draft picks. ${kept.length ? ` ${kept.length} franchise icon${kept.length > 1 ? 's are' : ' is'} protected.` : ''} You can only do this once per offseason and it can't be undone.`)) return
-    let res: RebuildDeal[] = []
-    let auto: AutoMove[] = []
-    let after: League | null = null
-    const ok = act((l, rng) => {
-      res = emergencyRebuild(l, kept)
-      // In free agency the front office refills the roster right away, rebuild-style.
-      if (fa && res.length) {
-        const plan = planAuto(l)
-        applyAutoMoves(l, rng, plan)
-        const me = l.userTeamId
-        auto = plan.filter((m) => l.players[m.playerId].teamId === me || l.faOffers.some((o) => o.playerId === m.playerId && o.teamId === me))
-      }
-      after = structuredClone(l)
-      return res.length ? `💥 Blew it up: ${res.length} trade${res.length > 1 ? 's' : ''} for youth and picks.` : 'Nobody bit. Nothing was moved.'
+    void move<{ res: RebuildDeal[]; auto: AutoMove[] }>({ op: 'rebuild', keep: kept, fa }, {
+      notice: ({ res }) => (res.length ? `💥 Blew it up: ${res.length} trade${res.length > 1 ? 's' : ''} for youth and picks.` : 'Nobody bit. Nothing was moved.'),
+    }).then((r) => {
+      // The league after the move is what the results are shown against.
+      if (r.ok && r.data) { setDeals(r.data.res); setSigned(r.data.auto); setSnap(useStore.getState().league) }
     })
-    if (ok) { setDeals(res); setSigned(auto); setSnap(after) }
   }
 
   return (

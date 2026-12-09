@@ -8,7 +8,7 @@ import type { SaveAck, SimCommand, SimRequest, SimResponse } from './protocol'
 
 let worker: Worker | null = null
 let nextId = 1
-type Reply = { league: League; watch: WatchCapture | null; moment: MomentPrompt | null; preview: Game | null; result?: unknown }
+type Reply = { gmError?: string; league: League; watch: WatchCapture | null; moment: MomentPrompt | null; preview: Game | null; result?: unknown }
 const pending = new Map<number, { resolve: (r: SimResponse) => void; reject: (e: Error) => void }>()
 /** Saves the worker is writing for us, by request id. */
 const saving = new Map<number, { ok: () => void; fail: (e: Error) => void }>()
@@ -77,7 +77,11 @@ async function request(league: League, cmd: SimCommand, saveId?: string): Promis
   if ('error' in res && res.stale) res = await post({ id: nextId++, cmd, league, save })
   if ('error' in res) throw new Error(res.error)
   let next: League
-  if (res.held) {
+  if (res.gmError !== undefined) {
+    // A refused move: the worker undid it, so it still keeps this very league.
+    if (res.kept !== undefined) kept = { key: res.kept, league }
+    return { gmError: res.gmError, league, watch: null, moment: null, preview: null }
+  } else if (res.held) {
     // Only his answers so far changed: rebuild the league here instead of receiving it whole.
     next = { ...league, career: league.career && { ...league.career, pending: res.held.pending } }
     held = { key: res.held.key, league: next }
@@ -123,6 +127,11 @@ export function runCareerWatch(league: League, cmd: { mode: 'play' } | { answer:
  * A small move (answering a pop-up, starring a player) done by the worker on the league it keeps: nothing is copied
  * here, and the answer comes back as a patch. `result` is what the move returned (the event outcome for an answer).
  */
-export function runMutation(league: League, mutation: Mutation, saveId?: string): Promise<{ league: League; result: unknown }> {
-  return request(league, { type: 'mutate', mutation }, saveId).then(({ league: next, result }) => ({ league: next, result }))
+export function runMutation(league: League, mutation: Mutation, saveId?: string): Promise<{ league: League; result: unknown; gmError?: string }> {
+  return request(league, { type: 'mutate', mutation }, saveId).then(({ league: next, result, gmError }) => ({ league: next, result, gmError }))
+}
+
+/** Asks the worker to write any save it is still holding back (it delays writes while requests keep coming): sent when the page is hidden or closing. */
+export function flushWorkerSave(): void {
+  if (worker && saving.size) worker.postMessage({ flush: true })
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { rejectionText, tradeLabel } from '../tradeText'
 import { Link } from 'react-router-dom'
 import { tradesOpen } from '../../engine/gm/cap'
-import { assetsValue, findOffers, proposeTrade, tradeableAssets, type Asset, type Offer } from '../../engine/gm/trade'
+import { assetsValue, findOffers, tradeableAssets, type Asset, type Offer, type Verdict } from '../../engine/gm/trade'
 import { teamMode } from '../../engine/gm/value'
 import { TeamBadge } from '../components/TeamBadge'
 import { useStore } from '../store'
@@ -18,7 +18,7 @@ const WANTS: [Want, string][] = [['any', 'Anything'], ['players', 'Players'], ['
 
 function ShopMode() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const me = league.userTeamId
   const [give, setGive] = useState<Set<string>>(new Set())
   const [want, setWant] = useState<Want>('any')
@@ -49,9 +49,8 @@ function ShopMode() {
     }, 20)
   }
   const accept = (o: Offer) => {
-    act((l) => {
-      const v = proposeTrade(l, { a: me, b: o.teamId, aGives: offered, bGives: o.gives })
-      return v.ok ? `✅ Trade done! ${o.gives.map((a) => tradeLabel(league, a)).join(', ')} heading your way.` : rejectionText(league.teams[o.teamId].name, v)
+    void move<Verdict>({ op: 'trade', trade: { a: me, b: o.teamId, aGives: offered, bGives: o.gives } }, {
+      notice: (v) => (v.ok ? `✅ Trade done! ${o.gives.map((a) => tradeLabel(league, a)).join(', ')} heading your way.` : rejectionText(league.teams[o.teamId].name, v)),
     })
     setGive(new Set())
   }

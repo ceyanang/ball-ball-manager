@@ -17,7 +17,6 @@ import { Link } from 'react-router-dom'
 import { CapBar } from '../components/CapBar'
 import { MinutesPanel, cleanMinutes } from '../components/MinutesPanel'
 import { capSeason } from '../../engine/gm/cap'
-import { releasePlayer } from '../../engine/gm/roster'
 import { fullName, money, one, ordinal, ovrOf, rosterOf, seasonLine } from '../util'
 import { ratingColor } from '../ratingColor'
 import { useUnsavedGuard } from '../useUnsavedGuard'
@@ -41,7 +40,7 @@ export function MyTeam() {
   const league = useStore((s) => s.league)!
   const busy = useStore((s) => s.busy)
   const setRotation = useStore((s) => s.setRotation)
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const team = league.teams[league.userTeamId]
   const roster = rosterOf(league, team.id)
   const [draft, setDraft] = useState<Rotation>(team.rotation)
@@ -72,10 +71,8 @@ export function MyTeam() {
     else setDraft((d) => { const { auto: _auto, ...rest } = d; void _auto; return rest })
   }
   const save = () => {
-    setRotation(team.id, cleanMinutes(draft))
     // setRotation refuses an invalid rotation (and shows why); only confirm when it went through.
-    if (useStore.getState().league?.teams[team.id].rotation === team.rotation) return
-    setSaved(true)
+    void setRotation(team.id, cleanMinutes(draft)).then((ok) => { if (ok) setSaved(true) })
   }
   const reset = () => { setPicked(null); setDraft(team.rotation) }
 
@@ -206,7 +203,7 @@ export function MyTeam() {
         return (
           <button className="btn btn-danger" disabled={busy} onClick={() => {
             const msg = expiring ? `Let ${fullName(p)} go?` : `Release ${fullName(p)}? He goes on waivers; if nobody claims him, his ${money(p.contract!.salary)}/yr through season ${p.contract!.expires} stays on your cap as dead money.`
-            if (confirm(msg)) act((l) => { releasePlayer(l, p.id); return `${fullName(p)} was released.` })
+            if (confirm(msg)) void move({ op: 'release', playerId: p.id }, { notice: () => `${fullName(p)} was released.` })
           }}>Release</button>
         )
       },

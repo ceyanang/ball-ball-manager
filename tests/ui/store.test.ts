@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { League } from '../../src/engine/types'
+import { isGmMutation, runGmMutation } from '../../src/worker/gmOps'
 import { runMutation as runMutationReal, type Mutation } from '../../src/worker/mutations'
 import { applyPatch } from '../../src/worker/patch'
 
@@ -10,7 +11,13 @@ const runWatch = vi.fn()
 // The worker writes sim results to the save it is handed (`save`); the store only has to name the right one.
 // Small moves run on the worker: here the real move runs on a copy and comes back as a patch, like the worker does.
 const runMutation = vi.fn(async (league: League, m: Mutation, _save?: string) => {
-  const r = runMutationReal(structuredClone(league), m)
+  const copy = structuredClone(league)
+  if (isGmMutation(m)) {
+    const r = runGmMutation(copy, m)
+    if ('gmError' in r) return { league, result: null, gmError: r.gmError }
+    return { league: r.patch ? applyPatch(league, r.patch) : copy, result: r.reply }
+  }
+  const r = runMutationReal(copy, m)
   return { league: applyPatch(league, r.patch), result: r.result }
 })
 vi.mock('../../src/worker/client', () => ({ runSim: (l: League, c: unknown, save?: string) => runSim(l, c, save), runWatch: (l: League, save?: string) => runWatch(l, save), runMutation: (l: League, m: Mutation, save?: string) => runMutation(l, m, save), setWorkerSaveErrorHandler: () => {} }))
@@ -46,7 +53,7 @@ describe('store', () => {
     const l = useStore.getState().league!
     const t = l.teams[l.userTeamId]
     const old = t.rotation
-    useStore.getState().setRotation(t.id, { ...old, starters: old.starters.slice(0, 4), inactive: [...old.inactive, old.starters[4]] })
+    expect(await useStore.getState().setRotation(t.id, { ...old, starters: old.starters.slice(0, 4), inactive: [...old.inactive, old.starters[4]] })).toBe(false)
     expect(useStore.getState().league!.teams[t.id].rotation).toEqual(old)
     expect(useStore.getState().error).toMatch(/starters/i)
   })
@@ -56,7 +63,7 @@ describe('store', () => {
     const t = l.teams[l.userTeamId]
     const r = t.rotation
     const swapped = { starters: [r.bench[0], ...r.starters.slice(1)], bench: [r.starters[0], ...r.bench.slice(1)], inactive: r.inactive }
-    useStore.getState().setRotation(t.id, swapped)
+    expect(await useStore.getState().setRotation(t.id, swapped)).toBe(true)
     expect(useStore.getState().league!.teams[t.id].rotation).toEqual(swapped)
     expect(useStore.getState().error).toBeNull()
   })
@@ -93,17 +100,30 @@ describe('store', () => {
     expect((await loadSave(idB)).name).toBe('B')
     expect(runSim.mock.calls[0][2]).toBe(idA) // the worker saves the result to the save it came from
   })
-  it('act: a GM error becomes a friendly message and leaves the league untouched; success shows a notice', async () => {
-    const { GmError } = await import('../../src/engine/gm/cap')
+  it('move: a refused move becomes a friendly message and leaves the league untouched; success shows a notice', async () => {
     await useStore.getState().newLeague({ seed: 3, userTeamIndex: 1, name: 'N' })
     const before = useStore.getState().league!
-    expect(useStore.getState().act(() => { throw new GmError('Nope.') })).toBe(false)
-    expect(useStore.getState().error).toBe('Nope.')
+    const me = before.userTeamId
+    // Claiming a player who isn't on waivers is refused by the engine.
+    expect((await useStore.getState().move({ op: 'claimWaiver', teamId: me, playerId: Object.keys(before.players)[0] })).ok).toBe(false)
+    expect(useStore.getState().error).toBe('That player is no longer on waivers.')
     expect(useStore.getState().league).toBe(before)
-    expect(useStore.getState().act((l) => { l.name = 'Renamed'; return 'Done!' })).toBe(true)
-    expect(useStore.getState().league!.name).toBe('Renamed')
-    expect(before.name).toBe('N')
-    expect(useStore.getState().notice).toBe('Done!')
+    const mine = Object.values(before.players).find((p) => p.teamId === me)!
+    const r = await useStore.getState().move({ op: 'release', playerId: mine.id }, { notice: (_, b) => `${b.players[mine.id].lastName} out` })
+    expect(r.ok).toBe(true)
+    expect(useStore.getState().error).toBeNull()
+    expect(useStore.getState().league!.players[mine.id].teamId).not.toBe(me)
+    expect(before.players[mine.id].teamId).toBe(me)
+    expect(useStore.getState().notice).toBe(`${mine.lastName} out`)
+  })
+  it('move: the same move tapped twice runs once', async () => {
+    await useStore.getState().newLeague({ seed: 3, userTeamIndex: 1, name: 'N' })
+    const l = useStore.getState().league!
+    const mine = Object.values(l.players).find((p) => p.teamId === l.userTeamId)!
+    runMutation.mockClear()
+    const [a, b] = await Promise.all([useStore.getState().move({ op: 'release', playerId: mine.id }), useStore.getState().move({ op: 'release', playerId: mine.id })])
+    expect([a.ok, b.ok]).toEqual([true, false])
+    expect(runMutation).toHaveBeenCalledTimes(1)
   })
   it('startWatch stores the capture with the pre-game league and saves the new one', async () => {
     await useStore.getState().newLeague({ seed: 3, userTeamIndex: 1, name: 'N' })

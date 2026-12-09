@@ -2,22 +2,29 @@
 import { putSave } from '../save/db'
 import { createHandler } from './handler'
 import type { SaveAck, SimRequest } from './protocol'
+import { createSaveScheduler } from './saveScheduler'
 
 const handle = createHandler()
-/** Requests run one at a time; a save only holds up the next one until IndexedDB has its copy of the league. */
+/** Requests (and writes) run one at a time. */
 let queue: Promise<void> = Promise.resolve()
-self.onmessage = (e: MessageEvent<SimRequest>) => {
+const saves = createSaveScheduler({
+  savable: handle.savable,
+  write: (t, league) => putSave(t.id, league, t.tab),
+  ack: (ids, error) => { for (const id of ids) self.postMessage({ saved: id, ...(error && { error }) } satisfies SaveAck) },
+  enqueue: (fn) => { queue = queue.then(fn) },
+})
+
+self.onmessage = (e: MessageEvent<SimRequest | { flush: true }>) => {
   const req = e.data
+  if ('flush' in req) { queue = queue.then(saves.flush); return }
   queue = queue.then(async () => {
+    await saves.before(req)
     const res = handle(req)
     self.postMessage(res)
     if (!req.save) return
-    const ack = (error?: string) => self.postMessage({ saved: req.id, ...(error && { error }) } satisfies SaveAck)
-    const league = 'error' in res ? null : handle.savable()
-    if (!league) return ack()
-    try {
-      const { written } = await putSave(req.save.id, league, req.save.tab)
-      written.then(() => ack(), (err: unknown) => ack(err instanceof Error ? err.message : String(err)))
-    } catch (err) { ack(err instanceof Error ? err.message : String(err)) }
+    // A refused move changed nothing; a failed step has no league to write.
+    if ('error' in res || 'gmError' in res || !handle.savable()) return void ack1(req.id)
+    saves.after(req.id, req.save)
   })
 }
+const ack1 = (id: number) => self.postMessage({ saved: id } satisfies SaveAck)

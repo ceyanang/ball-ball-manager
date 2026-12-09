@@ -68,7 +68,7 @@ export function Builder() {
 
   const go = async () => {
     if (rebirth) {
-      if (rebirthIn({ max, pos, first, last, heritage: heritage || undefined, look, heightIn, playStyle })) navigate('/career/draft')
+      if (await rebirthIn({ max, pos, first, last, heritage: heritage || undefined, look, heightIn, playStyle })) navigate('/career/draft')
       return
     }
     await newCareer({ seed, name: leagueName.trim() || 'My Career', build: { max, pos, first, last, heritage: heritage || undefined, look, heightIn, playStyle, karmaOvr: reborn ? startOvr : undefined } })
