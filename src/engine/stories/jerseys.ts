@@ -14,8 +14,8 @@ import { storyRng } from './state'
  */
 export const STAR_SCORE = 32
 export const LOYAL_SCORE = 16
-export const LOYAL_SEASONS = 7
-export const BAR_STEP = 10
+export const LOYAL_SEASONS = 6
+export const BAR_STEP = 8
 /** Games on a team that make a year count as a season there. */
 const SEASON_MIN_GP = 20
 

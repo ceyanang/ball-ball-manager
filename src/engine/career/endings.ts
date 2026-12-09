@@ -1,5 +1,6 @@
 import { fanOf } from '../stories/sentiment'
 import { induct } from '../stories/awards'
+import { evaluateJerseys } from '../stories/jerseys'
 import type { League } from '../types'
 import { ovrOf } from './careerOvr'
 
@@ -123,6 +124,7 @@ export function finishCareer(l: League): void {
   c.pending = null
   c.status = 'retired'
   induct(l, [p.id])
+  evaluateJerseys(l, [p.id])
   const s = buildSummary({ ...l, career: c })
   const def = ENDINGS.find((e) => e.when(s)) ?? ENDINGS[ENDINGS.length - 1]
   c.ending = { id: def.id, title: def.title, lines: def.lines.map((f) => f(s)) }

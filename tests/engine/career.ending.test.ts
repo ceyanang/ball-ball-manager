@@ -10,6 +10,7 @@ import { answerRetirement, retirementPrompt } from '../../src/engine/career/reti
 import { RATING_KEYS } from '../../src/engine/player/ratings'
 import { Rng } from '../../src/engine/rng'
 import { simUntil } from '../../src/engine/season/advance'
+import { statKey } from '../../src/engine/stats/stats'
 import type { League } from '../../src/engine/types'
 
 const t = BUILD_TEMPLATES[0]
@@ -124,4 +125,18 @@ describe('retirement', () => {
     expect(l.career!.played).toBe(0)
     expect(l.career!.simmed).toBeGreaterThan(0)
   }, 480_000) // a whole simmed career: ~200s locally, slower on a busy CI runner
+
+  it('a retiring career player gets his number retired by a team he starred for', () => {
+    const l = active()
+    const p = me(l)
+    const teamId = p.teamId!
+    for (let season = 1; season <= 10; season++)
+      l.statLines[statKey(season, false, p.id, teamId)] = {
+        playerId: p.id, teamId, season, playoffs: false, gp: 70, gs: 70, min: 2400, pts: 70 * 30, oreb: 0, dreb: 0, ast: 0,
+        stl: 0, blk: 0, tov: 0, pf: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pm: 0,
+      }
+    const number = p.jersey
+    finishCareer(l)
+    expect(l.retiredJerseys.some((j) => j.teamId === teamId && j.playerId === p.id && j.number === number)).toBe(true)
+  })
 })
