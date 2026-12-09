@@ -2,11 +2,13 @@ import type { WatchCapture } from '../engine/season/advance'
 import type { MomentAnswer, MomentPrompt } from '../engine/sim/moments'
 import type { Game, League } from '../engine/types'
 import { TAB_ID, trackSave } from '../save/db'
+import type { Mutation } from './mutations'
+import { applyPatch } from './patch'
 import type { SaveAck, SimCommand, SimRequest, SimResponse } from './protocol'
 
 let worker: Worker | null = null
 let nextId = 1
-type Reply = { league: League; watch: WatchCapture | null; moment: MomentPrompt | null; preview: Game | null }
+type Reply = { league: League; watch: WatchCapture | null; moment: MomentPrompt | null; preview: Game | null; result?: unknown }
 const pending = new Map<number, { resolve: (r: SimResponse) => void; reject: (e: Error) => void }>()
 /** Saves the worker is writing for us, by request id. */
 const saving = new Map<number, { ok: () => void; fail: (e: Error) => void }>()
@@ -79,11 +81,15 @@ async function request(league: League, cmd: SimCommand, saveId?: string): Promis
     // Only his answers so far changed: rebuild the league here instead of receiving it whole.
     next = { ...league, career: league.career && { ...league.career, pending: res.held.pending } }
     held = { key: res.held.key, league: next }
+  } else if (res.patch) {
+    // Only what changed came back: the worker started from this very league, so patching it gives the worker's result.
+    next = applyPatch(league, res.patch)
+    if (res.kept !== undefined) kept = { key: res.kept, league: next }
   } else {
     next = res.league!
     if (res.kept !== undefined) kept = { key: res.kept, league: next }
   }
-  return { league: next, watch: res.watch ?? null, moment: res.moment ?? null, preview: res.preview ?? null }
+  return { league: next, watch: res.watch ?? null, moment: res.moment ?? null, preview: res.preview ?? null, result: res.result }
 }
 
 export function runSim(league: League, cmd: SimCommand, saveId?: string): Promise<League> {
@@ -111,4 +117,12 @@ export function runCareerDay(league: League, cmd: { mode: 'play' | 'sim' } | { a
  */
 export function runCareerWatch(league: League, cmd: { mode: 'play' } | { answer: MomentAnswer }, saveId?: string): Promise<Reply> {
   return request(league, 'answer' in cmd ? { type: 'careerAnswer', answer: cmd.answer, watch: true } : { type: 'careerDay', mode: 'play', watch: true }, saveId)
+}
+
+/**
+ * A small move (answering a pop-up, starring a player) done by the worker on the league it keeps: nothing is copied
+ * here, and the answer comes back as a patch. `result` is what the move returned (the event outcome for an answer).
+ */
+export function runMutation(league: League, mutation: Mutation, saveId?: string): Promise<{ league: League; result: unknown }> {
+  return request(league, { type: 'mutate', mutation }, saveId).then(({ league: next, result }) => ({ league: next, result }))
 }

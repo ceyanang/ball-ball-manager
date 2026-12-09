@@ -73,4 +73,33 @@ describe('worker client', () => {
     expect(sent.length).toBe(n + 1)
     expect(sent.slice(1).every((m) => m.league === undefined && m.heldKey !== undefined)).toBe(true)
   })
+  it('sims and small moves chain on the worker\'s kept league: only the first request carries it, replies are patches', async () => {
+    const l = createLeague({ seed: 3, userTeamIndex: 0, name: 'K' })
+    const sent: SimRequest[] = []
+    const replies: unknown[] = []
+    class LoopbackWorker {
+      handle = createHandler(() => {})
+      onmessage: ((e: unknown) => void) | null = null
+      postMessage(m: SimRequest) { sent.push(m); const copy = structuredClone(m); setTimeout(() => { const r = structuredClone(this.handle(copy)); replies.push(r); this.onmessage?.({ data: r }) }) }
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', LoopbackWorker)
+    vi.resetModules()
+    const { runSim, runMutation } = await import('../../src/worker/client')
+    const pid = Object.keys(l.players)[0]
+    const a = await runSim(l, { type: 'simDays', days: 3 })
+    const b = await runMutation(a, { op: 'toggleFavorite', playerId: pid })
+    expect(b.league.favoritePlayerIds).toEqual([pid])
+    const c = await runSim(b.league, { type: 'simDays', days: 2 })
+    // The engine run straight through gives the same league.
+    const { simDays } = await import('../../src/engine/season/advance')
+    const direct = simDays(simDays(l, 3), 2)
+    direct.favoritePlayerIds = [pid]
+    expect(JSON.stringify(c)).toBe(JSON.stringify(direct))
+    expect(sent.map((m) => [m.league !== undefined, m.keptKey !== undefined])).toEqual([[true, false], [false, true], [false, true]])
+    expect(replies.every((r) => (r as { league?: unknown }).league === undefined)).toBe(true)
+    // A league the app changed on its own is posted whole again.
+    await runMutation({ ...c, day: c.day }, { op: 'skipEvent' })
+    expect(sent[3].league).toBeDefined()
+  })
 })

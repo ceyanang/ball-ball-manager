@@ -3,6 +3,8 @@ import { careerPlayDay, type DayResult } from '../engine/career/play'
 import { offseasonStep, simDays, simUntil, watchDay } from '../engine/season/advance'
 import type { MomentAnswer } from '../engine/sim/moments'
 import type { League } from '../engine/types'
+import { runMutation } from './mutations'
+import { diffSim, snapshotSim, type SimSnapshot } from './patch'
 import { simRollsEvents, type SimReply, type SimRequest, type SimResponse } from './protocol'
 
 
@@ -31,12 +33,12 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
   }
 
   /** Turns a career day into a reply; a paused game becomes the new held league and starts the background work. */
-  const careerReply = (r: DayResult, watch: boolean): SimReply => {
+  const careerReply = (r: DayResult, watch: boolean, snap: SimSnapshot | null = null): SimReply => {
     const base = { watch: r.watch ?? null, preview: r.kind === 'moment' ? r.preview ?? null : null }
     if (r.kind !== 'moment' || !r.league.career) {
       held = null
       spec = new Map()
-      return { ...base, ...keep(r.league), moment: null }
+      return { ...base, ...keep(r.league, snap), moment: null }
     }
     const key = nextKey++
     held = { key, league: r.league }
@@ -55,10 +57,14 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
     return { ...base, held: { key, pending: r.league.career.pending }, moment: r.prompt }
   }
 
-  /** A full reply: the league goes back to the app and stays here under a new key for the next sim. */
-  const keep = (league: League): { league: League; kept: number } => {
+  /**
+   * The league goes back to the app and stays here under a new key for the next sim. With the snapshot taken before
+   * the step, only what changed goes back (`patch`); a step a patch can't describe sends the league whole.
+   */
+  const keep = (league: League, snap: SimSnapshot | null = null): SimReply => {
     kept = { key: nextKey++, league }
-    return { league, kept: kept.key }
+    const patch = snap && diffSim(snap, league)
+    return patch ? { patch, kept: kept.key } : { league, kept: kept.key }
   }
 
   const handle = function handle({ id, cmd, league: sent, heldKey, keptKey }: SimRequest): SimResponse {
@@ -78,16 +84,23 @@ export function createHandler(schedule: (fn: () => void) => void = (fn) => setTi
       const league = keptKey !== undefined ? kept!.league : sent!
       // From here the league is being changed in place: if anything throws, it is no longer one the app has.
       kept = null
-      if (cmd.type === 'watchDay') { const r = watchDay(league, OPTS); return { id, watch: r.watch, ...keep(r.league) } }
+      if (cmd.type === 'mutate') {
+        const r = runMutation(league, cmd.mutation)
+        kept = { key: nextKey++, league }
+        return { id, kept: kept.key, patch: r.patch, result: r.result }
+      }
+      // Steps of play change a few games and stat lines: say only those (the whole league comes back otherwise).
+      const snap = cmd.type === 'watchDay' || cmd.type === 'simDays' || cmd.type === 'simUntil' || cmd.type === 'careerDay' || cmd.type === 'careerAnswer' ? snapshotSim(league) : null
+      if (cmd.type === 'watchDay') { const r = watchDay(league, OPTS); return { id, watch: r.watch, ...keep(r.league, snap) } }
       if (cmd.type === 'careerOffseason') return { id, ...keep(careerAdvanceOffseason(league, { stopAtReady: !!cmd.stopAtReady, owned: true }).league) }
       if (cmd.type === 'careerDay' || cmd.type === 'careerAnswer') {
         const opts = { ...OPTS, watch: !!cmd.watch }
         const r = cmd.type === 'careerDay' ? careerPlayDay(league, cmd.mode, undefined, opts) : careerPlayDay(league, 'play', cmd.answer, opts)
-        return { id, ...careerReply(r, !!cmd.watch) }
+        return { id, ...careerReply(r, !!cmd.watch, snap) }
       }
       return {
         id,
-        ...keep(cmd.type === 'simDays' ? simDays(league, cmd.days, OPTS) : cmd.type === 'simUntil' ? simUntil(league, cmd.target, OPTS) : offseasonStep(league, cmd, { owned: true })),
+        ...keep(cmd.type === 'simDays' ? simDays(league, cmd.days, OPTS) : cmd.type === 'simUntil' ? simUntil(league, cmd.target, OPTS) : offseasonStep(league, cmd, { owned: true }), snap),
       }
     } catch (err) {
       held = null

@@ -2,6 +2,8 @@ import type { WatchCapture } from '../engine/season/advance'
 import type { MomentAnswer, MomentPrompt } from '../engine/sim/moments'
 import type { PendingGame } from '../engine/career/types'
 import type { Game, League } from '../engine/types'
+import type { Mutation } from './mutations'
+import type { LeaguePatch } from './patch'
 
 export type SimCommand =
   | { type: 'simDays'; days: number }
@@ -15,6 +17,8 @@ export type SimCommand =
   | { type: 'careerAnswer'; answer: MomentAnswer; watch?: boolean }
   /** MyCareer: runs the whole offseason (stops if he owes a contract decision). */
   | { type: 'careerOffseason'; stopAtReady?: boolean }
+  /** A small move (answer a pop-up, star a player) done on the worker's league: the reply is a patch. */
+  | { type: 'mutate'; mutation: Mutation }
 /**
  * `keptKey` (instead of `league`): sim on from the league the worker returned last time (it keeps it, see
  * `SimReply.kept`) when the app hasn't changed it since, so ~MBs of league don't travel to the worker on every sim.
@@ -30,7 +34,11 @@ export interface SaveAck { saved: number; error?: string }
  * A paused MyCareer game comes back as `held` instead of `league`: the worker keeps that league, and it differs from
  * the one sent only in `career.pending`. Every other reply carries `league`.
  */
-export interface SimReply { league?: League; kept?: number; held?: { key: number; pending: PendingGame | null }; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null }
+/**
+ * `patch` (with `kept`) instead of `league`: what changed since the league the request started from (see `patch.ts`);
+ * `result`: what a `mutate` returns.
+ */
+export interface SimReply { league?: League; patch?: LeaguePatch; result?: unknown; kept?: number; held?: { key: number; pending: PendingGame | null }; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null }
 /** `stale`: the worker no longer holds the league a `heldKey` / `keptKey` named (send it in full again). */
 export type SimResponse =
   | ({ id: number } & SimReply)

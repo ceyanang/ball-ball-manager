@@ -6,6 +6,7 @@ import { careerPlayDay } from '../../src/engine/career/play'
 import { Rng } from '../../src/engine/rng'
 import type { League } from '../../src/engine/types'
 import { createHandler } from '../../src/worker/handler'
+import { applyPatch } from '../../src/worker/patch'
 import type { SimResponse } from '../../src/worker/protocol'
 
 const t = BUILD_TEMPLATES[0]
@@ -83,12 +84,15 @@ describe('worker handler: kept league', () => {
     const handle = createHandler(() => {})
     const r1 = ok(handle({ id: 1, cmd: { type: 'simDays', days: 2 }, league: structuredClone(l) }))
     expect(r1.kept).toBeTypeOf('number')
-    expect(handle.savable()).toBe(r1.league)
+    // A step of play comes back as a patch on the league the app sent; the app rebuilds the worker's league from it.
+    const after1 = applyPatch(l, r1.patch!)
+    expect(JSON.stringify(after1)).toBe(JSON.stringify(handle.savable()))
     const r2 = ok(handle({ id: 2, cmd: { type: 'simDays', days: 1 }, keptKey: r1.kept }))
     // Same as simming three days in one go from the start.
     const direct = simDays(simDays(l, 2), 1)
-    expect(r2.league!.day).toBe(direct.day)
-    expect(JSON.stringify(r2.league!.games)).toBe(JSON.stringify(direct.games))
+    const after2 = applyPatch(after1, r2.patch!)
+    expect(after2.day).toBe(direct.day)
+    expect(JSON.stringify(after2.games)).toBe(JSON.stringify(direct.games))
     const stale = handle({ id: 3, cmd: { type: 'simDays', days: 1 }, keptKey: r1.kept })
     expect('error' in stale && stale.stale).toBe(true)
   })

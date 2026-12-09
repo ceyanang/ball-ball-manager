@@ -1,12 +1,19 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { League } from '../../src/engine/types'
+import { runMutation as runMutationReal, type Mutation } from '../../src/worker/mutations'
+import { applyPatch } from '../../src/worker/patch'
 
 let resolveSim: ((l: League) => void) | null = null
 const runSim = vi.fn((_l: League, _c: unknown, _save?: string) => new Promise<League>((r) => (resolveSim = r)))
 const runWatch = vi.fn()
 // The worker writes sim results to the save it is handed (`save`); the store only has to name the right one.
-vi.mock('../../src/worker/client', () => ({ runSim: (l: League, c: unknown, save?: string) => runSim(l, c, save), runWatch: (l: League, save?: string) => runWatch(l, save), setWorkerSaveErrorHandler: () => {} }))
+// Small moves run on the worker: here the real move runs on a copy and comes back as a patch, like the worker does.
+const runMutation = vi.fn(async (league: League, m: Mutation, _save?: string) => {
+  const r = runMutationReal(structuredClone(league), m)
+  return { league: applyPatch(league, r.patch), result: r.result }
+})
+vi.mock('../../src/worker/client', () => ({ runSim: (l: League, c: unknown, save?: string) => runSim(l, c, save), runWatch: (l: League, save?: string) => runWatch(l, save), runMutation: (l: League, m: Mutation, save?: string) => runMutation(l, m, save), setWorkerSaveErrorHandler: () => {} }))
 
 const { useStore } = await import('../../src/ui/store')
 
@@ -130,17 +137,30 @@ describe('store', () => {
     expect(useStore.getState().busy).toBe(false)
     expect(useStore.getState().watch).toBeNull()
   })
-  it('toggleFavorite adds and removes, persists, and shows no notice', async () => {
-    const { loadSave } = await import('../../src/save/db')
+  it('toggleFavorite adds and removes on the worker (which saves), and shows no notice', async () => {
     await useStore.getState().newLeague({ seed: 3, userTeamIndex: 1, name: 'N' })
     const id = useStore.getState().saveId!
     const pid = Object.keys(useStore.getState().league!.players)[0]
-    useStore.getState().toggleFavorite(pid)
+    runMutation.mockClear()
+    await useStore.getState().toggleFavorite(pid)
     expect(useStore.getState().league!.favoritePlayerIds).toEqual([pid])
     expect(useStore.getState().notice).toBeNull()
-    await vi.waitFor(async () => expect((await loadSave(id)).favoritePlayerIds).toEqual([pid]))
-    useStore.getState().toggleFavorite(pid)
+    expect(runMutation).toHaveBeenCalledWith(expect.anything(), { op: 'toggleFavorite', playerId: pid }, id)
+    await useStore.getState().toggleFavorite(pid)
     expect(useStore.getState().league!.favoritePlayerIds).toEqual([])
+  })
+  it('moves made one after another each build on the last, and a sim waits for them', async () => {
+    await useStore.getState().newLeague({ seed: 3, userTeamIndex: 1, name: 'N' })
+    const [a, b] = Object.keys(useStore.getState().league!.players)
+    const p1 = useStore.getState().toggleFavorite(a)
+    const p2 = useStore.getState().toggleFavorite(b)
+    expect(useStore.getState().answering).toBe(true)
+    runSim.mockClear()
+    void useStore.getState().sim({ type: 'simDays', days: 1 })
+    expect(runSim).not.toHaveBeenCalled()
+    await Promise.all([p1, p2])
+    expect(useStore.getState().answering).toBe(false)
+    expect(useStore.getState().league!.favoritePlayerIds).toEqual([a, b])
   })
 })
 
@@ -158,14 +178,14 @@ describe('random events in the store', () => {
     const me = Object.values(l.players).find((p) => p.teamId === l.userTeamId)!
     l.events.pending = { eventId: 'ui1', season: l.season, phase: l.phase, day: l.day, subjects: { playerIds: [me.id] } }
     useStore.setState({ league: l })
-    const entry = useStore.getState().answerEvent(0)
+    const entry = await useStore.getState().answerEvent(0)
     expect(entry?.outcomeText).toBe('ok')
     const after = useStore.getState().league!
     expect(after.events.pending).toBeNull()
     expect(after.events.history).toHaveLength(1)
     expect(after.players[me.id].morale).toBe(Math.min(100, me.morale + 5))
-    expect(useStore.getState().answerEvent(0)).toBeNull()
-    useStore.getState().setEventFrequency('off')
+    expect(await useStore.getState().answerEvent(0)).toBeNull()
+    await useStore.getState().setEventFrequency('off')
     expect(useStore.getState().league!.events.frequency).toBe('off')
     setCatalogForTests(null)
   })

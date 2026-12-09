@@ -8,12 +8,12 @@ import { isCareer } from '../engine/career/state'
 import { validateRotation } from '../engine/sim/rotation'
 import { GmError } from '../engine/gm/cap'
 import { Rng } from '../engine/rng'
-import { answerEvent as answerEventEngine, skipEvent as skipEventEngine } from '../engine/events/engine'
 import type { EventFrequency, EventLogEntry } from '../engine/events/state'
 import { eventGame, playAllStarEvent, userSideIndex } from '../engine/allstar/allstar'
 import type { AllStarKind, Game, League, Rotation } from '../engine/types'
 import { deleteSave, flushSaves, listSaves, loadSave, onSaveWritten, parseImport, queueSave, rememberOpenedSave, savesPending, writeSave } from '../save/db'
-import { runCareerDay, runCareerOffseason, runCareerWatch, runSim, runWatch, setWorkerSaveErrorHandler } from '../worker/client'
+import { runCareerDay, runCareerOffseason, runCareerWatch, runMutation, runSim, runWatch, setWorkerSaveErrorHandler } from '../worker/client'
+import type { Mutation } from '../worker/mutations'
 import type { MomentAnswer, MomentPlay, MomentPrompt } from '../engine/sim/moments'
 import type { PlayEvent } from '../engine/sim/playlog'
 import type { SimCommand } from '../worker/protocol'
@@ -67,7 +67,7 @@ interface State {
   /** Plays the queued All-Star Weekend game (watching it live, or just simming it). Doesn't count for stats. */
   playAllStar: (kind: AllStarKind, watch: boolean) => void
   endWatch: () => void
-  toggleFavorite: (playerId: string) => void
+  toggleFavorite: (playerId: string) => Promise<void>
   setRotation: (teamId: string, rot: Rotation) => void
   importFile: (file: File) => Promise<void>
   clearError: () => void
@@ -78,11 +78,13 @@ interface State {
    * unless the caller marks it `career: true` (favourites, pop-up events, reading the inbox).
    */
   act: (fn: (l: League, rng: Rng) => string | void, opts?: { career?: boolean }) => boolean
-  /** Answers the pending pop-up event with the chosen option; returns what happened (null if nothing was pending). */
-  answerEvent: (choice: number) => EventLogEntry | null
+  /** True while the worker is doing a small move (answering a pop-up, starring a player) on the open league. */
+  answering: boolean
+  /** Answers the pending pop-up event with the chosen option; resolves to what happened (null if nothing was pending). The worker does it: this thread never copies the league. */
+  answerEvent: (choice: number) => Promise<EventLogEntry | null>
   /** Skips a between-day pop-up (game-day ones must be answered). */
-  skipEvent: () => void
-  setEventFrequency: (f: EventFrequency) => void
+  skipEvent: () => Promise<void>
+  setEventFrequency: (f: EventFrequency) => Promise<void>
 }
 
 /** Keeps a tab from overwriting newer progress made in another tab/window on the same save. */
@@ -110,8 +112,8 @@ export const useStore = create<State>((set, get) => {
   setWorkerSaveErrorHandler((e) => set({ error: `The sim finished but couldn’t be saved: ${e.message}` }))
   /** Runs a sim step on the open league, saves the result and shows an offer notice. A watch capture, if any, starts a watch session. */
   async function runAndSave(run: (league: League, saveId?: string) => Promise<{ league: League; watch: Omit<WatchSession, 'before'> | null }>) {
-    const { league, busy, saveId } = get()
-    if (busy || !league) return
+    const { league, busy, saveId, answering } = get()
+    if (busy || answering || !league) return
     set({ busy: true, error: null, notice: null, watch: null })
     let res: { league: League; watch: Omit<WatchSession, 'before'> | null }
     try {
@@ -137,10 +139,37 @@ export const useStore = create<State>((set, get) => {
     }
   }
 
+  /**
+   * A small move done by the worker on the league it keeps (no copy of the league here, no write from this thread:
+   * the worker saves). Moves run one after another; one is skipped while a sim runs. Resolves to the move's result.
+   */
+  let moves: Promise<unknown> = Promise.resolve()
+  let moving = 0
+  function mutate(mutation: Mutation): Promise<unknown> {
+    // Flagged at once (not when it starts), so a sim asked for right after can't overtake it.
+    moving++
+    set({ answering: true })
+    const run = async (): Promise<unknown> => {
+      const { league, busy, saveId } = get()
+      if (!league || busy) return null
+      try {
+        const res = await runMutation(league, mutation, saveId ?? undefined)
+        if (get().saveId === saveId && get().league === league) set({ league: res.league, error: null })
+        return res.result
+      } catch (e) {
+        set({ error: `That didn’t go through: ${(e as Error).message}` })
+        return null
+      }
+    }
+    const p = moves.then(run).finally(() => { if (--moving === 0) set({ answering: false }) })
+    moves = p.catch(() => null)
+    return p
+  }
+
   /** One MyCareer step: saves the result (a paused game saves its answers so a reload asks the same moment) and shows any moment. */
   async function runCareer(run: (league: League, saveId?: string) => Promise<{ league: League; moment: MomentPrompt | null }>) {
-    const { league, busy, saveId } = get()
-    if (busy || !league) return
+    const { league, busy, saveId, answering } = get()
+    if (busy || answering || !league) return
     set({ busy: true, error: null, notice: null })
     try {
       const res = await run(league, saveId ?? undefined)
@@ -160,6 +189,7 @@ export const useStore = create<State>((set, get) => {
   notice: null,
   watch: null,
   moment: null,
+  answering: false,
 
   async newLeague(opts) {
     if (get().busy) return
@@ -262,8 +292,8 @@ export const useStore = create<State>((set, get) => {
   },
 
   async careerWatchAnswer(answer) {
-    const { league, busy, saveId, watch } = get()
-    if (busy || !league || !watch?.prompt) return
+    const { league, busy, saveId, watch, answering } = get()
+    if (busy || answering || !league || !watch?.prompt) return
     set({ busy: true, error: null })
     try {
       const r = await runCareerWatch(league, { answer }, saveId ?? undefined)
@@ -283,8 +313,8 @@ export const useStore = create<State>((set, get) => {
   },
 
   playAllStar(kind, watchIt) {
-    const { league, saveId, busy } = get()
-    if (!league || busy) return
+    const { league, saveId, busy, answering } = get()
+    if (!league || busy || answering) return
     const next = structuredClone(league)
     const ev = next.allStars.find((e) => e.season === next.season && e.kind === kind && !e.result)
     if (!ev) return
@@ -300,17 +330,13 @@ export const useStore = create<State>((set, get) => {
 
   endWatch: () => set({ watch: null }),
 
-  toggleFavorite(playerId) {
-    get().act((l) => {
-      const fav = new Set(l.favoritePlayerIds)
-      if (!fav.delete(playerId)) fav.add(playerId)
-      l.favoritePlayerIds = [...fav]
-    }, { career: true })
+  async toggleFavorite(playerId) {
+    await mutate({ op: 'toggleFavorite', playerId })
   },
 
   setRotation(teamId, rot) {
-    const { league, saveId, busy } = get()
-    if (!league || busy) return
+    const { league, saveId, busy, answering } = get()
+    if (!league || busy || answering) return
     if (isCareer(league)) {
       set({ error: 'The coach sets the rotation in MyCareer.' })
       return
@@ -342,8 +368,8 @@ export const useStore = create<State>((set, get) => {
   clearNotice: () => set({ notice: null }),
 
   act(fn, opts) {
-    const { league, saveId, busy } = get()
-    if (!league || busy) return false
+    const { league, saveId, busy, answering } = get()
+    if (!league || busy || answering) return false
     if (isCareer(league) && !opts?.career) {
       set({ error: 'That’s a GM move — in MyCareer you only follow your own player.', notice: null })
       return false
@@ -364,18 +390,16 @@ export const useStore = create<State>((set, get) => {
     return true
   },
 
-  answerEvent(choice) {
-    let entry = null as EventLogEntry | null
-    get().act((l) => { entry = answerEventEngine(l, choice) }, { career: true })
-    return entry
+  async answerEvent(choice) {
+    return (await mutate({ op: 'answerEvent', choice })) as EventLogEntry | null
   },
 
-  skipEvent() {
-    get().act((l) => { skipEventEngine(l) }, { career: true })
+  async skipEvent() {
+    await mutate({ op: 'skipEvent' })
   },
 
-  setEventFrequency(f) {
-    get().act((l) => { l.events.frequency = f }, { career: true })
+  async setEventFrequency(f) {
+    await mutate({ op: 'setEventFrequency', frequency: f })
   },
 }
 })
