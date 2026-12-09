@@ -76,6 +76,8 @@ export function addDefPartsToStatLines(statLines: Record<string, StatLine>, game
  */
 interface StatIndex { n: number; first: string; last: string; epoch: number; map: Map<string, StatLine[]> }
 const indexCache = new WeakMap<Record<string, StatLine>, StatIndex>()
+/** Forgets the cached index of `statLines` (call after removing lines in bulk, which a signature check could miss inside a scope). */
+export const dropStatIndex = (statLines: Record<string, StatLine>): void => { indexCache.delete(statLines) }
 const sigOf = (keys: string[]) => ({ n: keys.length, first: keys[0] ?? '', last: keys[keys.length - 1] ?? '' })
 /**
  * Inside a `trustStatIndex` scope each statLines object is checked once (listing ~thousands of keys) instead of on
@@ -142,6 +144,7 @@ export function playerSeasonStats(league: League, playerId: string, season: numb
     for (const key of SUM_KEYS) out[key] += l[key]
     for (const key of D_KEYS) out[key] = (out[key] ?? 0) + (l[key] ?? 0)
     for (const key of R_KEYS) if (l[key] !== undefined) out[key] = (out[key] ?? 0) + l[key]
+    if (l.span) out.span = l.span
   }
   return out
 }

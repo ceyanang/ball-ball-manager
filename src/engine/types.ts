@@ -66,6 +66,8 @@ export interface Player {
   ratingHistory: { season: number; ovr: number }[]
   /** Set once a player hangs it up; retired players stay in the save for history. */
   retired?: boolean
+  /** Season he retired in (absent on saves from before it was kept; `retiredSeasonOf` infers it). */
+  retiredSeason?: number
   /** Fixed play style, rolled once at generation (never changes); shapes sim habits and in-sim boosts only. */
   playStyle: PlayStyle
   /** MyCareer: set only on the followed player; his league-visible OVR is the Career OVR. */
@@ -114,6 +116,8 @@ export interface StatLine extends Omit<BoxLine, 'pm' | 'gs'> {
   season: number; playoffs: boolean; gp: number; gs: number; pm: number
   /** Defensive-rating pieces summed over his games (`stats/drtg.ts`); absent for seasons with no kept box scores. */
   stops?: number; dPoss?: number; dOppPts?: number; dScPoss?: number
+  /** A retired player's seasons with one team folded into this line (`stats/compact.ts`); `season` is the last of them. */
+  span?: { from: number; to: number; seasons: number }
 }
 export interface Series {
   id: string; round: number; conf: Conference | null; highSeedId: string; lowSeedId: string

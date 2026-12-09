@@ -18,6 +18,7 @@ import { applyRivalBumps } from '../rivals/showing'
 import { afterOffseason, onBadgeEarned, onBreakout, onNewSeason, onOffseasonStart, onRetired } from '../stories/hooks'
 import { judgeOffseason } from '../badges/judge'
 import { compactTallies } from '../badges/tally'
+import { compactRetired } from '../stats/compact'
 
 /** Offseason rating change: growth toward potential when young, peak plateau 27-29, decline with age, some variance. */
 function progressPlayer(
@@ -200,6 +201,7 @@ export function startOffseason(l: League, rng: Rng): void {
     if (p.teamId) log(l, 'retire', [p.teamId], [p.id], `${pname(p)} (${tname(l, p.teamId)}) retired at ${p.age}.`)
     const teamId = p.teamId
     p.retired = true
+    p.retiredSeason = l.season
     p.teamId = null
     p.contract = null
     p.injury = null
@@ -207,6 +209,7 @@ export function startOffseason(l: League, rng: Rng): void {
     if (teamId) refreshRotation(l, teamId)
   }
   onRetired(l, report.retired.map((r) => r.playerId))
+  compactRetired(l)
   coachingCarousel(l, rng, report)
   processWaivers(l)
   l.faOffers = []
@@ -310,6 +313,7 @@ export function startNewSeason(l: League, rng: Rng): void {
     if (!played.has(p.id)) delete l.players[p.id]
     else {
       p.retired = true
+      p.retiredSeason = l.season
       quit.push(p.id)
     }
     rostersChanged()

@@ -65,7 +65,7 @@ function seasonsTable(league: League, playerId: string, playoffs: boolean) {
     <div className="table-wrap">
       <table className="stats m-cards">
         <thead><tr><th>Season</th><th className="left">Team</th><th>GP</th><th>GS</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th title="Opponents' FG% on shots he contested">oFG%</th><th title="Defensive rating: points allowed per 100 possessions (lower is better)">DRtg</th><th>TO</th><th>FG%</th><th>3P%</th><th>FT%</th></tr></thead>
-        <tbody>{rows.map((s) => line(s.season, s, String(s.season), <Link className="link" to={`/team/${s.teamId}`}>{league.teams[s.teamId]?.abbrev ?? '—'}</Link>))}</tbody>
+        <tbody>{rows.map((s) => line(s.span ? `${s.span.from}–${s.span.to}` : s.season, s, String(s.season), <Link className="link" to={`/team/${s.teamId}`}>{league.teams[s.teamId]?.abbrev ?? '—'}</Link>))}</tbody>
         {career && rows.length > 1 && <tfoot>{line('Career', career, 'career', '')}</tfoot>}
       </table>
     </div>
