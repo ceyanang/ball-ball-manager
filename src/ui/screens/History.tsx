@@ -9,7 +9,7 @@ import { JerseyRafters } from '../components/JerseyRafters'
 import { TeamBadge } from '../components/TeamBadge'
 import { Face } from '../face/Face'
 import { useStore } from '../store'
-import { fullName, teamFull } from '../util'
+import { fullName, hasBox, teamFull } from '../util'
 
 const TABS = ['Seasons', 'Awards', 'Records', 'Hall of Fame', 'Jerseys'] as const
 type Tab = (typeof TABS)[number]
@@ -29,7 +29,7 @@ export function RecordTable({ league, book, scope }: { league: League; book: Rec
               <td className="left" data-label="Holder">
                 {league.players[e.playerId] ? <Link className="link" to={`/player/${e.playerId}`}>{fullName(league.players[e.playerId])}</Link> : '—'}{' '}
                 {league.teams[e.teamId] && <Link className="link muted" to={`/team/${e.teamId}`}>{league.teams[e.teamId].abbrev}</Link>}
-                {e.gameId && league.games.some((g) => g.id === e.gameId && g.result?.box.length) && <> · <Link className="link muted" to={`/game/${e.gameId}`}>box</Link></>}
+                {hasBox(league, e.gameId) && <> · <Link className="link muted" to={`/game/${e.gameId}`}>box</Link></>}
               </td>
               <td data-label="Season">{e.season}</td>
               <td className="left muted" data-label="Previous">

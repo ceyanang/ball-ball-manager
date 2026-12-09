@@ -38,6 +38,8 @@ export interface DataTableProps<T> {
   ariaLabel: string
 }
 
+/** Long flat tables (free agents, league-wide lists) paint this many rows first; "Show more" adds the rest in steps. */
+const PAGE_ROWS = 60
 const ariaSort = (s: SortState, key: string) => (s?.key === key ? (s.dir === 'asc' ? 'ascending' : 'descending') : 'none')
 const toNum = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? undefined : Number(s))
 
@@ -50,6 +52,7 @@ export function DataTable<T>({ rows, columns, rowKey, groups, filters, defaultSo
   const [min, setMin] = useState('')
   const [max, setMax] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [limit, setLimit] = useState(PAGE_ROWS)
 
   const rangeCol = numericCols.find((c) => c.key === rangeKey)
   const range = filters?.range && rangeCol && (toNum(min) !== undefined || toNum(max) !== undefined)
@@ -167,10 +170,11 @@ export function DataTable<T>({ rows, columns, rowKey, groups, filters, defaultSo
                     ...(shut ? [] : g.rows.map(renderRow)),
                   ]
                 })
-              : flat.map(renderRow)}
+              : flat.slice(0, limit).map(renderRow)}
           </tbody>
         </table>
         {(grouped ? !groups!.some((g) => g.rows.length) : flat.length === 0) && <p className="muted dt-empty">{empty}</p>}
+        {!grouped && flat.length > limit && <button className="btn dt-more" onClick={() => setLimit((n) => n + PAGE_ROWS)}>Show {Math.min(PAGE_ROWS, flat.length - limit)} more ({flat.length - limit} left)</button>}
       </div>
     </div>
   )

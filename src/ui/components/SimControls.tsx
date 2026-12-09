@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { committed } from '../../engine/gm/cap'
 import { userSeries } from '../../engine/season/advance'
@@ -31,6 +31,22 @@ async function simWeek(sim: (cmd: { type: 'simDays'; days: number }) => Promise<
   useStore.setState({ notice: week.length ? `Week: ${w}–${l}` : 'Week done — no games for you this week.' })
 }
 
+/** What the sim buttons need from a league that doesn't change between sims; derived once per league object, not per button. */
+interface SimInfo { problem: string | null; playsToday: boolean; hasSeries: boolean }
+const simInfoCache = new WeakMap<League, SimInfo>()
+function simInfoOf(l: League): SimInfo {
+  let i = simInfoCache.get(l)
+  if (!i) {
+    i = {
+      problem: rosterProblem(l),
+      playsToday: nextGame(l, l.userTeamId)?.day === l.day,
+      hasSeries: l.phase === 'playoffs' && !!userSeries(l),
+    }
+    simInfoCache.set(l, i)
+  }
+  return i
+}
+
 type SimAction = { key: string; label: string; short: string; primary?: boolean; caution?: boolean; run: () => void }
 
 /** Shared by the desktop topbar and the mobile header so both offer the same sims. */
@@ -39,12 +55,18 @@ export function useSim() {
   const busy = useStore((s) => s.busy)
   const sim = useStore((s) => s.sim)
   const startWatch = useStore((s) => s.startWatch)
+  // A tap shows its feedback (spinner, disabled buttons) in the very next frame; the sim itself starts right after
+  // that paint, because posting the league to the worker can block the main thread for a moment.
+  const [pressed, setPressed] = useState(false)
+  const fire = useCallback((run: () => void) => {
+    setPressed(true)
+    requestAnimationFrame(() => setTimeout(() => { setPressed(false); run() }, 0))
+  }, [])
   if (!league || league.phase === 'offseason') return null
-  const problem = rosterProblem(league)
-  const playsToday = nextGame(league, league.userTeamId)?.day === league.day
+  const { problem, playsToday, hasSeries } = simInfoOf(league)
   // MyCareer: watching IS playing — the broadcast stops at each of his moments to ask.
   const watch: SimAction[] = playsToday ? [{ key: 'watch', label: league.career ? 'Play game' : 'Watch game', short: 'Play today\'s game live', primary: true, run: () => void startWatch() }] : []
-  const series: SimAction[] = league.phase === 'playoffs' && userSeries(league) ? [{ key: 'series', label: 'Sim series', short: 'Until your series is decided, no pop-ups', run: () => sim({ type: 'simUntil', target: 'seriesEnd' }) }] : []
+  const series: SimAction[] = hasSeries ? [{ key: 'series', label: 'Sim series', short: 'Until your series is decided, no pop-ups', run: () => sim({ type: 'simUntil', target: 'seriesEnd' }) }] : []
   const base: SimAction[] = league.phase === 'regular'
     ? [
         { key: 'day', label: 'Sim day', short: 'Next day', primary: !playsToday, run: () => sim({ type: 'simDays', days: 1 }) },
@@ -58,8 +80,8 @@ export function useSim() {
         { key: 'event', label: 'Sim to next event', short: 'Until the next pop-up', run: () => sim({ type: 'simUntil', target: 'event' }) },
         { key: 'end', label: 'Sim playoffs', short: 'Play out the playoffs, no pop-ups', caution: true, run: () => sim({ type: 'simUntil', target: 'playoffsEnd' }) },
       ]
-  const actions = [...watch, ...base.slice(0, 1), ...series, ...base.slice(1)]
-  return { problem, actions, disabled: busy || !!problem || !!league.events.pending, busy }
+  const actions = [...watch, ...base.slice(0, 1), ...series, ...base.slice(1)].map((a) => ({ ...a, run: () => fire(a.run) }))
+  return { problem, actions, disabled: busy || pressed || !!problem || !!league.events.pending, busy: busy || pressed }
 }
 
 const OFFSEASON_STEP: Record<string, string> = { awards: 'Awards', recap: 'Recap', lottery: 'Lottery', draft: 'Draft', resign: 'Re-signing', freeAgency: 'Free agency', ready: 'Ready to start' }

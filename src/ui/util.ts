@@ -1,5 +1,6 @@
 import { ovrOf } from '../engine/career/careerOvr'
 import { playerSeasonStats, perGame } from '../engine/stats/stats'
+import { computeStandings } from '../engine/standings'
 import type { Game, League, Player, Team } from '../engine/types'
 
 export { ovrOf }
@@ -28,9 +29,46 @@ export function teamOvr(l: League, teamId: string): number {
   return top.length ? Math.round(top.reduce((s, x) => s + x, 0) / top.length) : 0
 }
 
+/**
+ * Per-league-object caches. The store never mutates a league in place (every move works on a copy), so what is
+ * derived from one league object stays valid for as long as that object lives, and is dropped with it.
+ */
+const gamesCache = new WeakMap<League, Map<string, Game[]>>()
+const boxIdsCache = new WeakMap<League, Set<string>>()
+
+/** Every game of the team, all seasons, oldest first. The result is shared: don't mutate it. */
 export function teamGames(l: League, teamId: string): Game[] {
-  // league.games holds every season's games, and `day` restarts each season.
-  return l.games.filter((g) => g.homeId === teamId || g.awayId === teamId).sort((a, b) => a.season - b.season || a.day - b.day)
+  let m = gamesCache.get(l)
+  if (!m) gamesCache.set(l, (m = new Map()))
+  let r = m.get(teamId)
+  if (!r) {
+    // league.games holds every season's games, and `day` restarts each season.
+    r = l.games.filter((g) => g.homeId === teamId || g.awayId === teamId).sort((a, b) => a.season - b.season || a.day - b.day)
+    m.set(teamId, r)
+  }
+  return r
+}
+
+const standingsCache = new WeakMap<League, Map<number, ReturnType<typeof computeStandings>>>()
+/** `computeStandings`, once per league object and season (the shell, the home page and the tables all ask). Don't mutate the rows. */
+export function standingsFor(l: League, season: number): ReturnType<typeof computeStandings> {
+  let m = standingsCache.get(l)
+  if (!m) standingsCache.set(l, (m = new Map()))
+  let r = m.get(season)
+  if (!r) m.set(season, (r = computeStandings(l, season)))
+  return r
+}
+
+/** Whether a game has a box score to open (cached: news and social cards ask this once per card). */
+export function hasBox(l: League, gameId: string | undefined): boolean {
+  if (!gameId) return false
+  let s = boxIdsCache.get(l)
+  if (!s) {
+    s = new Set()
+    for (const g of l.games) if (g.result?.box.length) s.add(g.id)
+    boxIdsCache.set(l, s)
+  }
+  return s.has(gameId)
 }
 
 /** The team's last `n` played games this season, oldest first. */

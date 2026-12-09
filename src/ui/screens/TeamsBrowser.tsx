@@ -1,14 +1,13 @@
 import { Link } from 'react-router-dom'
-import { computeStandings } from '../../engine/standings'
 import { SubNav } from '../components/SubNav'
 import { TeamBadge } from '../components/TeamBadge'
 import { LEAGUE_SUBNAV } from '../nav'
 import { useStore } from '../store'
-import { teamFull, teamOvr } from '../util'
+import { standingsFor, teamFull, teamOvr } from '../util'
 
 export function TeamsBrowser() {
   const league = useStore((s) => s.league)!
-  const st = computeStandings(league, league.season)
+  const st = standingsFor(league, league.season)
   return (
     <div className="stack">
       <SubNav items={LEAGUE_SUBNAV} label="League sections" />

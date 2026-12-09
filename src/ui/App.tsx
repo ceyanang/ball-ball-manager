@@ -1,42 +1,42 @@
-import { useEffect, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { lastOpenedSave, listSaves } from '../save/db'
-import { FaceGallery } from './FaceGallery'
+const FaceGallery = lazy(() => import('./FaceGallery').then((m) => ({ default: m.FaceGallery })))
 import { Shell } from './layout/Shell'
-import { BoxScore } from './screens/BoxScore'
+const BoxScore = lazy(() => import('./screens/BoxScore').then((m) => ({ default: m.BoxScore })))
 import { Home } from './screens/Home'
-import { Leaders } from './screens/Leaders'
-import { Ladders } from './screens/Ladders'
-import { Playoffs } from './screens/Playoffs'
-import { Schedule } from './screens/Schedule'
-import { Standings } from './screens/Standings'
-import { MyTeam } from './screens/MyTeam'
-import { Roster } from './screens/Roster'
-import { PlayerPage } from './screens/PlayerPage'
-import { BadgeCatalog } from './screens/BadgeCatalog'
-import { TeamPage } from './screens/TeamPage'
-import { TeamsBrowser } from './screens/TeamsBrowser'
-import { NewLeague } from './screens/NewLeague'
-import { Saves } from './screens/Saves'
-import { FrontOffice } from './screens/FrontOffice'
-import { Trade } from './screens/Trade'
-import { TradeFinder } from './screens/TradeFinder'
-import { FreeAgents } from './screens/FreeAgents'
-import { Draft } from './screens/Draft'
-import { Offseason } from './screens/Offseason'
-import { Inbox } from './screens/Inbox'
-import { Highlights } from './screens/Highlights'
-import { AllStar } from './screens/AllStar'
-import { Social } from './screens/Social'
-import { History } from './screens/History'
-import { EventLog } from './screens/EventLog'
-import { Builder } from './screens/career/Builder'
-import { Ending } from './screens/career/Ending'
+const Leaders = lazy(() => import('./screens/Leaders').then((m) => ({ default: m.Leaders })))
+const Ladders = lazy(() => import('./screens/Ladders').then((m) => ({ default: m.Ladders })))
+const Playoffs = lazy(() => import('./screens/Playoffs').then((m) => ({ default: m.Playoffs })))
+const Schedule = lazy(() => import('./screens/Schedule').then((m) => ({ default: m.Schedule })))
+const Standings = lazy(() => import('./screens/Standings').then((m) => ({ default: m.Standings })))
+const MyTeam = lazy(() => import('./screens/MyTeam').then((m) => ({ default: m.MyTeam })))
+const Roster = lazy(() => import('./screens/Roster').then((m) => ({ default: m.Roster })))
+const PlayerPage = lazy(() => import('./screens/PlayerPage').then((m) => ({ default: m.PlayerPage })))
+const BadgeCatalog = lazy(() => import('./screens/BadgeCatalog').then((m) => ({ default: m.BadgeCatalog })))
+const TeamPage = lazy(() => import('./screens/TeamPage').then((m) => ({ default: m.TeamPage })))
+const TeamsBrowser = lazy(() => import('./screens/TeamsBrowser').then((m) => ({ default: m.TeamsBrowser })))
+const NewLeague = lazy(() => import('./screens/NewLeague').then((m) => ({ default: m.NewLeague })))
+const Saves = lazy(() => import('./screens/Saves').then((m) => ({ default: m.Saves })))
+const FrontOffice = lazy(() => import('./screens/FrontOffice').then((m) => ({ default: m.FrontOffice })))
+const Trade = lazy(() => import('./screens/Trade').then((m) => ({ default: m.Trade })))
+const TradeFinder = lazy(() => import('./screens/TradeFinder').then((m) => ({ default: m.TradeFinder })))
+const FreeAgents = lazy(() => import('./screens/FreeAgents').then((m) => ({ default: m.FreeAgents })))
+const Draft = lazy(() => import('./screens/Draft').then((m) => ({ default: m.Draft })))
+const Offseason = lazy(() => import('./screens/Offseason').then((m) => ({ default: m.Offseason })))
+const Inbox = lazy(() => import('./screens/Inbox').then((m) => ({ default: m.Inbox })))
+const Highlights = lazy(() => import('./screens/Highlights').then((m) => ({ default: m.Highlights })))
+const AllStar = lazy(() => import('./screens/AllStar').then((m) => ({ default: m.AllStar })))
+const Social = lazy(() => import('./screens/Social').then((m) => ({ default: m.Social })))
+const History = lazy(() => import('./screens/History').then((m) => ({ default: m.History })))
+const EventLog = lazy(() => import('./screens/EventLog').then((m) => ({ default: m.EventLog })))
+const Builder = lazy(() => import('./screens/career/Builder').then((m) => ({ default: m.Builder })))
+const Ending = lazy(() => import('./screens/career/Ending').then((m) => ({ default: m.Ending })))
 import { RetirementPrompt } from './screens/career/RetirementPrompt'
 import { ContractChoice } from './screens/career/ContractChoice'
 import { Moment } from './screens/career/Moment'
-import { DraftNight } from './screens/career/DraftNight'
-import { Development } from './screens/career/Development'
+const DraftNight = lazy(() => import('./screens/career/DraftNight').then((m) => ({ default: m.DraftNight })))
+const Development = lazy(() => import('./screens/career/Development').then((m) => ({ default: m.Development })))
 import { isCareer } from '../engine/career/state'
 import { CareerAlert } from './screens/career/CareerAlert'
 import { EventModal } from './components/EventModal'
