@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { RECORD_LABEL, RECORD_STATS } from '../../engine/stories/records'
 import type { HofEntry, League, RecordBook, RecordScope } from '../../engine/types'
@@ -7,7 +7,7 @@ import { AwardChips } from '../components/AwardChips'
 import { playerAwards } from '../../engine/stories/awards'
 import { JerseyRafters } from '../components/JerseyRafters'
 import { TeamBadge } from '../components/TeamBadge'
-import { primePortrait } from '../../engine/stories/primePortrait'
+import { primePortraits } from '../../engine/stories/primePortrait'
 import { Face } from '../face/Face'
 import { useStore } from '../store'
 import { fullName, hasBox, teamFull } from '../util'
@@ -166,6 +166,8 @@ function Records({ league }: { league: League }) {
 
 function HallOfFame({ league }: { league: League }) {
   const [sort, setSort] = useState<'newest' | 'oldest' | 'rank'>('newest')
+  // One pass over the stat lines; sorting only reorders cards and never recomputes this.
+  const primes = useMemo(() => primePortraits(league, league.hof.map((h) => h.playerId)), [league.hof, league.statLines, league.awards, league.players, league.teams, league.retiredJerseys]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!league.hof.length) return <section className="panel"><p className="muted" style={{ margin: 0 }}>No one has been inducted yet. Great careers are voted in when players retire.</p></section>
   // The GOAT is the inductee with the top score (earliest induction wins a tie), whatever the sort.
   const goatId = [...league.hof].sort((a, b) => b.score - a.score || a.season - b.season)[0].playerId
@@ -184,7 +186,7 @@ function HallOfFame({ league }: { league: League }) {
       {hof.map((h, i) => {
         const p = league.players[h.playerId]
         if (!p) return null
-        const prime = primePortrait(league, p.id)
+        const prime = primes.get(p.id) ?? null
         const team = prime?.teamId ? league.teams[prime.teamId] : null
         const colors = team ? team.colors : { primary: '#5b6378', secondary: '#fff' }
         return (

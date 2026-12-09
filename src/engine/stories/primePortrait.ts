@@ -1,4 +1,4 @@
-import type { League } from '../types'
+import type { League, StatLine } from '../types'
 import { seasonStatPoints } from './awards'
 import { teamStint } from './jerseys'
 
@@ -13,10 +13,11 @@ export interface PrimePortrait {
 }
 
 /** A Hall of Fame portrait: the player in his prime, in the colours and number of his most successful team. */
-export function primePortrait(l: League, playerId: string): PrimePortrait | null {
+export function primePortrait(l: League, playerId: string, own?: StatLine[]): PrimePortrait | null {
   const p = l.players[playerId]
   if (!p) return null
-  const lines = Object.values(l.statLines).filter((s) => s.playerId === playerId && !s.playoffs && s.gp > 0)
+  const mine = own ?? Object.values(l.statLines).filter((s) => s.playerId === playerId)
+  const lines = mine.filter((s) => !s.playoffs && s.gp > 0)
   const statBySeason = new Map<number, number>()
   for (const s of lines) statBySeason.set(s.season, (statBySeason.get(s.season) ?? 0) + seasonStatPoints(s))
   const seasons = new Map<number, number>() // season → OVR (stat-only years count as 0)
@@ -28,9 +29,22 @@ export function primePortrait(l: League, playerId: string): PrimePortrait | null
   const age = Math.max(19, p.age - (last - season))
   const teamIds = [...new Set(lines.map((s) => s.teamId))].filter((t) => l.teams[t]).sort()
   const best = teamIds
-    .map((t) => ({ t, ...teamStint(l, playerId, t) }))
+    .map((t) => ({ t, ...teamStint(l, playerId, t, mine) }))
     .sort((a, b) => b.titles - a.titles || b.score - a.score)[0]
   const teamId = best?.t ?? null
   const honored = teamId ? l.retiredJerseys.find((j) => j.teamId === teamId && j.playerId === playerId) : undefined
   return { season, age, teamId, jersey: honored?.number ?? p.jersey }
+}
+
+/** Portraits for many players with one pass over the stat lines (the Hall of Fame screen). */
+export function primePortraits(l: League, playerIds: string[]): Map<string, PrimePortrait | null> {
+  const want = new Set(playerIds)
+  const byPlayer = new Map<string, StatLine[]>()
+  for (const s of Object.values(l.statLines)) {
+    if (!want.has(s.playerId)) continue
+    const arr = byPlayer.get(s.playerId)
+    if (arr) arr.push(s)
+    else byPlayer.set(s.playerId, [s])
+  }
+  return new Map(playerIds.map((id) => [id, primePortrait(l, id, byPlayer.get(id) ?? [])]))
 }

@@ -1,6 +1,6 @@
 import { pname, tname } from '../gm/cap'
 import { pickJersey } from '../player/jerseyNumber'
-import type { League, Player, RetiredJersey } from '../types'
+import type { League, Player, RetiredJersey, StatLine } from '../types'
 import { awardPoints, seasonStatPoints } from './awards'
 import { addNews } from './highlights'
 import { ping } from './inbox'
@@ -22,10 +22,12 @@ const SEASON_MIN_GP = 20
 export interface Stint { seasons: number; titles: number; score: number }
 
 /** What one player did for one team: seasons, titles won with it, and a team-only career score. */
-export function teamStint(l: League, playerId: string, teamId: string): Stint {
+export function teamStint(l: League, playerId: string, teamId: string, own?: StatLine[]): Stint {
   const seasons = new Set<number>()
   let score = 0
-  for (const s of Object.values(l.statLines)) {
+  // `own` is this player's lines when the caller already grouped them (avoids rescanning every stat line).
+  const lines = own ?? Object.values(l.statLines).filter((s) => s.playerId === playerId)
+  for (const s of lines) {
     if (s.playerId !== playerId || s.teamId !== teamId || s.playoffs || s.gp <= 0) continue
     score += seasonStatPoints(s)
     if (s.gp >= SEASON_MIN_GP) seasons.add(s.season)
@@ -33,7 +35,7 @@ export function teamStint(l: League, playerId: string, teamId: string): Stint {
   let titles = 0
   for (const a of l.awards) {
     // Awards only count for years he actually played for this team.
-    if (!Object.values(l.statLines).some((s) => s.playerId === playerId && s.teamId === teamId && s.season === a.season && !s.playoffs && s.gp > 0)) continue
+    if (!lines.some((s) => s.playerId === playerId && s.teamId === teamId && s.season === a.season && !s.playoffs && s.gp > 0)) continue
     score += awardPoints(a, playerId, teamId)
     if (a.championId === teamId && a.championRoster.includes(playerId)) titles++
   }
