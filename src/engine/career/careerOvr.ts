@@ -52,6 +52,28 @@ export function slotOvr(p: Player, slot: Position): number {
 let memo: Map<Player, number> | null = null
 let slotMemo: Map<Player, Partial<Record<Position, number>>> | null = null
 let derived: Map<string, Map<Player, unknown>> | null = null
+let rosterIdx: { l: object; by: Map<string, Player[]> } | null = null
+
+/**
+ * Inside a memo scope: every non-retired player on `teamId` (league order), from one grouping pass over the league
+ * instead of a scan per call. Every move of a player between teams must call `rostersChanged()`. Outside a scope: null.
+ */
+export function scopedRoster(l: { players: Record<string, Player> }, teamId: string): Player[] | null {
+  if (!memo) return null
+  if (!rosterIdx || rosterIdx.l !== l) {
+    const by = new Map<string, Player[]>()
+    for (const p of Object.values(l.players)) {
+      if (p.retired || p.teamId == null) continue
+      const arr = by.get(p.teamId)
+      if (arr) arr.push(p)
+      else by.set(p.teamId, [p])
+    }
+    rosterIdx = { l, by }
+  }
+  return rosterIdx.by.get(teamId)?.slice() ?? []
+}
+/** A player changed team (or retired) or was added: drop the scoped roster index. */
+export const rostersChanged = (): void => { rosterIdx = null }
 
 /** Anything else derived purely from a player's stored fields (e.g. his archetype), kept for the memo scope; computed fresh outside one. */
 export function derivedFor<T>(kind: string, p: Player, make: () => T): T {
@@ -73,6 +95,7 @@ export function withOvrMemo<T>(fn: () => T): T {
     memo = null
     slotMemo = null
     derived = null
+    rosterIdx = null
   }
 }
 
@@ -82,6 +105,7 @@ export function withoutOvrMemo<T>(fn: () => T): T {
   memo = null
   slotMemo = null
   derived = null
+  rosterIdx = null
   try {
     return fn()
   } finally {

@@ -5,7 +5,7 @@ import { performance } from '../player/progress'
 import { computeStandings } from '../standings'
 import type { DraftPick, League, Player } from '../types'
 import { capSeason, ovr, teamPlayers } from './cap'
-import { memo, resultsStamp, rosterStamp } from './cache'
+import { memo, resultsStamp } from './cache'
 import { badgesOf } from '../badges/seed'
 import { pointsUsed } from '../badges/budget'
 
@@ -39,7 +39,7 @@ const strength = (l: League, id: string) => {
 
 /** Teams ranked strongest first by their top-8 OVR (cached per roster state). */
 export const strengthOrder = (l: League) =>
-  memo(l, 'strength', rosterStamp(l), () => {
+  memo(l, 'strength', `${l.season}|${l.phase}|${l.day}|${l.transactions.length}|${l.offseason?.step ?? ''}`, () => {
     const s = Object.fromEntries(Object.keys(l.teams).map((id) => [id, strength(l, id)]))
     return Object.keys(l.teams).sort((a, b) => s[b] - s[a])
   })

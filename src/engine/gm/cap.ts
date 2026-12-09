@@ -1,5 +1,5 @@
 import { ACTIVE_MAX, MIN_SALARY, ROSTER_MAX, ROSTER_MIN, SALARY_CAP, STARTERS } from '../constants'
-import { ovrOf } from '../career/careerOvr'
+import { ovrOf, scopedRoster } from '../career/careerOvr'
 import { autoRotation, coachRotation, rescaleMinutes } from '../sim/rotation'
 import type { League, Player, Rotation, TxType } from '../types'
 
@@ -15,7 +15,8 @@ export const capSeason = (l: League) => (l.phase === 'offseason' ? l.season + 1 
 /** Everyone wearing the team's uniform, including offseason players whose deals are ending. */
 /** The team a human GM runs: in MyCareer nobody does, so the GM engine treats every team as CPU-managed. */
 export const gmTeamId = (l: League): string => (l.career ? '' : l.userTeamId)
-export const teamPlayers = (l: League, teamId: string) => Object.values(l.players).filter((p) => p.teamId === teamId && !p.retired)
+export const teamPlayers = (l: League, teamId: string): Player[] =>
+  scopedRoster(l, teamId) ?? Object.values(l.players).filter((p) => p.teamId === teamId && !p.retired)
 
 /** Players under contract for the cap season: the roster that counts. */
 export const committed = (l: League, teamId: string) =>

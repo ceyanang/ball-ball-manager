@@ -32,27 +32,43 @@ export function bestStartingFive(players: Player[], opts: CoachOpts = {}): Playe
   if (cands.length <= STARTERS) return cands
   const n = cands.length
   const fit = cands.map((p) => SLOTS.map((s) => slotFit(p, s) + bonus(p)))
-  const best = new Map<number, { v: number; prev: number; pick: number }>([[0, { v: 0, prev: -1, pick: -1 }]])
+  // Same search as a Map keyed by mask, on flat arrays: ties keep the first-found path (strict `>`), layer order unchanged.
+  const size = 1 << n
+  const bestV = new Float64Array(size)
+  const bestPrev = new Int32Array(size)
+  const bestPick = new Int32Array(size)
+  const seen = new Uint8Array(size)
+  seen[0] = 1
+  bestPrev[0] = -1
+  bestPick[0] = -1
   let layer = [0]
   for (let slot = 0; slot < STARTERS; slot++) {
     const next: number[] = []
     for (const mask of layer) {
-      const base = best.get(mask)!.v
+      const base = bestV[mask]
       for (let j = 0; j < n; j++) {
         if (mask & (1 << j)) continue
         const m = mask | (1 << j)
         const v = base + fit[j][slot]
-        const cur = best.get(m)
-        if (!cur) next.push(m)
-        if (!cur || v > cur.v) best.set(m, { v, prev: mask, pick: j })
+        if (!seen[m]) {
+          seen[m] = 1
+          next.push(m)
+          bestV[m] = v
+          bestPrev[m] = mask
+          bestPick[m] = j
+        } else if (v > bestV[m]) {
+          bestV[m] = v
+          bestPrev[m] = mask
+          bestPick[m] = j
+        }
       }
     }
     layer = next
   }
   let top = layer[0]
-  for (const m of layer) if (best.get(m)!.v > best.get(top)!.v) top = m
+  for (const m of layer) if (bestV[m] > bestV[top]) top = m
   const out: Player[] = []
-  for (let m = top; m; m = best.get(m)!.prev) out.unshift(cands[best.get(m)!.pick])
+  for (let m = top; m; m = bestPrev[m]) out.unshift(cands[bestPick[m]])
   return out
 }
 

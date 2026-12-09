@@ -1,4 +1,5 @@
 import { MAX_SALARY, MIN_SALARY, ROSTER_MAX } from '../constants'
+import { rostersChanged } from './careerOvr'
 import { capProblem, capSeason, committed, log, ovr, pname, refreshRotation, teamPlayers, tname, tradesOpen } from '../gm/cap'
 import { askSalary, askYears, strengthOrder, teamMode } from '../gm/value'
 import { AI_AI_FLOOR, AI_AI_MARGIN, type Asset, assetLabel, assetsValue, executeTrade, packageValue, suggestPackage } from '../gm/trade'
@@ -61,10 +62,12 @@ export function acceptOffer(l: League, offer: CareerOffer): void {
   if (roster.length >= ROSTER_MAX) {
     const worst = [...roster].sort((a, b) => ovr(a) - ovr(b))[0]
     worst.teamId = null
+    rostersChanged()
     worst.contract = null
     log(l, 'release', [offer.teamId], [worst.id], `${tname(l, offer.teamId)} cleared a roster spot for ${pname(p)} by releasing ${pname(worst)}.`)
   }
   p.teamId = offer.teamId
+  rostersChanged()
   p.contract = { salary: offer.salary, expires: capSeason(l) + offer.years - 1 }
   l.userTeamId = offer.teamId
   l.teams[offer.teamId].rotation.auto = true
@@ -165,6 +168,7 @@ export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
   const deal = r < chance.cut + chance.trade && tradesOpen(l) ? fairTrade(l, from, p, rng) : null
   if (r < chance.cut && !deal) {
     p.teamId = null
+    rostersChanged()
     p.contract = null
     refreshRotation(l, from)
     log(l, 'release', [from], [p.id], `${tname(l, from)} waived ${pname(p)}.`)

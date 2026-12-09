@@ -1,5 +1,6 @@
 import { withOvrMemo } from '../career/careerOvr'
 import { renumberIfRetired } from '../stories/jerseys'
+import { rostersChanged } from '../career/careerOvr'
 import type { Rng } from '../rng'
 import type { League, Player, Position, TradeAsset } from '../types'
 import { STARTERS } from '../constants'
@@ -98,6 +99,7 @@ export function executeTrade(l: League, t: Trade): void {
     for (const a of assets) {
       if (a.kind === 'player') {
         l.players[a.id].teamId = to
+        rostersChanged()
         renumberIfRetired(l, l.players[a.id])
       }
       else {

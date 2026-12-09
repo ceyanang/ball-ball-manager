@@ -1,4 +1,5 @@
 import { renumberIfRetired } from '../stories/jerseys'
+import { rostersChanged } from '../career/careerOvr'
 import { MAX_SALARY, MIN_SALARY, ROSTER_MAX, ROSTER_MIN, SALARY_CAP, STARTERS } from '../constants'
 import { generatePlayer } from '../player/generate'
 import type { Rng } from '../rng'
@@ -28,11 +29,13 @@ export function releasePlayer(l: League, playerId: string): void {
     throw new GmError(`${tname(l, teamId)} need at least ${STARTERS} players to play games. Sign someone first.`)
   if (!p.contract || p.contract.expires < capSeason(l)) {
     p.teamId = null
+    rostersChanged()
     p.contract = null
     log(l, 'release', [teamId], [p.id], `${tname(l, teamId)} let ${pname(p)} walk.`)
   } else {
     l.waivers.push({ playerId, fromTeamId: teamId, contract: { ...p.contract } })
     p.teamId = null
+    rostersChanged()
     log(l, 'release', [teamId], [p.id], `${tname(l, teamId)} waived ${pname(p)} (${money(p.contract.salary)} through ${p.contract.expires}).`)
   }
   refreshRotation(l, teamId)
@@ -47,6 +50,7 @@ export function claimWaiver(l: League, teamId: string, playerId: string): void {
   if (problem) throw new GmError(problem)
   const p = l.players[playerId]
   p.teamId = teamId
+  rostersChanged()
   renumberIfRetired(l, p)
   p.contract = { ...w.contract }
   l.waivers = l.waivers.filter((x) => x !== w)
@@ -87,6 +91,7 @@ export function currentAsk(l: League, p: Player, perf?: Record<string, number>):
 
 function sign(l: League, teamId: string, p: Player, salary: number, years: number, type: 'sign' | 'resign' = 'sign'): void {
   p.teamId = teamId
+  rostersChanged()
   renumberIfRetired(l, p)
   p.contract = { salary, expires: capSeason(l) + years - 1 }
   l.faOffers = l.faOffers.filter((o) => o.playerId !== p.id)
@@ -355,6 +360,7 @@ export function releaseExpired(l: League): void {
     if (!p.teamId || p.careerBuild || !p.contract || p.contract.expires >= capSeason(l)) continue
     const teamId = p.teamId
     p.teamId = null
+    rostersChanged()
     p.contract = null
     refreshRotation(l, teamId)
   }

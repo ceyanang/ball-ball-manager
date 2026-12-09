@@ -629,7 +629,13 @@ function simGameRaw(
     if (k === undefined) lineKeys.set(ids, (k = ids.join(',')))
     return k
   }
-  const matchupsFor = (o: string[], d: string[], oc: Ctx, dc: Ctx) => {
+  type Matchup = { match: number[]; nb: number[][] }
+  /** Same pair of lineup arrays as the last call (no swap since): skip building the string key. */
+  const pairCache = new WeakMap<string[], WeakMap<string[], Matchup>>()
+  const matchupsFor = (o: string[], d: string[], oc: Ctx, dc: Ctx): Matchup => {
+    let byD = pairCache.get(o)
+    const fast = byD?.get(d)
+    if (fast) return fast
     const key = lineKey(o) + '|' + lineKey(d)
     let m = matchCache.get(key)
     if (!m) {
@@ -638,6 +644,8 @@ function simGameRaw(
       m = { match: assignMatchups(body(o, oc), db), nb: helpNeighbours(db) }
       matchCache.set(key, m)
     }
+    if (!byD) pairCache.set(o, (byD = new WeakMap()))
+    byD.set(d, m)
     return m
   }
   const perL: number[] = [], intL: number[] = [], iqL: number[] = []
