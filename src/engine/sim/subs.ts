@@ -209,12 +209,16 @@ function aheadOf(i: SubInput, id: string, share: number): number {
 
 /** How badly the coach wants `id` (on the floor) out: stint length, minutes ahead of plan, tiredness, blowout/comeback shoves. */
 function outScoreOf(i: SubInput, id: string, share: number, rest: boolean, comeback: boolean): number {
+  const stint = i.stint[id] ?? 0
+  if (stint < SUB.minStint) {
+    // Nobody comes out this early unless a blowout / comeback shoves him.
+    if (!rest && !comeback) return -Infinity
+    const isStarter = i.starters.includes(id)
+    if (!((rest && isStarter) || (comeback && !isStarter))) return -Infinity
+  }
   const stam = i.players[id]?.ratings.stamina ?? 50
   const allow = SUB.allowBase + SUB.allowStam * (stam / 99)
   const starter = (rest || comeback) && i.starters.includes(id)
-  const shoved = (rest && starter) || (comeback && !starter)
-  const stint = i.stint[id] ?? 0
-  if (stint < SUB.minStint && !shoved) return -Infinity
   let s = Math.max(0, stint - allow) + Math.max(0, aheadOf(i, id, share) - SUB.aheadSlack)
   s += Math.max(0, SUB.tiredOut - (i.energy?.[id] ?? 100)) / SUB.tiredOutScale
   if (rest && starter) s += SUB.blowoutShove

@@ -310,12 +310,129 @@ export const BADGE = { rebEdge: 0.03, rimBlock: 0.4, pickPocketShare: 10 }
 const SIDES: readonly Side[] = ['home', 'away']
 const ZONES: ShotZone[] = ['layup', 'driveDunk', 'standDunk', 'close', 'post', 'mid', 'three']
 
+/** Everything the sim reads about one player for a game (ratings `r` are his in-game ones: stored plus his style boost). */
+function buildProf(p: Player, r: Ratings): PlayerSim {
+  const arch = derivedFor('arch', p, () => generatePlayerArchetype(p))
+  // Play style habits ride on top of the archetype (archetype detection still reads stored ratings).
+  const style = applyHabits(arch.tendencies, p.playStyle)
+  const t = style.t
+  const rimThreat = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
+  const postThreat = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
+  // A scorer is judged only on how well he scores: his best skill and his two best together. Dribbling and shot IQ
+  // are not requirements (a dominant big has neither), so a true 99 finisher gets the same go-to usage as a 99 shooter.
+  // Judged on his stored ratings: a style's in-game boost makes him shoot better, but how often he is the go-to
+  // option is the style's `usageMult` alone (otherwise Offense's shooting boost doubled as a usage boost).
+  const scoring = scoringOf(p.ratings)
+  const iqTilt = (r.shotIQ - K.pivot) * 0.004
+  const star = starOf(scoring)
+
+  // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post
+  const wLayup = Math.max(1, r.layup * 0.65 + r.speedWithBall * 0.2 + r.agility * 0.15 - 24) * 0.52
+  const wDriveDunk = Math.max(0.5, r.drivingDunk * 0.72 + r.vertical * 0.18 + r.speedWithBall * 0.1 - 36) * 0.34
+  const wStandDunk = Math.max(0.5, r.standingDunk * 0.75 + r.strength * 0.15 + r.hands * 0.1 - 40) * 0.3
+  const wClose = Math.max(1, r.closeShot * 0.8 + r.hands * 0.2 - 26) * 0.4
+  const wPost = Math.max(0.4, r.postControl * 0.48 + r.strength * 0.22 + Math.max(r.postHook, r.postFade) * 0.3 - 44) * 0.32
+  // Higher shotIQ curbs forced mid-range jumpers and low-skill 3PA chucking
+  const wMid = Math.max(1, r.midRangeShot - 30) * 0.5 * Math.max(0.6, 1 - iqTilt * (r.midRangeShot < 72 ? 1.2 : 0.4))
+    * shotComfort(r.midRangeShot, SHOT.midComfort) * insideOut(rimThreat, postThreat, r.midRangeShot, SHOT.midLean)
+  const wThree = Math.max(1, r.threePointShot - 32) * K.threeVol * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
+    * shotComfort(r.threePointShot, SHOT.threeComfort) * insideOut(rimThreat, postThreat, r.threePointShot, SHOT.threeLean)
+    * (SHOT.threePos[p.pos] + (1 - SHOT.threePos[p.pos]) * shotComfort(r.threePointShot, SHOT.posShooter)) * SHOT.vol
+  const zm = t.zoneMult
+
+  return {
+    usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
+    handlerW: Math.pow(scoring / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
+    rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
+    rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
+    stealW: ((0.64 * r.steal + 0.22 * r.passPerception + 0.14 * r.helpDefenseIQ) ** 2) * t.stealMult,
+    blockW: ((0.76 * r.block + 0.24 * r.vertical) ** 3) * t.blockMult,
+    passerW: ((0.5 * r.passVision + 0.3 * r.passIQ + 0.2 * r.passAccuracy) ** 5.5) * t.passerMult,
+    shotZoneW: [
+      wLayup * zm[0],
+      wDriveDunk * zm[1],
+      wStandDunk * zm[2],
+      wClose * zm[3],
+      wPost * zm[4],
+      wMid * zm[5],
+      wThree * zm[6],
+    ],
+    tendZone: zm,
+    offSpread: 0.11 * (1 - (r.offensiveConsistency - 25) / 80),
+    defSpread: 6.5 * (1 - (r.defensiveConsistency - 25) / 80),
+    paceSkill: r.speed * 0.5 + r.agility * 0.3 + r.speedWithBall * 0.1 + r.hustle * 0.1 + style.paceDelta,
+    foulDrawMult: t.foulDrawMult * (1 + K.starWhistle * star),
+    tovDelta: t.tovDelta,
+    assistShareDelta: t.assistShareDelta,
+    isSlasherOrForce:
+      arch.baseRole === 'Slasher' ||
+      arch.baseRole === 'Slashing Playmaker' ||
+      arch.baseRole === 'Interior Force' ||
+      arch.baseRole === 'Paint Beast' ||
+      arch.baseRole === 'Glass-Cleaning Finisher',
+    isShooterRole:
+      arch.baseRole === 'Sharpshooter' ||
+      arch.baseRole === '3&D Wing' ||
+      arch.baseRole === 'Stretch Four' ||
+      arch.baseRole === 'Stretch Five' ||
+      arch.pillars.shooting >= 82,
+    isLobFinisher:
+      r.hands >= 78 &&
+      (arch.baseRole === 'Paint Beast' ||
+        arch.baseRole === 'Glass-Cleaning Finisher' ||
+        arch.baseRole === 'Interior Force' ||
+        arch.baseRole === 'Slasher' ||
+        Math.max(r.standingDunk, r.drivingDunk) >= 82),
+    synShooter80: arch.pillars.shooting >= 80,
+    synNonShooter: r.threePointShot < 70,
+    synStretchBig:
+      (p.pos === 'PF' || p.pos === 'C') &&
+      (arch.baseRole === 'Stretch Four' ||
+        arch.baseRole === 'Stretch Five' ||
+        arch.modifiers.includes('Floor-Spacing') ||
+        arch.modifiers.includes('Inside-Out')),
+    synPlaymaker:
+      (arch.baseRole === 'Floor General' ||
+        arch.baseRole === 'Point Forward' ||
+        arch.baseRole === 'Playmaking Big' ||
+        arch.modifiers.includes('Diming')) &&
+      r.passVision >= 78,
+    synShooterTarget:
+      arch.baseRole === 'Sharpshooter' ||
+      arch.baseRole === '3&D Wing' ||
+      arch.baseRole === 'Stretch Four' ||
+      arch.baseRole === 'Stretch Five' ||
+      arch.pillars.shooting >= 82,
+    synLobTarget:
+      r.hands >= 78 &&
+      (arch.baseRole === 'Paint Beast' ||
+        arch.baseRole === 'Glass-Cleaning Finisher' ||
+        arch.baseRole === 'Interior Force' ||
+        arch.baseRole === 'Slasher' ||
+        Math.max(r.standingDunk, r.drivingDunk) >= 82),
+    synRimProtector:
+      (arch.baseRole === 'Rim Protector' && (r.block + r.helpDefenseIQ) / 2 >= 80) ||
+      (r.block + r.helpDefenseIQ) / 2 >= 84,
+    synWeakPerim: r.perimeterDefense < 72 || arch.pillars.perimeterDefense < 72,
+    synLockdown:
+      arch.baseRole === 'Perimeter Lockdown' ||
+      arch.baseRole === '3&D Wing' ||
+      arch.baseRole === 'Wing Stopper' ||
+      (arch.modifiers.includes('2-Way') && arch.pillars.perimeterDefense >= 82),
+  }
+}
+
 /**
  * The ratings the sim plays each rostered player at this game: stored ratings plus his play style's boost
  * (capped at 99). Smart scales from the smartest Smart player in that team's top-8 rotation, fixed for the game.
  * New objects only; stored ratings and OVR never see the boost.
  */
 export function effectiveRatings(home: Team, away: Team, players: Record<string, Player>): Record<string, Ratings> {
+  return effectiveRatingsKeyed(home, away, players, {})
+}
+
+/** `effectiveRatings`, also noting per player the (Smart IQ, Smart mate) pair his boost was built from (`key`: -1 = no Smart mate). */
+function effectiveRatingsKeyed(home: Team, away: Team, players: Record<string, Player>, key: Record<string, number>): Record<string, Ratings> {
   const eff: Record<string, Ratings> = {}
   for (const t of [home, away]) {
     const lu = gameLineup(t, players)
@@ -329,7 +446,17 @@ export function effectiveRatings(home: Team, away: Team, players: Record<string,
     }
     for (const id of [...t.rotation.starters, ...t.rotation.bench, ...t.rotation.inactive]) {
       const p = players[id]
-      if (p && !eff[id]) eff[id] = boostedRatings(p, smartIq, hasSmart)
+      if (p && !eff[id]) {
+        const k = hasSmart ? smartIq : -1
+        // His boosted ratings are fixed until his ratings move (which restarts the memo scope): remembered per player.
+        const c = derivedFor('eff', p, () => ({ k: NaN, r: null as Ratings | null }))
+        if (c.r === null || c.k !== k) {
+          c.r = boostedRatings(p, smartIq, hasSmart)
+          c.k = k
+        }
+        eff[id] = c.r
+        key[id] = k
+      }
     }
   }
   return eff
@@ -358,16 +485,18 @@ function simGameRaw(
     if (n < STARTERS) throw new Error(`${t.name} has fewer than ${STARTERS} players and cannot play a game (has ${n}).`)
   }
   const momentSeed = rng.state.s
-  const eff = effectiveRatings(home, away, players)
+  const effKey: Record<string, number> = {}
+  const eff = effectiveRatingsKeyed(home, away, players, effKey)
   const R = (id: string) => eff[id] ?? players[id].ratings
   /** Badge effects at each player's tier, read once per game (only ever change probabilities in this game). */
   const bfx = badgeEffects(players, [home, away].flatMap((t) => [...t.rotation.starters, ...t.rotation.bench, ...t.rotation.inactive]))
   const B = (id: string, b: BadgeId): number => bfx[id]?.[b] ?? 0
-  const sumB = (ids: string[], b: BadgeId) => { let v = 0; for (const id of ids) v += B(id, b); return v }
   const prof: Record<string, PlayerSim> = {}
   const box: Record<string, BoxLine> = {}
   /** Energy 0–100 and the hot streak (made minus missed shots, 0..5) per player. */
   const energy: Record<string, number> = {}
+  const drainBase: Record<string, number> = {}
+  const drainMod: Record<string, number> = {}
   const heat: Record<string, number> = {}
   /** Quarter-by-quarter consistency variance (refreshed each period from offensiveConsistency / defensiveConsistency). */
   const qOffMod: Record<string, number> = {}
@@ -469,116 +598,16 @@ function simGameRaw(
     const ids = [...lu.starters, ...lu.bench]
     for (const id of ids) {
       const p = players[id]
-      const r = R(id)
-      const arch = derivedFor('arch', p, () => generatePlayerArchetype(p))
-      // Play style habits ride on top of the archetype (archetype detection still reads stored ratings).
-      const style = applyHabits(arch.tendencies, p.playStyle)
-      const t = style.t
-      const rimThreat = Math.max(r.layup, r.drivingDunk, r.standingDunk, r.closeShot)
-      const postThreat = r.postControl * 0.45 + Math.max(r.postHook, r.postFade) * 0.55
-      // A scorer is judged only on how well he scores: his best skill and his two best together. Dribbling and shot IQ
-      // are not requirements (a dominant big has neither), so a true 99 finisher gets the same go-to usage as a 99 shooter.
-      // Judged on his stored ratings: a style's in-game boost makes him shoot better, but how often he is the go-to
-      // option is the style's `usageMult` alone (otherwise Offense's shooting boost doubled as a usage boost).
-      const scoring = scoringOf(players[id].ratings)
-      const iqTilt = (r.shotIQ - K.pivot) * 0.004
-      const star = starOf(scoring)
-
-      // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post
-      const wLayup = Math.max(1, r.layup * 0.65 + r.speedWithBall * 0.2 + r.agility * 0.15 - 24) * 0.52
-      const wDriveDunk = Math.max(0.5, r.drivingDunk * 0.72 + r.vertical * 0.18 + r.speedWithBall * 0.1 - 36) * 0.34
-      const wStandDunk = Math.max(0.5, r.standingDunk * 0.75 + r.strength * 0.15 + r.hands * 0.1 - 40) * 0.3
-      const wClose = Math.max(1, r.closeShot * 0.8 + r.hands * 0.2 - 26) * 0.4
-      const wPost = Math.max(0.4, r.postControl * 0.48 + r.strength * 0.22 + Math.max(r.postHook, r.postFade) * 0.3 - 44) * 0.32
-      // Higher shotIQ curbs forced mid-range jumpers and low-skill 3PA chucking
-      const wMid = Math.max(1, r.midRangeShot - 30) * 0.5 * Math.max(0.6, 1 - iqTilt * (r.midRangeShot < 72 ? 1.2 : 0.4))
-        * shotComfort(r.midRangeShot, SHOT.midComfort) * insideOut(rimThreat, postThreat, r.midRangeShot, SHOT.midLean)
-      const wThree = Math.max(1, r.threePointShot - 32) * K.threeVol * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
-        * shotComfort(r.threePointShot, SHOT.threeComfort) * insideOut(rimThreat, postThreat, r.threePointShot, SHOT.threeLean)
-        * (SHOT.threePos[p.pos] + (1 - SHOT.threePos[p.pos]) * shotComfort(r.threePointShot, SHOT.posShooter)) * SHOT.vol
-      const zm = t.zoneMult
-
-      prof[id] = {
-        usage: Math.pow(scoring / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
-        handlerW: Math.pow(scoring / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
-        rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
-        rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
-        stealW: ((0.64 * r.steal + 0.22 * r.passPerception + 0.14 * r.helpDefenseIQ) ** 2) * t.stealMult,
-        blockW: ((0.76 * r.block + 0.24 * r.vertical) ** 3) * t.blockMult,
-        passerW: ((0.5 * r.passVision + 0.3 * r.passIQ + 0.2 * r.passAccuracy) ** 5.5) * t.passerMult,
-        shotZoneW: [
-          wLayup * zm[0],
-          wDriveDunk * zm[1],
-          wStandDunk * zm[2],
-          wClose * zm[3],
-          wPost * zm[4],
-          wMid * zm[5],
-          wThree * zm[6],
-        ],
-        tendZone: zm,
-        offSpread: 0.11 * (1 - (r.offensiveConsistency - 25) / 80),
-        defSpread: 6.5 * (1 - (r.defensiveConsistency - 25) / 80),
-        paceSkill: r.speed * 0.5 + r.agility * 0.3 + r.speedWithBall * 0.1 + r.hustle * 0.1 + style.paceDelta,
-        foulDrawMult: t.foulDrawMult * (1 + K.starWhistle * star),
-        tovDelta: t.tovDelta,
-        assistShareDelta: t.assistShareDelta,
-        isSlasherOrForce:
-          arch.baseRole === 'Slasher' ||
-          arch.baseRole === 'Slashing Playmaker' ||
-          arch.baseRole === 'Interior Force' ||
-          arch.baseRole === 'Paint Beast' ||
-          arch.baseRole === 'Glass-Cleaning Finisher',
-        isShooterRole:
-          arch.baseRole === 'Sharpshooter' ||
-          arch.baseRole === '3&D Wing' ||
-          arch.baseRole === 'Stretch Four' ||
-          arch.baseRole === 'Stretch Five' ||
-          arch.pillars.shooting >= 82,
-        isLobFinisher:
-          r.hands >= 78 &&
-          (arch.baseRole === 'Paint Beast' ||
-            arch.baseRole === 'Glass-Cleaning Finisher' ||
-            arch.baseRole === 'Interior Force' ||
-            arch.baseRole === 'Slasher' ||
-            Math.max(r.standingDunk, r.drivingDunk) >= 82),
-        synShooter80: arch.pillars.shooting >= 80,
-        synNonShooter: r.threePointShot < 70,
-        synStretchBig:
-          (p.pos === 'PF' || p.pos === 'C') &&
-          (arch.baseRole === 'Stretch Four' ||
-            arch.baseRole === 'Stretch Five' ||
-            arch.modifiers.includes('Floor-Spacing') ||
-            arch.modifiers.includes('Inside-Out')),
-        synPlaymaker:
-          (arch.baseRole === 'Floor General' ||
-            arch.baseRole === 'Point Forward' ||
-            arch.baseRole === 'Playmaking Big' ||
-            arch.modifiers.includes('Diming')) &&
-          r.passVision >= 78,
-        synShooterTarget:
-          arch.baseRole === 'Sharpshooter' ||
-          arch.baseRole === '3&D Wing' ||
-          arch.baseRole === 'Stretch Four' ||
-          arch.baseRole === 'Stretch Five' ||
-          arch.pillars.shooting >= 82,
-        synLobTarget:
-          r.hands >= 78 &&
-          (arch.baseRole === 'Paint Beast' ||
-            arch.baseRole === 'Glass-Cleaning Finisher' ||
-            arch.baseRole === 'Interior Force' ||
-            arch.baseRole === 'Slasher' ||
-            Math.max(r.standingDunk, r.drivingDunk) >= 82),
-        synRimProtector:
-          (arch.baseRole === 'Rim Protector' && (r.block + r.helpDefenseIQ) / 2 >= 80) ||
-          (r.block + r.helpDefenseIQ) / 2 >= 84,
-        synWeakPerim: r.perimeterDefense < 72 || arch.pillars.perimeterDefense < 72,
-        synLockdown:
-          arch.baseRole === 'Perimeter Lockdown' ||
-          arch.baseRole === '3&D Wing' ||
-          arch.baseRole === 'Wing Stopper' ||
-          (arch.modifiers.includes('2-Way') && arch.pillars.perimeterDefense >= 82),
+      const pc = derivedFor('prof', p, () => ({ k: NaN, v: null as PlayerSim | null }))
+      if (pc.v === null || pc.k !== effKey[id]) {
+        pc.v = buildProf(p, R(id))
+        pc.k = effKey[id]
       }
+      prof[id] = pc.v
       if (tallyOut) tallyOut[id] = emptyGameTally()
+      // Energy lost per minute on the floor (before the hot discount): stamina, and a rest/fatigue modifier from events.
+      drainBase[id] = FATIGUE.drain * (1 - FATIGUE.stamRelief * (p.ratings.stamina / 99))
+      drainMod[id] = 1 - Math.max(0, mods?.energy[id] ?? 0) / 100
       energy[id] = Math.max(0, 100 + Math.min(0, mods?.energy[id] ?? 0))
       heat[id] = 0
       qOffMod[id] = 0
@@ -670,22 +699,32 @@ function simGameRaw(
   const wRebDef = (id: string) => prof[id].rebDefW * (1 + B(id, 'reboundChaser'))
   const wFoulPer = (id: string) => 40 + R(id).perimeterDefense
   const wFoulInt = (id: string) => 40 + R(id).interiorDefense
+  /** Re-reads everything that depends on who is on the floor: out-of-position costs, slots, synergy and the badge sums. */
   const refreshPen = (c: Ctx) => {
-    c.pen = lineupPenalties(c.onCourt, c.starters, players)
-    c.slots = courtSlots(c.onCourt, c.starters, players)
-    c.syn = computeSynergy(c.onCourt)
     const oc = c.onCourt
-    c.sRebCh = sumB(oc, 'reboundChaser')
-    c.sBoxout = sumB(oc, 'boxoutBeast')
-    c.sIntercept = sumB(oc, 'interceptor')
-    c.sAnchor = sumB(oc, 'anchor')
-    c.sOffBallPest = sumB(oc, 'offBallPest')
-    c.sRimProt = sumB(oc, 'rimProtector')
+    c.pen = lineupPenalties(oc, c.starters, players)
+    c.slots = courtSlots(oc, c.starters, players)
+    c.syn = computeSynergy(oc)
+    // One pass over the five (each badge summed in floor order, as `sumB` would).
+    let rebCh = 0, boxout = 0, intercept = 0, anchor = 0, pest = 0, rimProt = 0
     let fx = false
     for (let i = 0; i < oc.length; i++) {
       const g = bfx[oc[i]]
-      if (g && (g.dimer !== undefined || g.floorGeneral !== undefined || g.postPlaymaker !== undefined)) { fx = true; break }
+      if (!g) continue
+      rebCh += g.reboundChaser ?? 0
+      boxout += g.boxoutBeast ?? 0
+      intercept += g.interceptor ?? 0
+      anchor += g.anchor ?? 0
+      pest += g.offBallPest ?? 0
+      rimProt += g.rimProtector ?? 0
+      if (g.dimer !== undefined || g.floorGeneral !== undefined || g.postPlaymaker !== undefined) fx = true
     }
+    c.sRebCh = rebCh
+    c.sBoxout = boxout
+    c.sIntercept = intercept
+    c.sAnchor = anchor
+    c.sOffBallPest = pest
+    c.sRimProt = rimProt
     c.teamFx = fx
     stamp++
   }
@@ -1401,16 +1440,19 @@ function simGameRaw(
           else applySwaps(s, returnStarterSwaps(c.onCourt, c.starters.filter((id) => !fouledOut(c).includes(id)), players))
         } else subStep(s, i, stints.length)
       }
-      for (const s of SIDES) for (const id of sides[s].onCourt) sides[s].played[id] += sl
       for (const s of SIDES) {
         const c = sides[s]
+        const oc = c.onCourt
+        for (let k = 0; k < oc.length; k++) c.played[oc[k]] += sl
         for (let idx = 0; idx < c.ids.length; idx++) {
           const id = c.ids[idx]
-          const on = c.onCourt.includes(id)
-          c.stint[id] = on ? c.stint[id] + sl : 0
-          energy[id] = on
-            ? Math.max(0, energy[id] - drainPerMinute(players[id], heat[id] >= FATIGUE.hotHeat) * (1 - Math.max(0, mods?.energy[id] ?? 0) / 100) * sl)
-            : Math.min(100, energy[id] + FATIGUE.bench * sl)
+          if (oc.includes(id)) {
+            c.stint[id] += sl
+            energy[id] = Math.max(0, energy[id] - drainBase[id] * (heat[id] >= FATIGUE.hotHeat ? FATIGUE.hotDrain : 1) * drainMod[id] * sl)
+          } else {
+            c.stint[id] = 0
+            energy[id] = Math.min(100, energy[id] + FATIGUE.bench * sl)
+          }
         }
       }
       stamp++

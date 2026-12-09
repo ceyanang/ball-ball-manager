@@ -53,15 +53,18 @@ function shift(p: Player, delta: number, rng: Rng): void {
   const dir = Math.sign(delta)
   const start = ovr(p)
   const w = weightsForRatings(p.ratings, p.pos)
-  for (let i = 0; i < 90 && (ovr(p) - start) * dir < Math.abs(delta); i++) {
+  // `cur` is his OVR as of the last point added (nothing else moves it between iterations).
+  let cur = start
+  for (let i = 0; i < 90 && (cur - start) * dir < Math.abs(delta); i++) {
     const options = RATING_KEYS.filter((k) =>
       dir > 0 ? p.ratings[k] < Math.min(RATING_MAX, heightMaxFor(p.heightIn, k)) : p.ratings[k] > RATING_MIN,
     )
     if (!options.length) return
     const k: keyof Ratings = rng.weighted(options, (key) => Math.max(0.2, w[key]))
-    const before = { ...p.ratings }
+    const before = dir > 0 ? { ...p.ratings } : null
     p.ratings[k] += dir
-    if (dir > 0 && ovr(p) > Math.max(start, p.pot)) {
+    cur = ovr(p)
+    if (before && cur > Math.max(start, p.pot)) {
       p.ratings = before
       return
     }

@@ -62,7 +62,7 @@ const emptyZone = (): ZoneTally => ({ fga: 0, fgm: 0, astA: 0, astM: 0, tightA: 
 export function emptyGameTally(): GameTally {
   return {
     min: 0,
-    zone: Object.fromEntries(TALLY_ZONES.map((z) => [z, emptyZone()])) as Record<ShotZone, ZoneTally>,
+    zone: { layup: emptyZone(), driveDunk: emptyZone(), standDunk: emptyZone(), close: emptyZone(), post: emptyZone(), mid: emptyZone(), three: emptyZone() },
     clutchA: 0, clutchM: 0, andOnes: 0, drives: 0, stripped: 0, tallA: 0, tallM: 0, helpA: 0, helpM: 0, lateA: 0, lateM: 0,
     touches: 0, tovH: 0, picked: 0, lateTouches: 0, lateTov: 0, insideAst: 0, outlets: 0, outletPts: 0, onBallT: 0, onBallStl: 0,
     helpDA: 0, helpDM: 0, lateDA: 0, lateDM: 0, onPoss: 0, onPts: 0, onRimA: 0, onRimM: 0, onDrebCh: 0, onDreb: 0,

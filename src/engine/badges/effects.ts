@@ -1,3 +1,4 @@
+import { derivedFor } from '../career/careerOvr'
 import type { Player } from '../types'
 import type { BadgeId } from './catalog'
 import { tierCost } from './budget'
@@ -49,13 +50,16 @@ export const BADGE_USAGE = { per: 0.004, cap: 0.12 }
 
 /** His usage multiplier from finishing and shooting badges (1 with none). */
 export function badgeUsageMult(p: Player): number {
-  let pts = 0
-  const held = badgesOf(p).held
-  for (const b in held) {
-    const t = held[b as BadgeId]
-    if (t && SCORING.has(b as BadgeId)) pts += tierCost(t)
-  }
-  return 1 + Math.min(BADGE_USAGE.cap, pts * BADGE_USAGE.per)
+  // Badges only change at a judgment (which restarts the memo scope), so inside a scope his multiplier is remembered.
+  return derivedFor('badgeUsage', p, () => {
+    let pts = 0
+    const held = badgesOf(p).held
+    for (const b in held) {
+      const t = held[b as BadgeId]
+      if (t && SCORING.has(b as BadgeId)) pts += tierCost(t)
+    }
+    return 1 + Math.min(BADGE_USAGE.cap, pts * BADGE_USAGE.per)
+  })
 }
 
 /** Per player: badge → its effect at his tier (`UNIT × tierCost`); absent badges are absent. */
@@ -67,13 +71,16 @@ export function badgeEffects(players: Record<string, Player>, ids: string[]): Re
   for (const id of ids) {
     const p = players[id]
     if (!p) continue
-    const held = badgesOf(p).held
-    const fx: BadgeFx = {}
-    for (const b in held) {
-      const t = held[b as BadgeId]
-      if (t && UNIT[b as BadgeId] !== undefined) fx[b as BadgeId] = UNIT[b as BadgeId] * tierCost(t)
-    }
-    out[id] = fx
+    // Remembered per player inside a memo scope (read-only for every caller).
+    out[id] = derivedFor('badgeFx', p, () => {
+      const held = badgesOf(p).held
+      const fx: BadgeFx = {}
+      for (const b in held) {
+        const t = held[b as BadgeId]
+        if (t && UNIT[b as BadgeId] !== undefined) fx[b as BadgeId] = UNIT[b as BadgeId] * tierCost(t)
+      }
+      return fx
+    })
   }
   return out
 }
