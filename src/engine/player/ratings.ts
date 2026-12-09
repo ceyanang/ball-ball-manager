@@ -275,10 +275,10 @@ export type WeightTable = Record<keyof Ratings, number>
  */
 export const SF_WING_WEIGHTS: Record<SfWingRole, WeightTable> = {
   wingScorer: {
-    closeShot: 3.5, midRangeShot: 7.5, threePointShot: 8.5, freeThrow: 2.0, shotIQ: 6.0, offensiveConsistency: 6.0,
+    closeShot: 3.5, midRangeShot: 7.5, threePointShot: 7.5, freeThrow: 2.0, shotIQ: 6.0, offensiveConsistency: 6.0,
     layup: 6.5, standingDunk: 0.5, drivingDunk: 5.5, postHook: 0.4, postFade: 2.5, postControl: 2.0, drawFoul: 3.5, hands: 2.1,
     passAccuracy: 1.5, ballHandle: 4.5, speedWithBall: 3.5, passIQ: 1.0, passVision: 1.0,
-    interiorDefense: 1.0, perimeterDefense: 4.5, steal: 1.5, block: 0.5, helpDefenseIQ: 1.5, passPerception: 1.5, defensiveConsistency: 2.5,
+    interiorDefense: 1.0, perimeterDefense: 5.0, steal: 1.5, block: 0.5, helpDefenseIQ: 2.0, passPerception: 1.5, defensiveConsistency: 2.5,
     offensiveRebound: 0.5, defensiveRebound: 2.0,
     speed: 4.0, agility: 4.0, strength: 1.8, vertical: 3.0, stamina: 1.5, hustle: 1.4, overallDurability: 0.8,
     intangibles: 0,
@@ -324,29 +324,29 @@ export const C_STRETCH_WEIGHTS: WeightTable = {
 
 export const POSITION_WEIGHTS: Record<Position, WeightTable> = {
   PG: {
-    closeShot: 2.5, midRangeShot: 4.5, threePointShot: 6.5, freeThrow: 1.5, shotIQ: 4.0, offensiveConsistency: 4.0,
+    closeShot: 2.5, midRangeShot: 4.5, threePointShot: 5.5, freeThrow: 1.5, shotIQ: 4.0, offensiveConsistency: 4.0,
     layup: 5.0, standingDunk: 0.1, drivingDunk: 1.0, postHook: 0.1, postFade: 0.4, postControl: 0.3, drawFoul: 2.0, hands: 1.6,
     passAccuracy: 7.5, ballHandle: 8.5, speedWithBall: 7.5, passIQ: 6.5, passVision: 7.0,
-    interiorDefense: 0.2, perimeterDefense: 4.0, steal: 2.8, block: 0.2, helpDefenseIQ: 1.2, passPerception: 2.4, defensiveConsistency: 2.8,
+    interiorDefense: 0.2, perimeterDefense: 4.5, steal: 3.3, block: 0.2, helpDefenseIQ: 1.2, passPerception: 2.4, defensiveConsistency: 2.8,
     offensiveRebound: 0.2, defensiveRebound: 0.8,
     speed: 5.0, agility: 5.0, strength: 0.5, vertical: 0.8, stamina: 1.4, hustle: 1.4, overallDurability: 0.8,
     intangibles: 0,
   },
   SG: {
-    closeShot: 3.0, midRangeShot: 6.5, threePointShot: 9.0, freeThrow: 2.0, shotIQ: 5.5, offensiveConsistency: 5.5,
+    closeShot: 3.0, midRangeShot: 6.5, threePointShot: 7.5, freeThrow: 2.0, shotIQ: 5.5, offensiveConsistency: 5.5,
     layup: 5.5, standingDunk: 0.2, drivingDunk: 4.5, postHook: 0.2, postFade: 1.2, postControl: 0.6, drawFoul: 2.5, hands: 1.8,
     passAccuracy: 2.5, ballHandle: 5.5, speedWithBall: 5.0, passIQ: 3.0, passVision: 3.0,
-    interiorDefense: 0.4, perimeterDefense: 6.0, steal: 2.5, block: 0.3, helpDefenseIQ: 1.5, passPerception: 2.3, defensiveConsistency: 3.5,
+    interiorDefense: 0.4, perimeterDefense: 6.8, steal: 2.9, block: 0.3, helpDefenseIQ: 1.8, passPerception: 2.3, defensiveConsistency: 3.5,
     offensiveRebound: 0.3, defensiveRebound: 1.2,
     speed: 4.5, agility: 4.5, strength: 0.8, vertical: 2.0, stamina: 1.2, hustle: 1.2, overallDurability: 0.8,
     intangibles: 0,
   },
   // Balanced reference SF profile (used when no specific rating context is given; OVR always selects the detected SF wing sub-role).
   SF: {
-    closeShot: 3.5, midRangeShot: 4.0, threePointShot: 6.5, freeThrow: 1.6, shotIQ: 4.4, offensiveConsistency: 4.1,
+    closeShot: 3.5, midRangeShot: 4.0, threePointShot: 5.5, freeThrow: 1.6, shotIQ: 4.4, offensiveConsistency: 4.1,
     layup: 6.4, standingDunk: 0.8, drivingDunk: 5.9, postHook: 0.3, postFade: 1.1, postControl: 1.2, drawFoul: 3.5, hands: 2.2,
     passAccuracy: 2.9, ballHandle: 4.4, speedWithBall: 3.6, passIQ: 2.0, passVision: 2.0,
-    interiorDefense: 1.6, perimeterDefense: 6.1, steal: 2.8, block: 1.0, helpDefenseIQ: 2.5, passPerception: 2.2, defensiveConsistency: 3.2,
+    interiorDefense: 1.6, perimeterDefense: 6.6, steal: 2.8, block: 1.0, helpDefenseIQ: 3.0, passPerception: 2.2, defensiveConsistency: 3.2,
     offensiveRebound: 0.8, defensiveRebound: 2.7,
     speed: 3.9, agility: 4.1, strength: 2.2, vertical: 2.9, stamina: 1.4, hustle: 1.4, overallDurability: 0.8,
     intangibles: 0,

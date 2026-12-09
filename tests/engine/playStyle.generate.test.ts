@@ -29,7 +29,7 @@ describe('play style at generation', () => {
     const l = createLeague({ seed: 1, userTeamIndex: 0, name: 'x' })
     const s = Object.values(l.players).map((p) => p.id + ':' + p.firstName + p.lastName + ':' + JSON.stringify(p.ratings)).sort().join('|')
     expect(Object.keys(l.players).length).toBe(445)
-    expect(fnv(s)).toBe(2051618936) // recorded before play styles existed
+    expect(fnv(s)).toBe(2970384851) // re-recorded: generation scales ratings to a target OVR, and the 2026-12-09 OVR weights moved from threes to defense (was 2051618936, before play styles)
   })
 
   it("each position's most common style follows the owner's chart", () => {

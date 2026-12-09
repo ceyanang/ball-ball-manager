@@ -141,7 +141,8 @@ describe('careerPlayDay', () => {
         checked++
       }
       expect(res.watch?.gameId).toBe(gameToday(l)!.id)
-      expect(res.league.career!.played).toBeGreaterThan(l.career!.played)
+      // At least as many: `played` only counts games he got minutes in (a coach's DNP leaves it).
+      expect(res.league.career!.played).toBeGreaterThanOrEqual(l.career!.played)
       l = res.league
     }
     expect(checked).toBeGreaterThan(0)

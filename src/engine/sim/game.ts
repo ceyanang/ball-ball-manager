@@ -36,13 +36,13 @@ export const K = {
   closeBase: 0.4744,
   postBase: 0.4603,
   midBase: 0.3558,
-  threeBase: 0.2508,
+  threeBase: 0.2538,
   /** Three-point make-probability per rating point (steeper than `shooterK`: picky shot selection leaves the good shooters taking them). */
   threeK: 0.0055,
   /** Three-point shot-zone volume weight per point above 32 (lower = fewer threes taken). */
   threeVol: 1.3,
   shooterK: 0.0038,
-  defK: 0.0028,
+  defK: 0.003,
   defenseStyle: 0.015,
   home: 0.014,
   blockRim: 0.14,
@@ -187,7 +187,7 @@ export const SHOT = {
   /** Q4 last stint: three-volume boost per point behind (from `from` points, capped), cut per point ahead. */
   chase: { from: 4, per: 0.04, cap: 0.45, protect: 0.015, protectCap: 0.2 },
   /** League-wide three volume (keeps the overall 3PA rate where it was before selection got pickier). */
-  vol: 1.22,
+  vol: 1.24,
 }
 
 /** Share of a jumper's full volume a player takes at `rating`: 1 from `full`, easing down to `floor` at `zero`. */
@@ -331,8 +331,8 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
   const iqTilt = (r.shotIQ - K.pivot) * 0.004
   const star = starOf(scoring)
   // Usage reads the scorer composite through the skill curve (a 99 is an edge over an 80, not 2.5x the touches), plus
-  // the versatility bonus scaled by `K.versaUsage`; the star factor still reads the stored composite.
-  // Capped at a curved 99: versatility lifts an all-around player toward go-to touches, never a superstar past them.
+  // the versatility bonus scaled by `K.versaUsage`, capped at a curved 99 (never lifts a superstar past go-to touches).
+  // The star factor (usage + whistle) still reads the stored composite: it is for true scorers.
   const usageScore = Math.min(curveRating(99), curveRating(scoring) + versatilityBonus(p.ratings, p.pos) * K.versaUsage)
 
   // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post

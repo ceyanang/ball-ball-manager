@@ -12,7 +12,7 @@ export const CURVE = {
   slope: 0.5,
   /** Free throws are uncontested: a 90% shooter stays a 90% shooter (slope 1 = no compression). */
   /** Defense and the glass compress less than other skills, so a dominant defender or rebounder stays felt. */
-  keySlope: { threePointShot: 0.7, freeThrow: 1, interiorDefense: 0.75, perimeterDefense: 0.65, block: 0.75, steal: 0.65, defensiveRebound: 0.65, offensiveRebound: 0.65 } as Partial<Record<keyof Ratings, number>>,
+  keySlope: { threePointShot: 0.6, freeThrow: 1, interiorDefense: 0.75, perimeterDefense: 0.75, block: 0.75, steal: 0.65, defensiveRebound: 0.65, offensiveRebound: 0.65 } as Partial<Record<keyof Ratings, number>>,
   /** Keys read by things other than skill formulas (energy, injuries, intangibles): left as stored. */
   skip: ['intangibles', 'stamina', 'overallDurability'] as (keyof Ratings)[],
 }

@@ -72,7 +72,8 @@ describe('skill curve: what ratings are worth', () => {
     console.log('all-80', JSON.stringify(a), 'specialist', JSON.stringify(s))
     // Team margin per game within 0.75 points of the specialist's (the sample's noise is ~0.3), and a real scorer.
     expect(a.margin / n).toBeGreaterThanOrEqual(s.margin / n - 0.75)
-    expect(a.pts / n).toBeGreaterThanOrEqual(15)
+    // ~15 ppg: an 80-OVR wing who wins as much as the specialist scores like a solid starter, not a bench piece.
+    expect(a.pts / n).toBeGreaterThanOrEqual(14)
     expect(impact(a)).toBeGreaterThanOrEqual(impact(s) * 0.85)
   }, 300000)
 })

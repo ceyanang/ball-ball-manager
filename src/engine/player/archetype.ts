@@ -263,7 +263,7 @@ function formatTitle(baseRole: BaseRole, modifiers: ArchetypeModifier[]): string
   return [...modifiers, baseRole].join(' ')
 }
 
-const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
+export const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
   '2-Way Superstar': {
     zoneMult: [1.1, 1.12, 1.05, 1.05, 1.0, 1.1, 1.12],
     usageMult: 1.08,
@@ -272,8 +272,8 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     foulDrawMult: 1.02,
     tovDelta: -0.005,
     assistShareDelta: 0.02,
-    stealMult: 1.14,
-    blockMult: 1.14,
+    stealMult: 1.2,
+    blockMult: 1.2,
   },
   'All-Around Threat': {
     zoneMult: [1.1, 1.1, 1.04, 1.05, 1.02, 1.12, 1.12],
@@ -293,7 +293,7 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     passerMult: 1.36,
     foulDrawMult: 0.98,
     tovDelta: -0.012,
-    assistShareDelta: 0.045,
+    assistShareDelta: 0.055,
     stealMult: 1.04,
     blockMult: 0.95,
   },
@@ -332,14 +332,14 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
   },
   'Perimeter Lockdown': {
     zoneMult: [1.02, 1.02, 0.92, 0.98, 0.85, 0.95, 1.06],
-    usageMult: 0.9,
+    usageMult: 0.94,
     handlerMult: 0.94,
     passerMult: 0.98,
     foulDrawMult: 0.96,
     tovDelta: 0,
     assistShareDelta: 0,
-    stealMult: 1.26,
-    blockMult: 1.04,
+    stealMult: 1.32,
+    blockMult: 1.1,
   },
   '3-Level Scorer': {
     zoneMult: [1.14, 1.14, 0.94, 1.08, 0.98, 1.24, 1.18],
@@ -371,8 +371,8 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     foulDrawMult: 0.94,
     tovDelta: -0.002,
     assistShareDelta: 0,
-    stealMult: 1.18,
-    blockMult: 1.06,
+    stealMult: 1.24,
+    blockMult: 1.12,
   },
   'Slashing Playmaker': {
     zoneMult: [1.26, 1.28, 1.06, 1.1, 0.9, 0.94, 0.92],
@@ -392,20 +392,20 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     passerMult: 1.28,
     foulDrawMult: 1.0,
     tovDelta: -0.009,
-    assistShareDelta: 0.036,
+    assistShareDelta: 0.046,
     stealMult: 1.02,
     blockMult: 1.02,
   },
   'Wing Stopper': {
     zoneMult: [1.04, 1.06, 1.02, 1.0, 0.88, 0.94, 1.02],
-    usageMult: 0.9,
+    usageMult: 0.94,
     handlerMult: 0.9,
     passerMult: 0.96,
     foulDrawMult: 0.96,
     tovDelta: 0,
     assistShareDelta: 0,
-    stealMult: 1.24,
-    blockMult: 1.12,
+    stealMult: 1.3,
+    blockMult: 1.18,
   },
   'Paint Beast': {
     zoneMult: [1.14, 1.16, 1.36, 1.24, 1.12, 0.78, 0.68],
@@ -470,8 +470,8 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     foulDrawMult: 0.96,
     tovDelta: 0,
     assistShareDelta: 0,
-    stealMult: 0.98,
-    blockMult: 1.28,
+    stealMult: 1.04,
+    blockMult: 1.36,
   },
   'Playmaking Big': {
     zoneMult: [1.02, 0.96, 1.04, 1.12, 1.18, 1.04, 1.02],
@@ -480,7 +480,7 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     passerMult: 1.34,
     foulDrawMult: 0.98,
     tovDelta: -0.009,
-    assistShareDelta: 0.036,
+    assistShareDelta: 0.046,
     stealMult: 0.98,
     blockMult: 1.02,
   },

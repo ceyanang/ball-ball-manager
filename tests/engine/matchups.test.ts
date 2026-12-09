@@ -65,7 +65,8 @@ describe('matchup defense', () => {
     const fg = (v: number) => {
       const players = { ...l.players, [stop]: { ...l.players[stop], ratings: { ...l.players[stop].ratings, perimeterDefense: v, interiorDefense: v, helpDefenseIQ: v, agility: v } } }
       let m = 0, a = 0
-      for (let s = 1; s <= 300; s++) {
+      // 900 games: the gap (~4.5 points) needs the sample; at 300 a reading can dip under 3 by chance.
+      for (let s = 1; s <= 900; s++) {
         const b = simGame(A, B, players, l.coaches, Rng.fromSeed(s)).box.find((x) => x.playerId === star)!
         m += b.fgm; a += b.fga
       }

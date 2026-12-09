@@ -207,3 +207,37 @@ describe('generatePlayerArchetype / archetypeFor', () => {
     expect(seenRoles.size).toBeGreaterThanOrEqual(15)
   })
 })
+
+import { BASE_TENDENCIES } from '../../src/engine/player/archetype'
+import { computeOvr, POSITION_WEIGHTS, SF_WING_WEIGHTS } from '../../src/engine/player/ratings'
+
+describe('skill-curve rebalance: defense and playmaking weigh more', () => {
+  it('defensive roles steal/block more and playmakers set up more than before the rebalance', () => {
+    // Values before the 2026-12-09 rebalance.
+    const before = {
+      'Perimeter Lockdown': [1.26, 1.04], 'Wing Stopper': [1.24, 1.12], '3&D Wing': [1.18, 1.06], 'Rim Protector': [0.98, 1.28], '2-Way Superstar': [1.14, 1.14],
+    } as const
+    for (const [role, [stl, blk]] of Object.entries(before)) {
+      const t = BASE_TENDENCIES[role as keyof typeof before]
+      expect(t.stealMult, role).toBeGreaterThan(stl)
+      expect(t.blockMult, role).toBeGreaterThan(blk)
+    }
+    const ast = { 'Floor General': 0.045, 'Point Forward': 0.036, 'Playmaking Big': 0.036 } as const
+    for (const [role, a] of Object.entries(ast)) expect(BASE_TENDENCIES[role as keyof typeof ast].assistShareDelta, role).toBeGreaterThan(a)
+  })
+
+  it('guards and wings weigh the three less than before, and defense more', () => {
+    expect(POSITION_WEIGHTS.PG.threePointShot).toBeLessThan(6.5)
+    expect(POSITION_WEIGHTS.SG.threePointShot).toBeLessThan(9.0)
+    expect(POSITION_WEIGHTS.SF.threePointShot).toBeLessThan(6.5)
+    expect(SF_WING_WEIGHTS.wingScorer.threePointShot).toBeLessThan(8.5)
+    expect(POSITION_WEIGHTS.PG.perimeterDefense).toBeGreaterThan(4.0)
+    expect(POSITION_WEIGHTS.SG.perimeterDefense).toBeGreaterThan(6.0)
+  })
+
+  it('league mean OVR stays where it was (75.04 for seed 1)', () => {
+    const l = createLeague({ seed: 1, userTeamIndex: 0, name: 'O' })
+    const ps = Object.values(l.players)
+    expect(Math.abs(ps.reduce((a, p) => a + computeOvr(p.ratings, p.pos), 0) / ps.length - 75.04)).toBeLessThan(0.5)
+  })
+})
