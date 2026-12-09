@@ -5,13 +5,12 @@ import { setIntensity } from '../../audio/engine'
 import { sfx } from '../../audio/sfx'
 import { setSettings, useAudioSettings } from '../../audio/settings'
 import { sfxFor } from '../../audio/watchSfx'
-import { computeStandings } from '../../engine/standings'
 import { perGame, playerSeasonStats } from '../../engine/stats/stats'
 import type { PlayEvent, Side } from '../../engine/sim/playlog'
 import { momentOutcome, type MomentAnswer, type MomentOutcome } from '../../engine/sim/moments'
 import type { Game, League, Player, Team } from '../../engine/types'
 import { useStore, type WatchSession } from '../store'
-import { fullName, seasonLine, teamFull } from '../util'
+import { fullName, seasonLine, standingsFor, teamFull } from '../util'
 import { QuarterBreak, type RecapRow } from './QuarterBreak'
 import {
   advanceTo, beatsAverage, benchLine, clockText, elapsedFraction, eventCards, feedItems, finalState, initState, isHot,
@@ -84,7 +83,7 @@ function useMatchup(watch: WatchSession, game: Game) {
       players[p.id] = p
       ppg[p.id] = seasonPpg(before, p)
     }
-    const rows = Object.values(computeStandings(before, before.season)).flat()
+    const rows = Object.values(standingsFor(before, before.season)).flat()
     const record = (t: Team) => {
       const r = rows.find((x) => x.teamId === t.id)
       return r ? `${r.w}–${r.l}` : ''

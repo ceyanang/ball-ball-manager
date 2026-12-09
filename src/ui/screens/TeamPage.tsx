@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { computeStandings } from '../../engine/standings'
 import { RosterTable } from '../components/RosterTable'
 import { TeamBadge } from '../components/TeamBadge'
 import { Face } from '../face/Face'
@@ -8,7 +7,7 @@ import { allRivals, rivalLabel } from '../rivals'
 import { useStore } from '../store'
 import { RecordTable } from './History'
 import { rankOf, teamStatRows } from '../teamStats'
-import { one, ovrOf, rosterOf, teamFull } from '../util'
+import { one, ovrOf, rosterOf, standingsFor, teamFull } from '../util'
 import { TeamShotZones } from '../components/BadgesPanel'
 
 const STYLE: Record<string, string> = { pace: 'Fast pace', three: 'Three-point heavy', defense: 'Defense first', balanced: 'Balanced' }
@@ -20,7 +19,7 @@ export function TeamPage() {
   const [recScope, setRecScope] = useState<'game' | 'season' | 'career'>('game')
   const team = id && Object.hasOwn(league.teams, id) ? league.teams[id] : undefined
   if (!team) return <Navigate to="/teams" replace />
-  const st = computeStandings(league, league.season)[team.conf]
+  const st = standingsFor(league, league.season)[team.conf]
   const row = st.find((r) => r.teamId === team.id)!
   const coach = league.coaches[team.coachId]
   const roster = rosterOf(league, team.id).sort((a, b) => ovrOf(b) - ovrOf(a))

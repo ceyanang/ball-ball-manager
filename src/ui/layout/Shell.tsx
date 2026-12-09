@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { standingsFor } from '../util'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { setSettings, useAudioSettings } from '../../audio/settings'
-import { computeStandings } from '../../engine/standings'
 import type { League } from '../../engine/types'
 import { useStore } from '../store'
 import { MobileRosterWarning, MobileSim, SimControls } from '../components/SimControls'
@@ -12,7 +12,8 @@ import { RosterPeek } from '../components/RosterPeek'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { activeTab, careerTabs, DEVELOPMENT, matchesNav, MORE_GROUPS, OFFSEASON, SAVES, SIDEBAR_GROUPS, TABS, withCareerGroups, withoutGmGroups } from '../nav'
 import { isCareer } from '../../engine/career/state'
-import { WatchGame } from '../watch/WatchGame'
+const WatchGame = lazy(() => import('../watch/WatchGame').then((m) => ({ default: m.WatchGame })))
+const WAIT = <div className="route-wait" role="status" aria-label="Loading"><span className="spinner" /></div>
 import { useMusic } from '../../audio/useMusic'
 
 function phaseLabel(l: League, short = false): string {
@@ -48,7 +49,7 @@ export function Shell() {
   const unread = league ? league.inbox.filter((i) => !i.read && !i.dismissed).length : 0
   const record = useMemo(() => {
     if (!league) return null
-    const r = computeStandings(league, league.season)[league.teams[league.userTeamId].conf].find((x) => x.teamId === league.userTeamId)
+    const r = standingsFor(league, league.season)[league.teams[league.userTeamId].conf].find((x) => x.teamId === league.userTeamId)
     return r ? `${r.w}–${r.l}` : null
   }, [league])
   const offseason = league?.phase === 'offseason'
@@ -66,7 +67,7 @@ export function Shell() {
   const inboxBadge = unread > 0 && <span className="nav-count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>
 
   // Watching a game: nothing else in the app is rendered, so nothing can spoil the result.
-  if (watching) return <ErrorBoundary onReset={endWatch} message="Something went wrong showing this game. The result is already saved."><WatchGame /></ErrorBoundary>
+  if (watching) return <ErrorBoundary onReset={endWatch} message="Something went wrong showing this game. The result is already saved."><Suspense fallback={WAIT}><WatchGame /></Suspense></ErrorBoundary>
 
   return (
     <div className="shell">
@@ -145,7 +146,7 @@ export function Shell() {
             <button className="btn" onClick={clearError}>Dismiss</button>
           </div>
         )}
-        <ErrorBoundary key={pathname}><Outlet /></ErrorBoundary>
+        <ErrorBoundary key={pathname}><Suspense fallback={WAIT}><Outlet /></Suspense></ErrorBoundary>
       </main>
 
       {league && (

@@ -7,7 +7,7 @@ import type { League, NewsItem, Post, SeasonAwards } from '../../engine/types'
 import { Face } from '../face/Face'
 import { PlayerCell } from './PlayerCell'
 import { TeamBadge } from './TeamBadge'
-import { fullName, one } from '../util'
+import { fullName, hasBox, one } from '../util'
 
 const NEUTRAL = { primary: '#5b6378', secondary: '#ffffff' }
 
@@ -27,7 +27,7 @@ export function NewsCard({ league, n }: { league: League; n: NewsItem }) {
           <span>{whenLabel(n.season, n.day, n.playoffs)}</span>
           {team && <Link className="link" to={`/team/${team.id}`}>{team.abbrev}</Link>}
           {players.map((pl) => <Link key={pl.id} className="link" to={`/player/${pl.id}`}>{fullName(pl)}</Link>)}
-          {n.gameId && league.games.some((g) => g.id === n.gameId && g.result?.box.length) && <Link className="link" to={`/game/${n.gameId}`}>Box score →</Link>}
+          {hasBox(league, n.gameId) && <Link className="link" to={`/game/${n.gameId}`}>Box score →</Link>}
         </div>
       </div>
       {p && (
@@ -75,7 +75,7 @@ export function PostCard({ league, post }: { league: League; post: Post }) {
           <span>🔁 {compact(post.reposts)}</span><span>❤️ {compact(post.likes)}</span>
           {post.playerIds.slice(0, 2).map((id) => league.players[id] && <Link key={id} className="link" to={`/player/${id}`}>{fullName(league.players[id])}</Link>)}
           {post.playerIds.length === 0 && post.teamIds.slice(0, 2).map((id) => league.teams[id] && <Link key={id} className="link" to={`/team/${id}`}>{league.teams[id].abbrev}</Link>)}
-          {post.gameId && league.games.some((g) => g.id === post.gameId && g.result?.box.length) && <Link className="link" to={`/game/${post.gameId}`}>Game →</Link>}
+          {hasBox(league, post.gameId) && <Link className="link" to={`/game/${post.gameId}`}>Game →</Link>}
         </div>
       </div>
     </article>

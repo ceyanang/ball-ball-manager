@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { computeStandings } from '../../engine/standings'
 import { SubNav } from '../components/SubNav'
 import { TeamBadge } from '../components/TeamBadge'
 import { LEAGUE_SUBNAV } from '../nav'
 import { useStore } from '../store'
-import { rowPct } from '../util'
+import { rowPct, standingsFor } from '../util'
 
 export function Standings() {
   const league = useStore((s) => s.league)!
   const [full, setFull] = useState(false)
-  const st = computeStandings(league, league.season)
+  const st = standingsFor(league, league.season)
   const hide = full ? undefined : 'm-hide'
   return (
     <div className="stack">

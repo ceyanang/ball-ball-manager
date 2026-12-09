@@ -45,6 +45,10 @@ export function EventModal() {
   const answer = useStore((s) => s.answerEvent)
   const skip = useStore((s) => s.skipEvent)
   const [result, setResult] = useState<(EventLogEntry & { playerId?: string }) | null>(null)
+  // The tapped answer (or -1 for Skip) shows as working in the very next frame; applying it clones and saves the
+  // whole league, which can take a moment on a phone, so it starts only after that paint.
+  const [working, setWorking] = useState<number | null>(null)
+  const later = (fn: () => void) => requestAnimationFrame(() => setTimeout(fn, 0))
   const ref = useRef<HTMLDialogElement>(null)
   const pending = league && !busy && !watching ? describePending(league) : null
   const stale = !!league?.events.pending && !busy && !watching && !pending
@@ -81,11 +85,17 @@ export function EventModal() {
             <p className="event-text">{pending.text}</p>
             <div className="event-choices">
               {pending.def.choices.map((c, i) => (
-                <button key={c.label} className="btn event-choice" onClick={() => { const playerId = league?.events.pending?.subjects.playerIds[0]; const r = answer(i); if (r) setResult({ ...r, playerId }) }}>
-                  {c.emoji && <span aria-hidden="true">{c.emoji} </span>}{c.label}
+                <button key={c.label} className="btn event-choice" disabled={working !== null} aria-busy={working === i}
+                  onClick={() => {
+                    if (working !== null) return
+                    const playerId = league?.events.pending?.subjects.playerIds[0]
+                    setWorking(i)
+                    later(() => { const r = answer(i); setWorking(null); if (r) setResult({ ...r, playerId }) })
+                  }}>
+                  {working === i ? <span className="spinner" role="status" aria-label="Working" /> : c.emoji && <span aria-hidden="true">{c.emoji} </span>}{c.label}
                 </button>
               ))}
-              {canSkip && <button className="btn event-skip" onClick={() => skip()}>Skip</button>}
+              {canSkip && <button className="btn event-skip" disabled={working !== null} onClick={() => { setWorking(-1); later(() => { skip(); setWorking(null) }) }}>Skip</button>}
             </div>
           </div>
         )}

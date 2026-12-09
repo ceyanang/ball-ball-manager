@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { leaders, LOWER_IS_BETTER, type LeaderStat } from '../../engine/stats/stats'
 import type { Player, Team } from '../../engine/types'
@@ -25,6 +25,12 @@ export function Leaders() {
   useEffect(() => {
     if (open) top25Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [open])
+  // Ten leaderboards scan every stat line: do it once per league, not on every open/close of a card.
+  const tops = useMemo(() => new Map(STATS.map(([stat]) => [stat, leaders(league, league.season, stat, 5)] as const)), [league])
+  const top25 = useMemo(() => (open ? leaders(league, league.season, open, 25).map((x, i) => {
+    const p = league.players[x.playerId]
+    return { rank: i + 1, p, t: p.teamId ? league.teams[p.teamId] : null, value: x.value }
+  }) : []), [league, open])
   const colorsOf = (pid: string) => {
     const t = league.players[pid].teamId
     return t ? league.teams[t].colors : { primary: '#5b6378', secondary: '#fff' }
@@ -36,7 +42,7 @@ export function Leaders() {
       <p className="muted" style={{ margin: 0 }}>Per game, season {league.season}. Players need to have played 70% of their team’s games to qualify (defensive rating also needs 18 minutes a game; lower is better).</p>
       <div className="leader-cards">
         {STATS.map(([stat, label]) => {
-          const top = leaders(league, league.season, stat, 5)
+          const top = tops.get(stat)!
           const isOpen = open === stat
           return (
             <article key={stat} className="leader-card" style={isOpen ? { borderColor: 'var(--accent)' } : undefined}>
@@ -78,10 +84,7 @@ export function Leaders() {
           <h2>Top 25 · {STATS.find(([s]) => s === open)![1]}</h2>
           <DataTable<BoardRow>
             ariaLabel={`Top 25 ${STATS.find(([s]) => s === open)![1]}`}
-            rows={leaders(league, league.season, open, 25).map((x, i) => {
-              const p = league.players[x.playerId]
-              return { rank: i + 1, p, t: p.teamId ? league.teams[p.teamId] : null, value: x.value }
-            })}
+            rows={top25}
             rowKey={(r) => r.p.id}
             rowClass={(r) => (r.p.teamId === league.userTeamId ? 'me' : undefined)}
             cards

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { ageFace, generateFace } from '../../engine/face/face'
 import type { FaceLook } from '../../engine/face/look'
 import { EYE, HAIR, SKIN, greyed, shade } from './colors'
@@ -15,7 +15,7 @@ export interface FaceProps {
   look?: FaceLook
 }
 
-export function Face({ seed, age, colors, size = 64, jersey, title, look }: FaceProps) {
+function FaceImpl({ seed, age, colors, size = 64, jersey, title, look }: FaceProps) {
   const f = useMemo(() => ageFace(look ? { ...look, grey: 0, recede: 0 } : generateFace(seed), seed, age), [seed, age, look])
   const skin = SKIN[f.skin]
   const hair = greyed(HAIR[f.hairColor], f.grey)
@@ -45,3 +45,13 @@ export function Face({ seed, age, colors, size = 64, jersey, title, look }: Face
     </svg>
   )
 }
+
+const sameLook = (a?: FaceLook, b?: FaceLook) => a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b))
+
+/**
+ * Every league update re-clones the league, so the `colors` and `look` objects are new each time even though the
+ * face is the same: compare by value so the (many) portraits on a screen don't repaint on every sim day.
+ */
+export const Face = memo(FaceImpl, (a, b) =>
+  a.seed === b.seed && a.age === b.age && a.size === b.size && a.jersey === b.jersey && a.title === b.title
+  && a.colors.primary === b.colors.primary && a.colors.secondary === b.colors.secondary && sameLook(a.look, b.look))

@@ -1,11 +1,11 @@
-import { computeStandings } from '../engine/standings'
+import { standingsFor } from './util'
 import type { League } from '../engine/types'
 
 export interface TeamStatRow { teamId: string; gp: number; pts: number; opp: number; reb: number; ast: number; stl: number; blk: number; tov: number; fgPct: number; tpPct: number; ftPct: number }
 
 /** Per-game team stats for a regular season, from player stat lines. */
 export function teamStatRows(league: League, season: number): TeamStatRow[] {
-  const st = computeStandings(league, season)
+  const st = standingsFor(league, season)
   const rows: Record<string, TeamStatRow & { fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number }> = {}
   for (const r of [...st.East, ...st.West])
     rows[r.teamId] = { teamId: r.teamId, gp: r.w + r.l, pts: 0, opp: r.pa, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgPct: 0, tpPct: 0, ftPct: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 }

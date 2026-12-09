@@ -1,5 +1,5 @@
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { computeStandings } from '../../engine/standings'
 import { Face } from '../face/Face'
 import { TeamBadge } from '../components/TeamBadge'
 import { GameDayHero } from '../components/GameDay'
@@ -7,12 +7,12 @@ import { NewsCard } from '../components/Stories'
 import { PlayoffHub } from './PlayoffHub'
 import { DayCard } from './career/DayCard'
 import { useStore } from '../store'
-import { didWin, fullName, nextGame, one, ordinal, ovrOf, recentResults, rosterOf, rowPct, seasonLine, teamFull } from '../util'
+import { didWin, fullName, nextGame, one, ordinal, ovrOf, recentResults, rosterOf, rowPct, seasonLine, standingsFor, teamFull } from '../util'
 
 export function Home() {
   const league = useStore((s) => s.league)!
   const team = league.teams[league.userTeamId]
-  const st = computeStandings(league, league.season)
+  const st = standingsFor(league, league.season)
   const confRows = st[team.conf]
   const me = confRows.find((r) => r.teamId === team.id)!
   const rank = confRows.indexOf(me) + 1
@@ -21,11 +21,11 @@ export function Home() {
   const records = Object.fromEntries([...st.East, ...st.West].map((r) => [r.teamId, { w: r.w, l: r.l }]))
   const last5 = recentResults(league, team.id, 5)
   const champ = league.playoffs?.championId ? league.teams[league.playoffs.championId] : null
-  const performers = rosterOf(league, team.id)
+  const performers = useMemo(() => rosterOf(league, team.id)
     .map((p) => ({ p, line: seasonLine(league, p) }))
     .filter((x) => x.line)
     .sort((a, b) => b.line!.pg.pts - a.line!.pg.pts)
-    .slice(0, 4)
+    .slice(0, 4), [league, team.id])
 
   const unreadItems = league.inbox.filter((i) => !i.read && !i.dismissed)
   const unread = unreadItems.length
@@ -38,11 +38,11 @@ export function Home() {
     .slice(0, 4)
 
   const myEvents = league.progress.filter((e) => e.season === league.season && e.teamId === team.id).slice(-8).reverse()
-  const movers = Object.values(league.players)
+  const movers = useMemo(() => Object.values(league.players)
     .filter((p) => p.teamId)
     .map((p) => ({ p, d: ovrOf(p) - (p.ratingHistory.find((h) => h.season === league.season)?.ovr ?? ovrOf(p)) }))
     .filter((x) => x.d !== 0)
-    .sort((a, b) => b.d - a.d)
+    .sort((a, b) => b.d - a.d), [league])
   const risers = movers.slice(0, 3)
   const fallers = movers.filter((x) => x.d < 0).slice(-3).reverse()
   const moverRow = ({ p, d }: { p: (typeof movers)[number]['p']; d: number }) => (

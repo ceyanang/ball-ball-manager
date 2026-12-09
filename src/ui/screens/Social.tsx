@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PERSONAS } from '../../engine/stories/social'
 import { fanOf, teamFan } from '../../engine/stories/sentiment'
@@ -7,19 +7,26 @@ import { Face } from '../face/Face'
 import { useStore } from '../store'
 import { fullName } from '../util'
 
+const PAGE = 25
 const TABS = ['For you', 'My team', 'Players', 'Fan pulse'] as const
 
 export function Social() {
   const league = useStore((s) => s.league)!
   const [tab, setTab] = useState<(typeof TABS)[number]>('For you')
+  const [shown, setShown] = useState(PAGE)
   const me = league.userTeamId
   const posts = [...league.social].reverse().filter((p) =>
     tab === 'My team' ? p.teamIds.includes(me) || (p.author.kind === 'fan' && p.author.teamId === me) || (p.author.kind === 'player' && league.players[p.author.playerId]?.teamId === me)
     : tab === 'Players' ? p.author.kind === 'player' : true).slice(0, 150)
+  const visible = posts.slice(0, shown)
   const mood = teamFan(league, me)
-  const pulse = Object.values(league.players).filter((p) => p.teamId && !p.retired).map((p) => ({ p, v: fanOf(league, p.id) }))
-  const hot = pulse.filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5).map((x) => x.p)
-  const cold = pulse.filter((x) => x.v < 0).sort((a, b) => a.v - b.v).slice(0, 3).map((x) => x.p)
+  const { hot, cold } = useMemo(() => {
+    const pulse = Object.values(league.players).filter((p) => p.teamId && !p.retired).map((p) => ({ p, v: fanOf(league, p.id) }))
+    return {
+      hot: pulse.filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5).map((x) => x.p),
+      cold: pulse.filter((x) => x.v < 0).sort((a, b) => a.v - b.v).slice(0, 3).map((x) => x.p),
+    }
+  }, [league])
 
   const sideCards = (
     <>
@@ -62,13 +69,14 @@ export function Social() {
       <div className="stack">
         <h1>Hoopr</h1>
         <div className="chips" role="tablist">
-          {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} className={`chip${t === tab ? ' on' : ''}${t === 'Fan pulse' ? ' m-pulse-tab' : ''}`} onClick={() => setTab(t)}>{t}</button>)}
+          {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} className={`chip${t === tab ? ' on' : ''}${t === 'Fan pulse' ? ' m-pulse-tab' : ''}`} onClick={() => { setTab(t); setShown(PAGE) }}>{t}</button>)}
         </div>
         {tab === 'Fan pulse' ? (
           <div className="stack">{sideCards}</div>
         ) : (
           <div className="feed">
-            {posts.length ? posts.map((p) => <PostCard key={p.id} league={league} post={p} />) : <p className="muted" style={{ padding: '1rem' }}>The timeline is quiet. Sim a day.</p>}
+            {posts.length ? visible.map((p) => <PostCard key={p.id} league={league} post={p} />) : <p className="muted" style={{ padding: '1rem' }}>The timeline is quiet. Sim a day.</p>}
+            {posts.length > visible.length && <button className="btn" style={{ margin: '0.75rem auto' }} onClick={() => setShown((n) => n + PAGE)}>Show more</button>}
           </div>
         )}
       </div>
