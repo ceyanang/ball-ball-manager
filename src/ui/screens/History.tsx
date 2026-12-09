@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { RECORD_LABEL, RECORD_STATS } from '../../engine/stories/records'
-import type { League, RecordBook, RecordScope } from '../../engine/types'
+import type { HofEntry, League, RecordBook, RecordScope } from '../../engine/types'
 import { AwardsCeremony } from '../components/Stories'
 import { AwardChips } from '../components/AwardChips'
 import { playerAwards } from '../../engine/stories/awards'
@@ -164,11 +164,23 @@ function Records({ league }: { league: League }) {
 }
 
 function HallOfFame({ league }: { league: League }) {
-  const hof = [...league.hof].sort((a, b) => b.season - a.season || b.score - a.score)
-  if (!hof.length) return <section className="panel"><p className="muted" style={{ margin: 0 }}>No one has been inducted yet. Great careers are voted in when players retire.</p></section>
+  const [sort, setSort] = useState<'newest' | 'oldest' | 'rank'>('newest')
+  if (!league.hof.length) return <section className="panel"><p className="muted" style={{ margin: 0 }}>No one has been inducted yet. Great careers are voted in when players retire.</p></section>
+  // The GOAT is the inductee with the top score (earliest induction wins a tie), whatever the sort.
+  const goatId = [...league.hof].sort((a, b) => b.score - a.score || a.season - b.season)[0].playerId
+  const bySeason = (dir: 1 | -1) => (a: HofEntry, b: HofEntry) => dir * (a.season - b.season) || b.score - a.score
+  const hof = [...league.hof].sort(
+    sort === 'rank' ? (a, b) => b.score - a.score || a.season - b.season : sort === 'oldest' ? bySeason(1) : bySeason(-1),
+  )
   return (
+    <div className="stack">
+    <select className="select" style={{ alignSelf: 'flex-start' }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort Hall of Fame">
+      <option value="newest">Newest inductees</option>
+      <option value="oldest">Oldest inductees (chronological)</option>
+      <option value="rank">Ranking (top score)</option>
+    </select>
     <div className="hof-grid">
-      {hof.map((h) => {
+      {hof.map((h, i) => {
         const p = league.players[h.playerId]
         if (!p) return null
         const lastTeam = [...Object.values(league.statLines)].filter((s) => s.playerId === p.id).sort((a, b) => b.season - a.season)[0]?.teamId
@@ -177,13 +189,14 @@ function HallOfFame({ league }: { league: League }) {
           <div key={h.playerId} className="hof-card">
             <Link to={`/player/${p.id}`} className="hof-card-link">
               <Face seed={p.faceSeed} age={p.age} look={p.face} colors={colors} size={72} title={fullName(p)} />
-              <div className="award-winner">{fullName(p)}</div>
+              <div className="award-winner">{sort === 'rank' && <span className="muted">#{i + 1} </span>}{fullName(p)}{h.playerId === goatId && <span title="GOAT: highest Hall of Fame score"> 🐐</span>}</div>
               <div className="muted">{p.pos} · inducted S{h.season} · score {h.score}</div>
             </Link>
             <AwardChips awards={playerAwards(league, p.id)} />
           </div>
         )
       })}
+    </div>
     </div>
   )
 }
