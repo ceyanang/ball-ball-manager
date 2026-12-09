@@ -38,7 +38,7 @@ export interface SaveAck { saved: number; error?: string }
  * `patch` (with `kept`) instead of `league`: what changed since the league the request started from (see `patch.ts`);
  * `result`: what a `mutate` returns.
  */
-export interface SimReply { league?: League; patch?: LeaguePatch; result?: unknown; kept?: number; held?: { key: number; pending: PendingGame | null }; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null }
+export interface SimReply { gmError?: string; league?: League; patch?: LeaguePatch; result?: unknown; kept?: number; held?: { key: number; pending: PendingGame | null }; watch?: WatchCapture | null; moment?: MomentPrompt | null; preview?: Game | null }
 /** `stale`: the worker no longer holds the league a `heldKey` / `keptKey` named (send it in full again). */
 export type SimResponse =
   | ({ id: number } & SimReply)

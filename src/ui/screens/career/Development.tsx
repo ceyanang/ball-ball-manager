@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { ovrOf } from '../../../engine/career/careerOvr'
 import {
-  COST_STEPS, MOMENTS_PER_SP, PERF_CAP, PERF_STEP, TRAINING_GROUPS, TRAINING_TIERS, bestTraining, buyTraining, priceOvr, canTrain, costMultiplier, trainingCost, describeGrowth, groupRoom, spOf,
+  COST_STEPS, MOMENTS_PER_SP, PERF_CAP, PERF_STEP, TRAINING_GROUPS, TRAINING_TIERS, bestTraining, priceOvr, canTrain, costMultiplier, trainingCost, describeGrowth, groupRoom, spOf,
   type TrainingGroup, type TrainingTier,
 } from '../../../engine/career/training'
 import { RATING_LABELS } from '../../../engine/player/ratings'
@@ -17,7 +17,7 @@ import { BadgeStore } from './BadgeStore'
 export function Development() {
   const league = useStore((s) => s.league)!
   const busy = useStore((s) => s.busy)
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const [last, setLast] = useState<{ group: string; out: GrowthEntry[]; ovr: [number, number] } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [tab, setTab] = useState<'train' | 'badges'>('train')
@@ -35,14 +35,11 @@ export function Development() {
   const recent = [...(c.spLog ?? [])].reverse().slice(0, 8)
 
   const buy = (g: TrainingGroup, tier: TrainingTier) => {
-    let out: GrowthEntry[] = []
     const before = ovrOf(p)
-    let after = before
-    const ok = act((l) => {
-      out = buyTraining(l, g.id, tier)
-      after = ovrOf(l.players[l.career!.playerId])
-    }, { career: true })
-    if (ok) setLast({ group: g.label, out, ovr: [before, after] })
+    void move<GrowthEntry[]>({ op: 'careerBuyTraining', group: g.id, tier }, { career: true, notice: () => null }).then((r) => {
+      const l = useStore.getState().league
+      if (r.ok && r.data && l?.career) setLast({ group: g.label, out: r.data, ovr: [before, ovrOf(l.players[l.career.playerId])] })
+    })
   }
 
   return (

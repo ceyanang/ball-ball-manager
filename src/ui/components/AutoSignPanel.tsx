@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { applyAutoMoves, planAuto } from '../../engine/gm/autosign'
+import { planAuto } from '../../engine/gm/autosign'
 import { useStore } from '../store'
 import { fullName, money } from '../util'
 import { NeedDot } from './NeedDot'
@@ -8,7 +8,7 @@ import { NeedDot } from './NeedDot'
 /** Auto Sign / Re-sign: the game proposes moves (needs, age, form, value, reach 10); you uncheck any and confirm. */
 export function AutoSignPanel({ resign }: { resign: boolean }) {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const busy = useStore((s) => s.busy)
   const [open, setOpen] = useState(false)
   const [off, setOff] = useState<Set<string>>(new Set())
@@ -46,12 +46,7 @@ export function AutoSignPanel({ resign }: { resign: boolean }) {
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span className="muted">{chosen.length} moves · {money(total)}/yr</span>
             <button className="btn btn-primary" disabled={busy || !chosen.length} onClick={() => {
-              let fails: string[] = []
-              const ok = act((l, rng) => {
-                fails = applyAutoMoves(l, rng, chosen)
-                return `🤖 ${label}: ${chosen.length - fails.length} done${fails.length ? `. ${fails.join(' ')}` : '.'}`
-              })
-              if (ok) setOpen(false)
+              void move({ op: 'autoMoves', moves: chosen, label }).then((r) => { if (r.ok) setOpen(false) })
             }}>Confirm {chosen.length}</button>
           </div>
         </>

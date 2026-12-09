@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { tradesOpen } from '../../engine/gm/cap'
-import { hireCoach } from '../../engine/gm/offseason'
-import { TRAINING_SLOTS, breakoutChance, coachFactor, isTraining, startTraining, stopTraining } from '../../engine/gm/training'
+import { TRAINING_SLOTS, breakoutChance, coachFactor, isTraining } from '../../engine/gm/training'
 import { Face } from '../face/Face'
 import { CapBar } from '../components/CapBar'
 import { DataTable, type Column } from '../components/DataTable'
@@ -15,7 +14,7 @@ const STYLE: Record<string, string> = { pace: 'Fast pace', three: 'Three-point h
 
 export function FrontOffice() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const [mine, setMine] = useState(true)
   const team = league.teams[league.userTeamId]
   const coach = league.coaches[team.coachId]
@@ -87,7 +86,7 @@ export function FrontOffice() {
                 { key: 'dev', label: 'Dev', defaultDir: 'desc', mobile: 'key', value: (c) => c.dev, cell: (c) => <><span className="m-show muted">Dev </span><strong>{c.dev}</strong></> },
                 { key: 'career', label: 'Career', defaultDir: 'desc', value: (c) => c.wins, text: (c) => `${c.wins}–${c.losses}` },
                 { key: 'age', label: 'Age', defaultDir: 'asc', value: (c) => c.age },
-                { key: 'hire', label: '', defaultDir: 'asc', sortable: false, mobile: 'act', value: () => null, cell: (c) => <button className="btn" onClick={() => act((l) => { hireCoach(l, c.id); return `${c.firstName} ${c.lastName} is your new coach.` })}>Hire</button> },
+                { key: 'hire', label: '', defaultDir: 'asc', sortable: false, mobile: 'act', value: () => null, cell: (c) => <button className="btn" onClick={() => void move({ op: 'hireCoach', coachId: c.id }, { notice: () => `${c.firstName} ${c.lastName} is your new coach.` })}>Hire</button> },
               ] satisfies Column<Coach>[]}
             />
           </>
@@ -141,7 +140,7 @@ function bloomLabel(odds: number): [string, string] {
 
 function DevProgram() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const me = league.userTeamId
   const cf = coachFactor(league, me)
   const slots = league.training.filter((t) => league.players[t.playerId]?.teamId === me && !league.players[t.playerId].retired)
@@ -168,7 +167,7 @@ function DevProgram() {
               <li key={p.id}>
                 <Link className="link" to={`/player/${p.id}`}>🌱 {fullName(p)} <span className="muted">{p.pos} · {p.age}</span></Link>
                 <span><OvrPill value={ovrOf(p)} pot={p.pot} /> <span className="muted">since S{t.season}: {d > 0 ? `+${d}` : d}</span></span>
-                <button className="btn" onClick={() => act((l) => stopTraining(l, p.id))}>Remove</button>
+                <button className="btn" onClick={() => void move({ op: 'stopTraining', playerId: p.id })}>Remove</button>
               </li>
             )
           })}
@@ -186,7 +185,7 @@ function DevProgram() {
             { key: 'ovr', label: 'OVR', defaultDir: 'desc', mobile: 'key', value: (p) => ovrOf(p), cell: (p) => <OvrPill value={ovrOf(p)} pot={p.pot} /> },
             { key: 'draft', label: 'Draft', align: 'left', defaultDir: 'asc', value: (p) => (p.draft ? p.draft.pick + (p.draft.round - 1) * 100 : null), text: (p) => (p.draft ? `R${p.draft.round} #${p.draft.pick}` : p.ratingHistory[0]?.season > 1 ? 'Undrafted' : 'Original roster') },
             { key: 'bloom', label: 'Bloom odds / season', defaultDir: 'desc', mobile: 'key', value: (p) => odds(p.age, p), cell: (p) => { const [label, color] = bloomLabel(odds(p.age, p)); return <span style={{ color, fontWeight: 700 }}>{label}</span> } },
-            { key: 'invest', label: '', defaultDir: 'asc', sortable: false, mobile: 'act', value: () => null, cell: (p) => <button className="btn btn-primary" onClick={() => act((l) => startTraining(l, p.id))}>Invest</button> },
+            { key: 'invest', label: '', defaultDir: 'asc', sortable: false, mobile: 'act', value: () => null, cell: (p) => <button className="btn btn-primary" onClick={() => void move({ op: 'startTraining', playerId: p.id })}>Invest</button> },
           ] satisfies Column<Player>[]}
         />
       )}

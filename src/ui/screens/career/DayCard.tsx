@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { canRenameCareer, NAME_MAX, renameCareerPlayer } from '../../../engine/career/rename'
+import { canRenameCareer, NAME_MAX } from '../../../engine/career/rename'
 import { ovrOf } from '../../../engine/career/careerOvr'
 import { spOf } from '../../../engine/career/training'
 import { Face } from '../../face/Face'
@@ -18,7 +18,7 @@ export function DayCard() {
   const startWatch = useStore((s) => s.startWatch)
   const sim = useStore((s) => s.sim)
   const retire = useStore((s) => s.retire)
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const [edit, setEdit] = useState<{ first: string; last: string } | null>(null)
   const c = league.career
   if (!c || c.status !== 'active') return null
@@ -40,7 +40,7 @@ export function DayCard() {
             <form className="row cd-rename" style={{ gap: '0.35rem', flexWrap: 'wrap' }} onSubmit={(e) => {
               e.preventDefault()
               if (!confirm(`Change your name to ${edit.first.trim()} ${edit.last.trim()}? You only get one name change.`)) return
-              if (act((l) => renameCareerPlayer(l, edit.first, edit.last), { career: true })) setEdit(null)
+              void move({ op: 'careerRename', first: edit.first, last: edit.last }, { career: true }).then((r) => { if (r.ok) setEdit(null) })
             }}>
               <input aria-label="First name" autoFocus value={edit.first} maxLength={NAME_MAX.first} size={10} onChange={(e) => setEdit({ ...edit, first: e.target.value })} />
               <input aria-label="Last name" value={edit.last} maxLength={NAME_MAX.last} size={12} onChange={(e) => setEdit({ ...edit, last: e.target.value })} />

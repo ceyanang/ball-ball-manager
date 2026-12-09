@@ -6,7 +6,7 @@ import { useStore } from '../../store'
 export function CareerAlert() {
   const league = useStore((s) => s.league)
   const watching = useStore((s) => !!s.watch)
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const alert = league?.career?.alert
   if (!league?.career || !alert || watching) return null
   const p = league.players[league.career.playerId]
@@ -25,7 +25,7 @@ export function CareerAlert() {
           </div>
         )}
         {alert.lines.map((t, i) => <div key={i}>{t}</div>)}
-        <button className="btn btn-primary" onClick={() => act((l) => { if (l.career) l.career.alert = null }, { career: true })}>Got it</button>
+        <button className="btn btn-primary" onClick={() => void move({ op: 'careerAlertClear' }, { career: true })}>Got it</button>
       </div>
     </div>
   )

@@ -1,18 +1,14 @@
 import { create } from 'zustand'
 import { createLeague } from '../engine/league/create'
-import { acceptOffer } from '../engine/career/contracts'
-import { answerRetirement } from '../engine/career/retirement'
-import { rebirthInLeague } from '../engine/career/rebirth'
 import { createCareerLeague, type CareerBuildInput } from '../engine/career/create'
 import { isCareer } from '../engine/career/state'
 import { validateRotation } from '../engine/sim/rotation'
-import { GmError } from '../engine/gm/cap'
-import { Rng } from '../engine/rng'
 import type { EventFrequency, EventLogEntry } from '../engine/events/state'
-import { eventGame, playAllStarEvent, userSideIndex } from '../engine/allstar/allstar'
+import { eventGame, userSideIndex } from '../engine/allstar/allstar'
 import type { AllStarKind, Game, League, Rotation } from '../engine/types'
-import { deleteSave, flushSaves, listSaves, loadSave, onSaveWritten, parseImport, queueSave, rememberOpenedSave, savesPending, writeSave } from '../save/db'
-import { runCareerDay, runCareerOffseason, runCareerWatch, runMutation, runSim, runWatch, setWorkerSaveErrorHandler } from '../worker/client'
+import { deleteSave, flushSaves, listSaves, loadSave, onSaveWritten, parseImport, rememberOpenedSave, savesPending, writeSave } from '../save/db'
+import { flushWorkerSave, runCareerDay, runCareerOffseason, runCareerWatch, runMutation, runSim, runWatch, setWorkerSaveErrorHandler } from '../worker/client'
+import type { GmMutation, GmReply } from '../worker/gmOps'
 import type { Mutation } from '../worker/mutations'
 import type { MomentAnswer, MomentPlay, MomentPrompt } from '../engine/sim/moments'
 import type { PlayEvent } from '../engine/sim/playlog'
@@ -61,23 +57,26 @@ interface State {
   /** MyCareer: answer a retirement prompt, or retire early with `force`. */
   retire: (choice: 'accept' | 'refuse' | 'force') => void
   /** Karma rebirth into this same league (pre-draft offseason only); false if refused. */
-  rebirth: (build: Omit<CareerBuildInput, 'karmaOvr'>) => boolean
+  rebirth: (build: Omit<CareerBuildInput, 'karmaOvr'>) => Promise<boolean>
   /** MyCareer after retiring mid-season: sims the rest of the season (through trade-offer and All-Star stops) to the offseason. */
   simToOffseason: () => Promise<void>
   /** Plays the queued All-Star Weekend game (watching it live, or just simming it). Doesn't count for stats. */
-  playAllStar: (kind: AllStarKind, watch: boolean) => void
+  playAllStar: (kind: AllStarKind, watch: boolean) => Promise<void>
   endWatch: () => void
   toggleFavorite: (playerId: string) => Promise<void>
-  setRotation: (teamId: string, rot: Rotation) => void
+  /** Saves a rotation (the worker does); resolves to whether it went through (an invalid one is refused with the reason shown). */
+  setRotation: (teamId: string, rot: Rotation) => Promise<boolean>
   importFile: (file: File) => Promise<void>
   clearError: () => void
   clearNotice: () => void
   /**
-   * Runs a GM move on a copy of the league. A GmError becomes a friendly error; on success the move is saved and
-   * its message (if any) shown as a notice. Returns whether it went through. In MyCareer every GM move is refused
-   * unless the caller marks it `career: true` (favourites, pop-up events, reading the inbox).
+   * Runs a GM move: the worker does it on the league it keeps (this thread never copies the league, and the worker
+   * saves), and the answer comes back as a patch. Moves run one after another. A GmError becomes a friendly error;
+   * on success the notice (the engine's own wording, or `opts.notice` given what the move returned) is shown.
+   * Resolves to whether it went through and what the move returned. In MyCareer every GM move is refused unless the
+   * caller marks it `career: true` (favourites, pop-up events, reading the inbox).
    */
-  act: (fn: (l: League, rng: Rng) => string | void, opts?: { career?: boolean }) => boolean
+  move: <T = unknown>(op: GmMutation, opts?: MoveOpts<T>) => Promise<{ ok: boolean; data?: T }>
   /** True while the worker is doing a small move (answering a pop-up, starring a player) on the open league. */
   answering: boolean
   /** Answers the pending pop-up event with the chosen option; resolves to what happened (null if nothing was pending). The worker does it: this thread never copies the league. */
@@ -85,6 +84,12 @@ interface State {
   /** Skips a between-day pop-up (game-day ones must be answered). */
   skipEvent: () => Promise<void>
   setEventFrequency: (f: EventFrequency) => Promise<void>
+}
+
+export interface MoveOpts<T> {
+  career?: boolean
+  /** The notice for a move that went through, from what it returned (and the league before / after). Default: the engine's own wording. */
+  notice?: (data: T, before: League, after: League) => string | null | void
 }
 
 /** Keeps a tab from overwriting newer progress made in another tab/window on the same save. */
@@ -101,7 +106,12 @@ function installExternalSync(get: () => State, set: (p: Partial<State>) => void)
     } catch { /* keep what we have */ }
   })
   // Leaving mid-broadcast (the result is already saved, so a reload spoils it) or while a save is still being written: warn.
-  if (typeof window !== 'undefined') window.addEventListener('beforeunload', (e) => { if (get().watch || savesPending()) e.preventDefault() })
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', (e) => { flushWorkerSave(); if (get().watch || savesPending()) e.preventDefault() })
+    // The worker holds a save back while taps keep coming: ask for it when the page goes away.
+    window.addEventListener('pagehide', flushWorkerSave)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWorkerSave() })
+  }
 }
 
 const newId = () => 'save_' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36)
@@ -140,22 +150,27 @@ export const useStore = create<State>((set, get) => {
   }
 
   /**
-   * A small move done by the worker on the league it keeps (no copy of the league here, no write from this thread:
-   * the worker saves). Moves run one after another; one is skipped while a sim runs. Resolves to the move's result.
+   * A move done by the worker on the league it keeps (no copy of the league here, no write from this thread: the
+   * worker saves). Moves run one after another; one is skipped while a sim runs. Resolves to the move's result
+   * (null if it didn't run or crashed), or `gmError` when the engine refused it (the league is then unchanged).
    */
   let moves: Promise<unknown> = Promise.resolve()
   let moving = 0
-  function mutate(mutation: Mutation): Promise<unknown> {
+  /** GM moves waiting or running (by content): a double tap on the same button must not do the move twice. */
+  const queued = new Set<string>()
+  type Moved = { result: unknown; gmError?: string; before: League; after: League }
+  function mutate(mutation: Mutation): Promise<Moved | null> {
     // Flagged at once (not when it starts), so a sim asked for right after can't overtake it.
     moving++
     set({ answering: true })
-    const run = async (): Promise<unknown> => {
+    const run = async (): Promise<Moved | null> => {
       const { league, busy, saveId } = get()
       if (!league || busy) return null
       try {
         const res = await runMutation(league, mutation, saveId ?? undefined)
+        if (res.gmError !== undefined) return { result: null, gmError: res.gmError, before: league, after: league }
         if (get().saveId === saveId && get().league === league) set({ league: res.league, error: null })
-        return res.result
+        return { result: res.result, before: league, after: res.league }
       } catch (e) {
         set({ error: `That didn’t go through: ${(e as Error).message}` })
         return null
@@ -258,14 +273,11 @@ export const useStore = create<State>((set, get) => {
   },
 
   chooseOffer(index) {
-    get().act((l) => {
-      const offer = l.career?.offers?.[index]
-      if (offer) acceptOffer(l, offer)
-    }, { career: true })
+    void get().move({ op: 'careerChooseOffer', index }, { career: true })
   },
 
   retire(choice) {
-    get().act((l) => { answerRetirement(l, choice) }, { career: true })
+    void get().move({ op: 'careerRetire', choice }, { career: true })
   },
 
   async simToOffseason() {
@@ -278,8 +290,8 @@ export const useStore = create<State>((set, get) => {
     set({ notice: null })
   },
 
-  rebirth(build) {
-    return get().act((l) => { rebirthInLeague(l, build) }, { career: true })
+  async rebirth(build) {
+    return (await get().move({ op: 'careerRebirth', build }, { career: true })).ok
   },
 
   async startWatch() {
@@ -312,20 +324,19 @@ export const useStore = create<State>((set, get) => {
     }
   },
 
-  playAllStar(kind, watchIt) {
-    const { league, saveId, busy, answering } = get()
+  async playAllStar(kind, watchIt) {
+    const { league, busy, answering } = get()
     if (!league || busy || answering) return
-    const next = structuredClone(league)
-    const ev = next.allStars.find((e) => e.season === next.season && e.kind === kind && !e.result)
+    const r = await get().move<{ log: PlayEvent[] } | null>({ op: 'playAllStar', kind, watch: watchIt }, { notice: () => null })
+    const next = get().league
+    if (!r.ok || !r.data || !next) return
+    const ev = next.allStars.find((e) => e.season === next.season && e.kind === kind && e.result)
     if (!ev) return
-    const log: PlayEvent[] = []
-    playAllStarEvent(next, ev, watchIt ? log : undefined)
     const [a, b] = ev.teams
     const before: League = { ...league, teams: { ...league.teams, [a.id]: a, [b.id]: b }, userTeamId: ev.teams[userSideIndex(league, ev)].id }
     const game = eventGame(ev)
     const meta = kind === 'allstar' ? 'All-Star Game · East vs West' : 'Rising Stars · Rookies vs Sophomores'
-    set({ league: next, error: null, notice: null, watch: watchIt ? { gameId: game.id, log, before, game, meta, doneTo: '/all-star' } : null })
-    if (saveId) void queueSave(saveId, next).catch((e) => set({ error: `Couldn’t save: ${(e as Error).message}` }))
+    set({ error: null, notice: null, watch: watchIt ? { gameId: game.id, log: r.data.log, before, game, meta, doneTo: '/all-star' } : null })
   },
 
   endWatch: () => set({ watch: null }),
@@ -334,22 +345,20 @@ export const useStore = create<State>((set, get) => {
     await mutate({ op: 'toggleFavorite', playerId })
   },
 
-  setRotation(teamId, rot) {
-    const { league, saveId, busy, answering } = get()
-    if (!league || busy || answering) return
+  async setRotation(teamId, rot) {
+    const { league, busy, answering } = get()
+    if (!league || busy || answering) return false
     if (isCareer(league)) {
       set({ error: 'The coach sets the rotation in MyCareer.' })
-      return
+      return false
     }
     const roster = Object.values(league.players).filter((p) => p.teamId === teamId).map((p) => p.id)
     const problems = validateRotation(rot, roster)
     if (problems.length) {
       set({ error: problems.join(' ') })
-      return
+      return false
     }
-    const next: League = { ...league, teams: { ...league.teams, [teamId]: { ...league.teams[teamId], rotation: rot } } }
-    set({ league: next, error: null })
-    if (saveId) void queueSave(saveId, next).catch(() => { /* the next save retries the whole league */ })
+    return (await get().move({ op: 'setRotation', teamId, rotation: rot }, { notice: () => null })).ok
   },
 
   async importFile(file) {
@@ -367,31 +376,34 @@ export const useStore = create<State>((set, get) => {
   clearError: () => set({ error: null }),
   clearNotice: () => set({ notice: null }),
 
-  act(fn, opts) {
-    const { league, saveId, busy, answering } = get()
-    if (!league || busy || answering) return false
+  async move(op, opts) {
+    const { league, busy } = get()
+    if (!league || busy) return { ok: false }
     if (isCareer(league) && !opts?.career) {
       set({ error: 'That’s a GM move — in MyCareer you only follow your own player.', notice: null })
-      return false
+      return { ok: false }
     }
-    const next = structuredClone(league)
-    let msg: string | void
+    const key = JSON.stringify(op)
+    if (queued.has(key)) return { ok: false }
+    queued.add(key)
     try {
-      msg = fn(next, new Rng(next.rng))
-    } catch (e) {
-      if (e instanceof GmError) {
-        set({ error: e.message, notice: null })
-        return false
+      const r = await mutate(op)
+      if (!r) return { ok: false }
+      if (r.gmError !== undefined) {
+        set({ error: r.gmError, notice: null })
+        return { ok: false }
       }
-      throw e
+      const reply = (r.result ?? {}) as GmReply
+      const msg = opts?.notice ? opts.notice(reply.data as never, r.before, r.after) : reply.notice
+      set({ notice: msg || null })
+      return { ok: true, data: reply.data as never }
+    } finally {
+      queued.delete(key)
     }
-    set({ league: next, error: null, notice: msg || null })
-    if (saveId) void queueSave(saveId, next).catch((e) => set({ error: `Couldn’t save: ${(e as Error).message}` }))
-    return true
   },
 
   async answerEvent(choice) {
-    return (await mutate({ op: 'answerEvent', choice })) as EventLogEntry | null
+    return ((await mutate({ op: 'answerEvent', choice }))?.result ?? null) as EventLogEntry | null
   },
 
   async skipEvent() {

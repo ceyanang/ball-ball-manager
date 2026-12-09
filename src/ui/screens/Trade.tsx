@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { capSeason, committed, payroll, tradesOpen } from '../../engine/gm/cap'
 import { rosterSynergy } from '../../engine/gm/synergy'
-import { proposeTrade, suggestPackage, tradeableAssets, tradeProblem, type Asset, type Trade as TradeT } from '../../engine/gm/trade'
+import { suggestPackage, tradeableAssets, tradeProblem, type Asset, type Trade as TradeT, type Verdict } from '../../engine/gm/trade'
 import { projectedSlot, standingsOf, teamMode } from '../../engine/gm/value'
 import { archetypeFor } from '../../engine/player/archetype'
 import type { League } from '../../engine/types'
@@ -87,7 +87,7 @@ export function AssetList({ league, teamId, assets, picked, toggle, pos, q }: {
 
 export function Trade() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const [params] = useSearchParams()
   const me = league.userTeamId
   const others = Object.values(league.teams).filter((t) => t.id !== me).sort((a, b) => a.city.localeCompare(b.city))
@@ -163,13 +163,9 @@ export function Trade() {
     setHint(null)
   }
   const propose = () => {
-    let accepted = false
-    act((l) => {
-      const v = proposeTrade(l, trade)
-      accepted = v.ok
-      return v.ok ? `✅ Trade accepted! ${trade.bGives.map((a) => tradeLabel(league, a)).join(', ') || 'Nothing'} heading your way.` : rejectionText(league.teams[partner].name, v)
-    })
-    if (accepted) { setGive(new Set()); setGet(new Set()) }
+    void move<Verdict>({ op: 'trade', trade }, {
+      notice: (v) => (v.ok ? `✅ Trade accepted! ${trade.bGives.map((a) => tradeLabel(league, a)).join(', ') || 'Nothing'} heading your way.` : rejectionText(league.teams[partner].name, v)),
+    }).then((r) => { if (r.data?.ok) { setGive(new Set()); setGet(new Set()) } })
   }
 
   return (

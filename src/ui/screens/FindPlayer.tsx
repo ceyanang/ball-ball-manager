@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { neediestPosition } from '../../engine/gm/needs'
-import { findTargets, proposeTrade, tradeableAssets, type Asset, type TargetDeal } from '../../engine/gm/trade'
+import { findTargets, tradeableAssets, type Asset, type TargetDeal, type Verdict } from '../../engine/gm/trade'
 import { teamMode } from '../../engine/gm/value'
 import type { Position } from '../../engine/types'
 import { OfferAssets } from '../components/OfferAssets'
@@ -17,7 +17,7 @@ const num = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? undefin
 
 export function FindPlayer() {
   const league = useStore((s) => s.league)!
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const me = league.userTeamId
   const [pos, setPos] = useState<Position>(() => neediestPosition(league, me))
   const [minOvr, setMinOvr] = useState('60')
@@ -48,9 +48,8 @@ export function FindPlayer() {
     }, 20)
   }
   const accept = (d: TargetDeal) => {
-    act((l) => {
-      const v = proposeTrade(l, { a: me, b: d.teamId, aGives: d.gives, bGives: [d.target] })
-      return v.ok ? `✅ Trade done! ${tradeLabel(league, d.target)} is yours.` : rejectionText(league.teams[d.teamId].name, v)
+    void move<Verdict>({ op: 'trade', trade: { a: me, b: d.teamId, aGives: d.gives, bGives: [d.target] } }, {
+      notice: (v) => (v.ok ? `✅ Trade done! ${tradeLabel(league, d.target)} is yours.` : rejectionText(league.teams[d.teamId].name, v)),
     })
     setAvail(new Set())
   }

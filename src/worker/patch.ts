@@ -1,4 +1,5 @@
 import type { BadgeTally } from '../engine/badges/tally'
+import { carryStatIndex } from '../engine/stats/stats'
 import type { Game, League, Player, StatLine } from '../engine/types'
 
 /**
@@ -32,7 +33,10 @@ const HEAVY = ['games', 'statLines', 'badgeTally'] as const
 export function applyPatch(base: League, p: LeaguePatch): League {
   const next: League = { ...base, ...p.set }
   if (p.players) next.players = { ...base.players, ...p.players }
-  if (p.statLines) next.statLines = { ...base.statLines, ...p.statLines }
+  if (p.statLines) {
+    next.statLines = { ...base.statLines, ...p.statLines }
+    carryStatIndex(base.statLines, next.statLines, Object.keys(p.statLines))
+  }
   if (p.badgeTally) next.badgeTally = { ...base.badgeTally, ...p.badgeTally }
   if (p.tails) for (const k of TAILS) { const t = p.tails[k]; if (t) (next as unknown as Record<string, unknown[]>)[k] = [...(base[k] as unknown[]).slice(0, t.from), ...t.items] }
   if (p.games) {
@@ -43,15 +47,19 @@ export function applyPatch(base: League, p: LeaguePatch): League {
   return next
 }
 
-/** What a day of play can change, in a form cheap to compare: a game's identity and result, a line's games and minutes. */
+/**
+ * What a day of play can change, in a form cheap to compare. Games, stat lines and badge tallies are compared by a
+ * small signature (a game's identity and result, a line's games and minutes); every other key, each player and the
+ * append-only logs by `snapshotOp`, so a day sends only the players and keys it really changed (and the app's
+ * memoised views of the untouched ones keep their identity).
+ */
 export interface SimSnapshot {
   phase: League['phase']
   games: Game[]
   results: (Game['result'])[]
   statLines: Map<string, number>
   badgeTally: Map<string, number>
-  /** Length and last item of each append-only log. */
-  tails: Record<TailKey, { len: number; last: unknown }>
+  light: OpSnapshot
 }
 
 const statSig = (s: StatLine) => s.gp * 1e7 + s.min
@@ -62,8 +70,7 @@ export function snapshotSim(l: League): SimSnapshot {
   for (const k in l.statLines) statLines.set(k, statSig(l.statLines[k]))
   const badgeTally = new Map<string, number>()
   for (const k in l.badgeTally) badgeTally.set(k, tallySig(l.badgeTally[k]))
-  const tails = Object.fromEntries(TAILS.map((k) => [k, { len: l[k].length, last: l[k][l[k].length - 1] }])) as SimSnapshot['tails']
-  return { phase: l.phase, games: l.games.slice(), results: l.games.map((g) => g.result), statLines, badgeTally, tails }
+  return { phase: l.phase, games: l.games.slice(), results: l.games.map((g) => g.result), statLines, badgeTally, light: snapshotOp(l) }
 }
 
 /**
@@ -92,16 +99,9 @@ export function diffSim(before: SimSnapshot, l: League): LeaguePatch | null {
     if (before.badgeTally.get(k) !== tallySig(t)) badgeTally[k] = t
   }
   if (seen < before.statLines.size || seenT < before.badgeTally.size) return null
-  const set: Partial<League> = {}
-  const tails: NonNullable<LeaguePatch['tails']> = {}
-  const logs = new Set<string>(TAILS)
-  for (const k of TAILS) {
-    const arr = l[k] as unknown[], b = before.tails[k]
-    if (arr.length >= b.len && (b.len === 0 || arr[b.len - 1] === b.last)) { if (arr.length > b.len) tails[k] = { from: b.len, items: arr.slice(b.len) } }
-    else (set as Record<string, unknown>)[k] = arr
-  }
-  for (const k of Object.keys(l) as (keyof League)[]) if (!(HEAVY as readonly string[]).includes(k) && !logs.has(k)) (set as Record<string, unknown>)[k] = l[k]
-  return { set, games: { length: l.games.length, changed }, statLines, badgeTally, tails }
+  const light = diffOp(before.light, l, false)
+  if (!light) return null
+  return { ...light, games: { length: l.games.length, changed }, statLines, badgeTally }
 }
 
 /**
@@ -132,4 +132,85 @@ export function diffMove(before: MoveSnapshot, l: League): LeaguePatch {
   const patch: LeaguePatch = { set: set as Partial<League> }
   if (Object.keys(players).length) patch.players = players
   return patch
+}
+
+/**
+ * GM moves (a trade, a signing, a draft pick, a rotation edit...) can touch almost any small key and a few players, but
+ * never a game, a stat line or a badge tally: those three stay out of the comparison (their sizes are checked, so a move
+ * that adds or drops entries makes `diffOp` give up and the league travels whole). Everything else is compared as
+ * JSON, so any move can be described without it listing what it touches, and `rollbackOp` can undo a refused one.
+ */
+export interface OpSnapshot {
+  keys: Map<string, string>
+  /** Length of each append-only log. */
+  lens: Map<string, number>
+  players: Map<string, string>
+  heavy: [number, number, number]
+}
+
+const heavySizes = (l: League): [number, number, number] => [l.games.length, Object.keys(l.statLines).length, Object.keys(l.badgeTally).length]
+const compared = (k: string) => k !== 'players' && !(HEAVY as readonly string[]).includes(k)
+const jsonOf = (v: unknown): string => JSON.stringify(v) ?? ''
+
+export function snapshotOp(l: League): OpSnapshot {
+  const keys = new Map<string, string>()
+  const lens = new Map<string, number>()
+  for (const k of Object.keys(l)) {
+    if (!compared(k)) continue
+    const v = (l as unknown as Record<string, unknown>)[k]
+    keys.set(k, jsonOf(v))
+    if ((TAILS as readonly string[]).includes(k)) lens.set(k, (v as unknown[]).length)
+  }
+  const players = new Map<string, string>()
+  for (const id in l.players) players.set(id, JSON.stringify(l.players[id]))
+  return { keys, lens, players, heavy: heavySizes(l) }
+}
+
+/** The patch from the league `before` was taken from to `l`, or null when it can't say (players or heavy entries came or went). */
+export function diffOp(before: OpSnapshot, l: League, checkHeavy = true): LeaguePatch | null {
+  if (checkHeavy && heavySizes(l).some((n, i) => n !== before.heavy[i])) return null
+  const set: Record<string, unknown> = {}
+  const tails: NonNullable<LeaguePatch['tails']> = {}
+  const seen = new Set<string>()
+  for (const k of Object.keys(l)) {
+    if (!compared(k)) continue
+    seen.add(k)
+    const v = (l as unknown as Record<string, unknown>)[k]
+    const s = jsonOf(v)
+    const old = before.keys.get(k)
+    if (old === s) continue
+    const len = before.lens.get(k)
+    if (len !== undefined && old !== undefined) {
+      const arr = v as unknown[]
+      // Grew at the end only: the old text minus its closing bracket still starts the new one.
+      const prefix = len === 0 ? '[' : old.slice(0, -1) + ','
+      if (arr.length > len && s.startsWith(prefix)) { tails[k as TailKey] = { from: len, items: arr.slice(len) }; continue }
+    }
+    set[k] = v
+  }
+  for (const k of before.keys.keys()) if (!seen.has(k)) set[k] = undefined
+  const players: Record<string, Player> = {}
+  let count = 0
+  for (const id in l.players) {
+    count++
+    if (before.players.get(id) !== JSON.stringify(l.players[id])) players[id] = l.players[id]
+  }
+  if (count < before.players.size) return null
+  const patch: LeaguePatch = { set: set as Partial<League> }
+  if (Object.keys(players).length) patch.players = players
+  if (Object.keys(tails).length) patch.tails = tails
+  return patch
+}
+
+/** Puts `l` back as `before` found it (everything `diffOp` looks at); used when a move is refused half way. */
+export function rollbackOp(before: OpSnapshot, l: League): void {
+  const rec = l as unknown as Record<string, unknown>
+  for (const k of Object.keys(rec)) if (compared(k) && !before.keys.has(k)) delete rec[k]
+  for (const [k, old] of before.keys) {
+    if (jsonOf(rec[k]) === old) continue
+    if (old === '') delete rec[k]
+    else rec[k] = JSON.parse(old)
+  }
+  for (const id of Object.keys(l.players)) if (!before.players.has(id)) delete l.players[id]
+  for (const [id, old] of before.players) if (JSON.stringify(l.players[id]) !== old) l.players[id] = JSON.parse(old)
 }

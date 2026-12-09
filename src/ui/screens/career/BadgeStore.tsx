@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { badgeBudget, badgeCount, MAX_BADGES, pointsUsed } from '../../../engine/badges/budget'
-import { BADGE_IDS, BADGES, GROUP_NAME, TIER_NAME, type BadgeGroup } from '../../../engine/badges/catalog'
+import { BADGE_IDS, BADGES, GROUP_NAME, TIER_NAME, type BadgeGroup, type BadgeId, type BadgeTier } from '../../../engine/badges/catalog'
 import { badgesOf } from '../../../engine/badges/seed'
-import { badgeLabel, badgeOffer, badgeTierPrice, buyBadge } from '../../../engine/career/badgeStore'
+import { badgeLabel, badgeOffer, badgeTierPrice } from '../../../engine/career/badgeStore'
 import { ovrOf } from '../../../engine/career/careerOvr'
 import { BadgeChip } from '../../components/BadgeChip'
 import { useStore } from '../../store'
@@ -13,7 +13,7 @@ const GROUPS = Object.keys(GROUP_NAME) as BadgeGroup[]
 export function BadgeStore() {
   const league = useStore((s) => s.league)!
   const busy = useStore((s) => s.busy)
-  const act = useStore((s) => s.act)
+  const move = useStore((s) => s.move)
   const [last, setLast] = useState<string | null>(null)
   const c = league.career!
   const p = league.players[c.playerId]
@@ -22,12 +22,9 @@ export function BadgeStore() {
   const used = pointsUsed(b)
 
   const buy = (id: (typeof BADGE_IDS)[number]) => {
-    let msg = ''
-    const ok = act((l) => {
-      const r = buyBadge(l, id)
-      msg = `${badgeLabel(r.id, r.tier)} for ${r.price} SP`
-    }, { career: true })
-    if (ok) setLast(msg)
+    void move<{ id: BadgeId; tier: BadgeTier; price: number }>({ op: 'careerBuyBadge', id }, { career: true, notice: () => null }).then((r) => {
+      if (r.ok && r.data) setLast(`${badgeLabel(r.data.id, r.data.tier)} for ${r.data.price} SP`)
+    })
   }
 
   return (

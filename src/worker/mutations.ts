@@ -1,20 +1,24 @@
 import { answerEvent, skipEvent } from '../engine/events/engine'
 import type { EventFrequency } from '../engine/events/state'
 import type { League } from '../engine/types'
+import type { GmMutation } from './gmOps'
 import { diffMove, snapshotMove, type LeaguePatch } from './patch'
 
 /**
  * Small moves the worker runs on the league it already keeps, so the app never copies the league to make them: the
  * answer comes back as a patch (a few players and small keys) and the app rebuilds the league from it.
  */
-export type Mutation =
+export type EventMutation =
   | { op: 'answerEvent'; choice: number }
   | { op: 'skipEvent' }
   | { op: 'setEventFrequency'; frequency: EventFrequency }
   | { op: 'toggleFavorite'; playerId: string }
 
+/** Pop-ups and favourites are `EventMutation`s; everything else the GM does is a `GmMutation` (`gmOps.ts`). */
+export type Mutation = EventMutation | GmMutation
+
 /** Applies `m` to `l` in place; `result` is what the move returns (the event outcome for an answer). */
-export function runMutation(l: League, m: Mutation): { patch: LeaguePatch; result: unknown } {
+export function runMutation(l: League, m: EventMutation): { patch: LeaguePatch; result: unknown } {
   const before = snapshotMove(l)
   let result: unknown = null
   switch (m.op) {
