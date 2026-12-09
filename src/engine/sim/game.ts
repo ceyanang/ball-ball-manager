@@ -180,8 +180,10 @@ export const SHOT = {
   midComfort: { zero: 42, full: 68, floor: 0.2, exp: 1.2 },
   threeLean: { gap: 8, per: 0.022, min: 0.35 },
   midLean: { gap: 12, per: 0.012, min: 0.55 },
+  /** Lean away from threes when his mid-range is clearly the better jumper (DeRozan / KD live in the mid-range). */
+  midOverThree: { gap: 4, per: 0.035, min: 0.3 },
   threePos: { PG: 1, SG: 1, SF: 0.94, PF: 0.8, C: 0.62 } as Record<string, number>,
-  posShooter: { zero: 70, full: 84, floor: 0, exp: 1 },
+  posShooter: { zero: 70, full: 90, floor: 0, exp: 1 },
   /** Q4 last stint: three-volume boost per point behind (from `from` points, capped), cut per point ahead. */
   chase: { from: 4, per: 0.04, cap: 0.45, protect: 0.015, protectCap: 0.2 },
   /** League-wide three volume (keeps the overall 3PA rate where it was before selection got pickier). */
@@ -344,6 +346,7 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
     * shotComfort(r.midRangeShot, SHOT.midComfort) * insideOut(rimThreat, postThreat, r.midRangeShot, SHOT.midLean)
   const wThree = Math.max(1, r.threePointShot - 32) * K.threeVol * Math.max(0.5, 1 + (r.threePointShot >= 74 ? iqTilt * 0.6 : -iqTilt))
     * shotComfort(r.threePointShot, SHOT.threeComfort) * insideOut(rimThreat, postThreat, r.threePointShot, SHOT.threeLean)
+    * insideOut(r.midRangeShot, 0, r.threePointShot, SHOT.midOverThree)
     * (SHOT.threePos[p.pos] + (1 - SHOT.threePos[p.pos]) * shotComfort(r.threePointShot, SHOT.posShooter)) * SHOT.vol
   const zm = t.zoneMult
 

@@ -167,6 +167,7 @@ function pickBaseRole(p: Player, pillars: PillarScores, top: PillarKey, ovr: num
       p.pos === 'SG' &&
       pillars.perimeterDefense >= Math.max(pillars.shooting, pillars.finishing, pillars.playmaking) - 1 &&
       pillars.shooting >= 76 &&
+      r.threePointShot >= 74 &&
       pillars.playmaking < 78
     ) {
       return '3&D Wing'
@@ -190,7 +191,8 @@ function pickBaseRole(p: Player, pillars: PillarScores, top: PillarKey, ovr: num
       return pillars.finishing > pillars.shooting + 6 && pillars.shooting < 76 ? 'Slashing Playmaker' : 'Point Forward'
     }
     if (wingRole === 'threeAndD') {
-      return pillars.shooting >= 75 || r.threePointShot >= 78 ? '3&D Wing' : 'Wing Stopper'
+      // The "3" in 3&D is a real three: a mid-range shooter with a weak three is a stopper.
+      return (pillars.shooting >= 75 && r.threePointShot >= 76) || r.threePointShot >= 78 ? '3&D Wing' : 'Wing Stopper'
     }
     if (wingRole === 'slashingWing') {
       return pillars.playmaking >= 76 && r.passVision >= 74 ? 'Slashing Playmaker' : 'Slasher'
@@ -428,7 +430,7 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     blockMult: 1.06,
   },
   'Stretch Four': {
-    zoneMult: [0.94, 0.94, 0.92, 0.96, 0.9, 1.06, 1.38],
+    zoneMult: [0.94, 0.94, 0.92, 0.96, 0.9, 1.06, 1.22],
     usageMult: 1.0,
     handlerMult: 0.92,
     passerMult: 1.0,
@@ -439,7 +441,7 @@ const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
     blockMult: 1.02,
   },
   'Stretch Five': {
-    zoneMult: [0.9, 0.88, 0.94, 0.98, 0.92, 1.04, 1.42],
+    zoneMult: [0.9, 0.88, 0.94, 0.98, 0.92, 1.04, 1.2],
     usageMult: 1.0,
     handlerMult: 0.9,
     passerMult: 1.02,

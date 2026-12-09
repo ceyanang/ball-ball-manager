@@ -62,8 +62,8 @@ describe('scoring badges show in the box score', () => {
     const ppg = (badges: Player['badges']) => {
       l.players[id] = { ...structuredClone(base), badges }
       let pts = 0
-      for (let s = 1; s <= 250; s++) pts += simGame(home, away, l.players, l.coaches, Rng.fromSeed(5000 + s)).box.find((q) => q.playerId === id)!.pts
-      return pts / 250
+      for (let s = 1; s <= 600; s++) pts += simGame(home, away, l.players, l.coaches, Rng.fromSeed(5000 + s)).box.find((q) => q.playerId === id)!.pts
+      return pts / 600 // 600 games: at 250 the gap (~3.5) could read under 2.5 by chance
     }
     const none = ppg({ held: {} })
     const gold = ppg({ held: { deadeye: 3, catchShoot: 3, agent3: 3, midMaestro: 3, spaceCreator: 3, greenMachine: 3, clutchShooter: 3, blinders: 3 } })
