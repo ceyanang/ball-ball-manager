@@ -1,3 +1,4 @@
+import { rostersChanged } from '../career/careerOvr'
 import { renumberIfRetired } from '../stories/jerseys'
 import { MIN_SALARY, ROSTER_MAX } from '../constants'
 import { PILLAR_KEYS, PILLAR_LABELS, computePillars, generatePlayerArchetype, type PillarKey } from '../player/archetype'
@@ -286,6 +287,7 @@ export function signRights(l: League, playerId: string): void {
   if (problem) throw new GmError(problem)
   const p = l.players[playerId]
   p.teamId = teamId
+  rostersChanged()
   renumberIfRetired(l, p)
   p.contract = { salary, expires: l.season + rookieYears(slot) }
   delete l.draftRights[playerId]

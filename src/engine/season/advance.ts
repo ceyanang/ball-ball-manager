@@ -275,8 +275,12 @@ export function offseasonStep(league: League, cmd: { type: 'offseason' } | { typ
   const newsFrom = next.news.length, txFrom = next.transactions.length
   // Free-agency days post their own stories day by day.
   const faStep = cmd.type === 'faDays' || next.offseason?.step === 'freeAgency'
-  if (cmd.type === 'offseason') advanceOffseason(next, rng)
-  else simFreeAgency(next, rng, cmd.days)
-  if (!faStep) afterOffseason(next, newsFrom, txFrom, false)
+  // Ratings are fixed after the Finals' progression (MyCareer excepted), so one scope covers the step and its stories.
+  const scoped = <T>(fn: () => T): T => (next.career ? fn() : withOvrMemo(fn))
+  scoped(() => {
+    if (cmd.type === 'offseason') advanceOffseason(next, rng)
+    else simFreeAgency(next, rng, cmd.days)
+    if (!faStep) afterOffseason(next, newsFrom, txFrom, false)
+  })
   return next
 }

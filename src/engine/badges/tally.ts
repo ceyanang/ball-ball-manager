@@ -77,16 +77,65 @@ export function emptyTally(season: number, playoffs: boolean, playerId: string):
 const gameScoreOf = (b: BoxLine) =>
   b.pts + 0.4 * b.fgm - 0.7 * b.fga - 0.4 * (b.fta - b.ftm) + 0.7 * b.oreb + 0.3 * b.dreb + b.stl + 0.7 * b.ast + 0.7 * b.blk - 0.4 * b.pf - b.tov
 
-/** The flat numeric fields of a game tally (everything but `zone`), and each zone's fields: summed key by key. */
+/**
+ * Sums one game's tally into a season tally, field by field (written out so every access is a plain property: this runs for
+ * every player of every game). `FLAT_KEYS`/`ZONE_KEYS` list the same fields; a test-free guard below keeps them in step.
+ */
 const FLAT_KEYS = Object.keys(emptyGameTally()).filter((k) => k !== 'zone') as Exclude<keyof GameTally, 'zone' | 'compact'>[]
 const ZONE_KEYS = Object.keys(emptyZone()) as (keyof ZoneTally)[]
+if (FLAT_KEYS.length !== 32 || ZONE_KEYS.length !== 8) throw new Error('tally.ts: addInto is out of step with the tally fields')
+
+const addZone = (a: ZoneTally, b: ZoneTally) => {
+  a.fga = (a.fga ?? 0) + b.fga
+  a.fgm = (a.fgm ?? 0) + b.fgm
+  a.astA = (a.astA ?? 0) + b.astA
+  a.astM = (a.astM ?? 0) + b.astM
+  a.tightA = (a.tightA ?? 0) + b.tightA
+  a.tightM = (a.tightM ?? 0) + b.tightM
+  a.dfga = (a.dfga ?? 0) + b.dfga
+  a.dfgm = (a.dfgm ?? 0) + b.dfgm
+}
 
 const addInto = (t: BadgeTally, g: GameTally) => {
-  for (const k of FLAT_KEYS) t[k] = (t[k] ?? 0) + g[k]
-  for (const z of TALLY_ZONES) {
-    const a = (t.zone[z] ??= emptyZone()), b = g.zone[z]
-    for (const k of ZONE_KEYS) a[k] = (a[k] ?? 0) + b[k]
-  }
+  t.min = (t.min ?? 0) + g.min
+  t.clutchA = (t.clutchA ?? 0) + g.clutchA
+  t.clutchM = (t.clutchM ?? 0) + g.clutchM
+  t.andOnes = (t.andOnes ?? 0) + g.andOnes
+  t.drives = (t.drives ?? 0) + g.drives
+  t.stripped = (t.stripped ?? 0) + g.stripped
+  t.tallA = (t.tallA ?? 0) + g.tallA
+  t.tallM = (t.tallM ?? 0) + g.tallM
+  t.helpA = (t.helpA ?? 0) + g.helpA
+  t.helpM = (t.helpM ?? 0) + g.helpM
+  t.lateA = (t.lateA ?? 0) + g.lateA
+  t.lateM = (t.lateM ?? 0) + g.lateM
+  t.touches = (t.touches ?? 0) + g.touches
+  t.tovH = (t.tovH ?? 0) + g.tovH
+  t.picked = (t.picked ?? 0) + g.picked
+  t.lateTouches = (t.lateTouches ?? 0) + g.lateTouches
+  t.lateTov = (t.lateTov ?? 0) + g.lateTov
+  t.insideAst = (t.insideAst ?? 0) + g.insideAst
+  t.outlets = (t.outlets ?? 0) + g.outlets
+  t.outletPts = (t.outletPts ?? 0) + g.outletPts
+  t.onBallT = (t.onBallT ?? 0) + g.onBallT
+  t.onBallStl = (t.onBallStl ?? 0) + g.onBallStl
+  t.helpDA = (t.helpDA ?? 0) + g.helpDA
+  t.helpDM = (t.helpDM ?? 0) + g.helpDM
+  t.lateDA = (t.lateDA ?? 0) + g.lateDA
+  t.lateDM = (t.lateDM ?? 0) + g.lateDM
+  t.onPoss = (t.onPoss ?? 0) + g.onPoss
+  t.onPts = (t.onPts ?? 0) + g.onPts
+  t.onRimA = (t.onRimA ?? 0) + g.onRimA
+  t.onRimM = (t.onRimM ?? 0) + g.onRimM
+  t.onDrebCh = (t.onDrebCh ?? 0) + g.onDrebCh
+  t.onDreb = (t.onDreb ?? 0) + g.onDreb
+  addZone((t.zone.layup ??= emptyZone()), g.zone.layup)
+  addZone((t.zone.driveDunk ??= emptyZone()), g.zone.driveDunk)
+  addZone((t.zone.standDunk ??= emptyZone()), g.zone.standDunk)
+  addZone((t.zone.close ??= emptyZone()), g.zone.close)
+  addZone((t.zone.post ??= emptyZone()), g.zone.post)
+  addZone((t.zone.mid ??= emptyZone()), g.zone.mid)
+  addZone((t.zone.three ??= emptyZone()), g.zone.three)
 }
 
 /**

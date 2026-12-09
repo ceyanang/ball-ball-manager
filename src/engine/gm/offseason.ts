@@ -13,6 +13,7 @@ import { aiTrades } from './trade'
 import { aiDevIds, breakoutBump, breakoutChance, coachFactor, isTraining, pruneTraining } from './training'
 import { strengthOrder } from './value'
 import { ageCareerPlayer } from '../career/growth'
+import { rostersChanged, withOvrMemo } from '../career/careerOvr'
 import { applyRivalBumps } from '../rivals/showing'
 import { afterOffseason, onBadgeEarned, onBreakout, onNewSeason, onOffseasonStart, onRetired } from '../stories/hooks'
 import { judgeOffseason } from '../badges/judge'
@@ -202,6 +203,7 @@ export function startOffseason(l: League, rng: Rng): void {
     p.teamId = null
     p.contract = null
     p.injury = null
+    rostersChanged()
     if (teamId) refreshRotation(l, teamId)
   }
   onRetired(l, report.retired.map((r) => r.playerId))
@@ -216,6 +218,13 @@ export function startOffseason(l: League, rng: Rng): void {
 
 /** Moves the offseason forward one step. Each step finishes its own business first. */
 export function advanceOffseason(l: League, rng: Rng): void {
+  // After the Finals' progression nobody's ratings move until next summer (MyCareer trains and ages him in between, so it skips this):
+  // OVRs, archetypes and the per-team roster index can be remembered for the whole step.
+  if (l.career) advanceOffseasonStep(l, rng)
+  else withOvrMemo(() => advanceOffseasonStep(l, rng))
+}
+
+function advanceOffseasonStep(l: League, rng: Rng): void {
   const os = l.offseason
   if (l.phase !== 'offseason' || !os) throw new GmError('The offseason has not started.')
   switch (os.step) {
@@ -252,6 +261,11 @@ export function advanceOffseason(l: League, rng: Rng): void {
 
 /** Plays out `days` free-agency days (stopping at the end of the period). */
 export function simFreeAgency(l: League, rng: Rng, days: number): void {
+  if (l.career) simFreeAgencyDays(l, rng, days)
+  else withOvrMemo(() => simFreeAgencyDays(l, rng, days))
+}
+
+function simFreeAgencyDays(l: League, rng: Rng, days: number): void {
   const os = l.offseason
   if (!os || os.step !== 'freeAgency') throw new GmError('Free agency is not open.')
   for (let i = 0; i < days && os.step === 'freeAgency'; i++) {
@@ -298,6 +312,7 @@ export function startNewSeason(l: League, rng: Rng): void {
       p.retired = true
       quit.push(p.id)
     }
+    rostersChanged()
   })
   onRetired(l, quit)
   l.season++

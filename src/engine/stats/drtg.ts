@@ -16,13 +16,15 @@ import type { BoxLine, GameResult } from '../types'
  */
 export interface DefParts { stops: number; dPoss: number; dOppPts: number; dScPoss: number }
 
-const TOT_KEYS = ['min', 'pts', 'fgm', 'fga', 'ftm', 'fta', 'oreb', 'dreb', 'tov', 'stl', 'blk', 'pf'] as const
-type Tot = Record<(typeof TOT_KEYS)[number], number>
+type Tot = Record<'min' | 'pts' | 'fgm' | 'fga' | 'ftm' | 'fta' | 'oreb' | 'dreb' | 'tov' | 'stl' | 'blk' | 'pf', number>
 
 function totals(lines: BoxLine[]): Tot {
-  const t = Object.fromEntries(TOT_KEYS.map((k) => [k, 0])) as Tot
-  for (const b of lines) for (const k of TOT_KEYS) t[k] += b[k]
-  return t
+  let min = 0, pts = 0, fgm = 0, fga = 0, ftm = 0, fta = 0, oreb = 0, dreb = 0, tov = 0, stl = 0, blk = 0, pf = 0
+  for (const b of lines) {
+    min += b.min; pts += b.pts; fgm += b.fgm; fga += b.fga; ftm += b.ftm; fta += b.fta
+    oreb += b.oreb; dreb += b.dreb; tov += b.tov; stl += b.stl; blk += b.blk; pf += b.pf
+  }
+  return { min, pts, fgm, fga, ftm, fta, oreb, dreb, tov, stl, blk, pf }
 }
 
 const div = (a: number, b: number) => (b > 0 ? a / b : 0)

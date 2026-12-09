@@ -1,4 +1,4 @@
-import type { BoxLine, Game, League, StatLine } from '../types'
+import type { Game, League, StatLine } from '../types'
 import { drtgOf, gameDefParts } from './drtg'
 
 export const statKey = (season: number, playoffs: boolean, playerId: string, teamId: string) =>
@@ -43,10 +43,19 @@ export function addBoxToStatLines(statLines: Record<string, StatLine>, game: Gam
     }
     s.gp++
     if (b.gs) s.gs++
-    for (const key of SUM_KEYS) s[key] += (b as BoxLine)[key]
-    for (const key of D_KEYS) s[key] = (s[key] ?? 0) + (b[key] ?? 0)
+    // Written out field by field (plain property access); same sums in the same order as looping SUM_KEYS / D_KEYS / R_KEYS.
+    s.min += b.min; s.pts += b.pts; s.oreb += b.oreb; s.dreb += b.dreb; s.ast += b.ast; s.stl += b.stl; s.blk += b.blk
+    s.tov += b.tov; s.pf += b.pf; s.fgm += b.fgm; s.fga += b.fga; s.tpm += b.tpm; s.tpa += b.tpa; s.ftm += b.ftm; s.fta += b.fta
+    s.pm += b.pm
+    s.dfga = (s.dfga ?? 0) + (b.dfga ?? 0)
+    s.dfgm = (s.dfgm ?? 0) + (b.dfgm ?? 0)
     const d = def[b.playerId]
-    if (d) for (const key of R_KEYS) s[key] = (s[key] ?? 0) + d[key]
+    if (d) {
+      s.stops = (s.stops ?? 0) + d.stops
+      s.dPoss = (s.dPoss ?? 0) + d.dPoss
+      s.dOppPts = (s.dOppPts ?? 0) + d.dOppPts
+      s.dScPoss = (s.dScPoss ?? 0) + d.dScPoss
+    }
   }
 }
 
