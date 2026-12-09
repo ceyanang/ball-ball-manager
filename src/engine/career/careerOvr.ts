@@ -52,7 +52,29 @@ export function slotOvr(p: Player, slot: Position): number {
 let memo: Map<Player, number> | null = null
 let slotMemo: Map<Player, Partial<Record<Position, number>>> | null = null
 let derived: Map<string, Map<Player, unknown>> | null = null
-let rosterIdx: { l: object; by: Map<string, Player[]> } | null = null
+let rosterIdx: { l: object; by: Map<string, Player[]>; ord: Map<string, number[]> } | null = null
+
+function rosterIndex(l: { players: Record<string, Player> }) {
+  if (!rosterIdx || rosterIdx.l !== l) {
+    const by = new Map<string, Player[]>()
+    const ord = new Map<string, number[]>()
+    let n = 0
+    for (const p of Object.values(l.players)) {
+      n++
+      if (p.retired || p.teamId == null) continue
+      const arr = by.get(p.teamId)
+      if (arr) {
+        arr.push(p)
+        ord.get(p.teamId)!.push(n)
+      } else {
+        by.set(p.teamId, [p])
+        ord.set(p.teamId, [n])
+      }
+    }
+    rosterIdx = { l, by, ord }
+  }
+  return rosterIdx
+}
 
 /**
  * Inside a memo scope: every non-retired player on `teamId` (league order), from one grouping pass over the league
@@ -60,17 +82,22 @@ let rosterIdx: { l: object; by: Map<string, Player[]> } | null = null
  */
 export function scopedRoster(l: { players: Record<string, Player> }, teamId: string): Player[] | null {
   if (!memo) return null
-  if (!rosterIdx || rosterIdx.l !== l) {
-    const by = new Map<string, Player[]>()
-    for (const p of Object.values(l.players)) {
-      if (p.retired || p.teamId == null) continue
-      const arr = by.get(p.teamId)
-      if (arr) arr.push(p)
-      else by.set(p.teamId, [p])
-    }
-    rosterIdx = { l, by }
+  return rosterIndex(l).by.get(teamId)?.slice() ?? []
+}
+
+/** Inside a memo scope: the players of two teams merged back into league order (what filtering `l.players` would give). Else null. */
+export function scopedPlayersOf(l: { players: Record<string, Player> }, teamA: string, teamB: string): Player[] | null {
+  if (!memo) return null
+  const idx = rosterIndex(l)
+  const a = idx.by.get(teamA) ?? [], b = teamB === teamA ? [] : idx.by.get(teamB) ?? []
+  const oa = idx.ord.get(teamA) ?? [], ob = teamB === teamA ? [] : idx.ord.get(teamB) ?? []
+  const out: Player[] = []
+  let i = 0, j = 0
+  while (i < a.length || j < b.length) {
+    if (j >= b.length || (i < a.length && oa[i] < ob[j])) out.push(a[i++])
+    else out.push(b[j++])
   }
-  return rosterIdx.by.get(teamId)?.slice() ?? []
+  return out
 }
 /** A player changed team (or retired) or was added: drop the scoped roster index. */
 export const rostersChanged = (): void => { rosterIdx = null }

@@ -36,9 +36,9 @@ export function rollInjuries(
 }
 
 /** Call once per game a team plays: each injured player on those teams has served one game. */
-export function tickInjuries(teamIds: string[], players: Record<string, Player>): void {
+export function tickInjuries(teamIds: string[], players: Record<string, Player>, pool?: Player[]): void {
   const teams = new Set(teamIds)
-  for (const p of Object.values(players)) {
+  for (const p of pool ?? Object.values(players)) {
     if (!p.injury || !p.teamId || !teams.has(p.teamId)) continue
     p.injury.gamesRemaining--
     if (p.injury.gamesRemaining <= 0) p.injury = null
