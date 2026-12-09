@@ -1,7 +1,7 @@
 import { pname, teamPlayers } from '../gm/cap'
 import { strengthOrder } from '../gm/value'
 import { computeStandings } from '../standings'
-import { leaders, perGame, playerSeasonStats, type LeaderStat } from '../stats/stats'
+import { leaders, perGame, playerSeasonStats, trustStatIndex, type LeaderStat } from '../stats/stats'
 import type { League, Player, Position, SeasonAwards, SeasonHistory, StatLine } from '../types'
 import { addNews, isRookie } from './highlights'
 import { gameScore } from './sentiment'
@@ -9,6 +9,10 @@ import { gameScore } from './sentiment'
 interface Cand { p: Player; s: StatLine; teamId: string; gsPg: number; avail: number; pct: number }
 
 function candidates(l: League, season: number): Cand[] {
+  return trustStatIndex(() => candidatesRaw(l, season))
+}
+
+function candidatesRaw(l: League, season: number): Cand[] {
   const st = computeStandings(l, season)
   const rows = [...st.East, ...st.West]
   const pct = Object.fromEntries(rows.map((r) => [r.teamId, r.pct]))

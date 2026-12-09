@@ -6,6 +6,7 @@ import type { PlayEvent, Side } from './playlog'
 import type { GameMods } from '../events/mods'
 import { drawRivalForms } from '../rivals/tilt'
 import { generatePlayerArchetype } from '../player/archetype'
+import { derivedFor } from '../career/careerOvr'
 import { applyHabits, boostedRatings, smartIqOf } from '../player/playStyle'
 import { courtSlots, gameLineup, lineupPenalties, minutesTargets, SLOTS, slotFit } from './rotation'
 import { assignMatchups, helpFor, helpNeighbours } from './matchups'
@@ -447,7 +448,7 @@ function simGameRaw(
     for (const id of ids) {
       const p = players[id]
       const r = R(id)
-      const arch = generatePlayerArchetype(p)
+      const arch = derivedFor('arch', p, () => generatePlayerArchetype(p))
       // Play style habits ride on top of the archetype (archetype detection still reads stored ratings).
       const style = applyHabits(arch.tendencies, p.playStyle)
       const t = style.t
@@ -621,8 +622,15 @@ function simGameRaw(
   }
   /** Who guards whom for this offence vs defence lineup (cached per pairing) and the defenders' help neighbours. */
   const matchCache = new Map<string, { match: number[]; nb: number[][] }>()
+  /** `ids.join(',')`, remembered per lineup array (a swap makes a new array, so a stale key is never served). */
+  const lineKeys = new WeakMap<string[], string>()
+  const lineKey = (ids: string[]) => {
+    let k = lineKeys.get(ids)
+    if (k === undefined) lineKeys.set(ids, (k = ids.join(',')))
+    return k
+  }
   const matchupsFor = (o: string[], d: string[], oc: Ctx, dc: Ctx) => {
-    const key = o.join(',') + '|' + d.join(',')
+    const key = lineKey(o) + '|' + lineKey(d)
     let m = matchCache.get(key)
     if (!m) {
       const body = (ids: string[], c: Ctx) => ids.map((id, i) => ({ slot: c.slots[i] ?? i, height: players[id].heightIn }))
@@ -645,7 +653,12 @@ function simGameRaw(
     c.onCourt = next
     refreshPen(c)
   }
-  const fouledOut = (c: Ctx) => c.ids.filter((id) => box[id].pf >= K.foulOut)
+  const NOBODY: string[] = []
+  const fouledOut = (c: Ctx) => {
+    let out: string[] | null = null
+    for (let i = 0; i < c.ids.length; i++) if (box[c.ids[i]].pf >= K.foulOut) (out ??= []).push(c.ids[i])
+    return out ?? NOBODY
+  }
   /** Disqualified players leave the floor for the best-fitting eligible sitter (a planned DNP only as a last resort). */
   const foulOutSwaps = (c: Ctx) => {
     const out = fouledOut(c)
@@ -662,6 +675,11 @@ function simGameRaw(
       court[slot] = pick
     })
     return swaps
+  }
+  const countOn = (c: Ctx) => {
+    let n = 0
+    for (let k = 0; k < c.onCourt.length; k++) if (c.starters.includes(c.onCourt[k])) n++
+    return n
   }
   /** The coach's per-minute swaps (no RNG). */
   const subStep = (side: Side, minuteInPeriod: number, periodMinutes: number) => {
@@ -681,7 +699,7 @@ function simGameRaw(
       period: periodNo, minuteInPeriod, periodMinutes, elapsed, gameMinutes: 48 + OT_MIN * ot, margin, onCourt: c.onCourt,
       sitting, stint: c.stint, played: c.played, target: c.target,
       starters, players, blowoutSeen: c.blowoutSeen, energy, dnp: c.dnp,
-      oppStarters: sides[other(side)].onCourt.filter((id) => sides[other(side)].starters.includes(id)).length,
+      oppStarters: countOn(sides[other(side)]),
     }))
     if (c.blowoutSeen && Math.abs(margin) < SUB.blowoutReturn && starters.every((id) => c.onCourt.includes(id))) c.blowoutSeen = false
   }

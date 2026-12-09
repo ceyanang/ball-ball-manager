@@ -1,8 +1,14 @@
+import { memo } from '../gm/cache'
 import { Rng } from '../rng'
 import type { League, Player } from '../types'
 
 /** Completed seasons (before this one) each player has appeared for `teamId`, in one pass over the stat lines. */
 export function tenureMap(l: League, teamId: string): Map<string, number> {
+  // Only finished seasons count and they never change, so one result per team serves the whole season.
+  return memo(l, `tenure:${teamId}`, `${l.season}|${l.history.length}`, () => tenureMapRaw(l, teamId))
+}
+
+function tenureMapRaw(l: League, teamId: string): Map<string, number> {
   const seen = new Map<string, Set<number>>()
   for (const s of Object.values(l.statLines)) {
     if (s.teamId !== teamId || s.playoffs || s.gp <= 0 || s.season >= l.season) continue

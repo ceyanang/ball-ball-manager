@@ -170,20 +170,34 @@ export function chooseSubs(i: SubInput): Swap[] {
     if (comeback && !isStarter(id)) s += SUB.blowoutShove / 2
     return s
   }
-  const inScore = (id: string, bonus = 0) => {
+  /** A sitter's pull before any floor bonus; the same for every slot, so it is worked out once per sitter. */
+  const inBase = (id: string) => {
     if (i.dnp?.includes(id)) return -Infinity
     // A starter who has been rested for the blowout stays out; he only returns once the game tightens.
     if (rest && isStarter(id)) return -Infinity
     let s = -ahead(id) - Math.max(0, SUB.tiredIn - (i.energy?.[id] ?? 100)) / SUB.tiredInScale
     if (rest && !isStarter(id)) s += SUB.blowoutShove / 2
     if (comeback && isStarter(id)) s += SUB.blowoutShove
-    s += bonus
+    return s
+  }
+  const inScore = (base: number, bonus: number) => {
+    if (base === -Infinity) return -Infinity
+    const s = base + bonus
     return s >= SUB.minOwed ? s : -Infinity
   }
-  const startersOn = (court: string[]) => court.filter(isStarter).length
+  const startersOn = (court: string[]) => {
+    let n = 0
+    for (let k = 0; k < court.length; k++) if (isStarter(court[k])) n++
+    return n
+  }
+  // Most minutes nobody is due out: bail before building anything.
+  let anyOut = false
+  for (let slot = 0; slot < i.onCourt.length; slot++) if (outScore(i.onCourt[slot]) > 0) { anyOut = true; break }
+  if (!anyOut) return []
 
   const court = [...i.onCourt]
   const sit = [...i.sitting]
+  const sitBase = sit.map(inBase)
   const swaps: Swap[] = []
   const used = new Set<string>()
   for (let round = 0; round < 2; round++) {
@@ -203,7 +217,7 @@ export function chooseSubs(i: SubInput): Swap[] {
         if (after < floor && after <= on) continue
         const pull = on < floor && isStarter(sit[k]) && !isStarter(out) ? SUB.floorPull : 0
         const pen = OFF_POS_PENALTY[Math.abs(SLOT_IDX[p.pos] - SLOT_IDX[SLOTS[Math.min(slot, 4)]])]
-        const base = o + inScore(sit[k], pull) - pen / SUB.posCost
+        const base = o + inScore(sitBase[k], pull) - pen / SUB.posCost
         if (base < SUB.threshold) continue
         const v = base + slotFit(p, SLOTS[Math.min(slot, 4)]) / 100
         if (!best || v > best.v) best = { slot, k, v }
@@ -216,6 +230,7 @@ export function chooseSubs(i: SubInput): Swap[] {
     used.add(inn)
     court[best.slot] = inn
     sit.splice(best.k, 1)
+    sitBase.splice(best.k, 1)
   }
   return swaps
 }

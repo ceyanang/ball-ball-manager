@@ -1,4 +1,4 @@
-import { playerSeasonStats } from '../stats/stats'
+import { playerSeasonStats, trustStatIndex } from '../stats/stats'
 import type { BoxLine, Game, League, RecordBook, RecordEntry, RecordHolder, RecordScope, RecordStat, StatLine } from '../types'
 import { emptyBook } from './state'
 
@@ -45,6 +45,10 @@ export function gameRecords(l: League, g: Game): Broken[] {
 
 /** Season per-game marks (players who played ≥70% of their team's games). */
 export function seasonRecords(l: League, season: number): Broken[] {
+  return trustStatIndex(() => seasonRecordsRaw(l, season))
+}
+
+function seasonRecordsRaw(l: League, season: number): Broken[] {
   const teamGames: Record<string, number> = {}
   for (const g of l.games)
     if (g.season === season && !g.playoff && g.result) for (const id of [g.homeId, g.awayId]) teamGames[id] = (teamGames[id] ?? 0) + 1

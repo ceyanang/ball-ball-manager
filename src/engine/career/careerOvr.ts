@@ -38,27 +38,63 @@ export function careerOvr(p: Player): number {
   return Math.round(clamp(v, START_OVR - 10, RATING_MAX))
 }
 
-/**
- * Speed only: while `withOvrMemo` runs (a game sim, an AI trade pass — code that never edits ratings), each player's
- * OVR / slot OVR is computed once and reused. Outside a scope nothing is cached, so in-place rating edits are always seen.
- */
-let memo: WeakMap<Player, Map<string, number>> | null = null
-export function withOvrMemo<T>(fn: () => T): T {
-  if (memo) return fn()
-  memo = new WeakMap()
-  try { return fn() } finally { memo = null }
+/** Overall at a lineup slot: the followed player's Career OVR (his slot fit is penalised by the caller), else the league formula at that slot. */
+export function slotOvr(p: Player, slot: Position): number {
+  if (p.careerBuild) return ovrOf(p)
+  if (!memo) return computeOvr(p.ratings, slot)
+  if (slot === p.pos) return ovrOf(p)
+  let by = slotMemo!.get(p)
+  if (!by) slotMemo!.set(p, (by = {}))
+  return by[slot] ?? (by[slot] = computeOvr(p.ratings, slot))
 }
-const cached = (p: Player, key: string, f: () => number): number => {
-  if (!memo) return f()
-  let m = memo.get(p)
-  if (!m) memo.set(p, (m = new Map()))
-  let v = m.get(key)
-  if (v === undefined) m.set(key, (v = f()))
+
+/** Scoped OVR memo: inside `withOvrMemo` ratings must not change (a sim day's games, the AI's roster checks). Nests safely. */
+let memo: Map<Player, number> | null = null
+let slotMemo: Map<Player, Partial<Record<Position, number>>> | null = null
+let derived: Map<string, Map<Player, unknown>> | null = null
+
+/** Anything else derived purely from a player's stored fields (e.g. his archetype), kept for the memo scope; computed fresh outside one. */
+export function derivedFor<T>(kind: string, p: Player, make: () => T): T {
+  if (!derived) return make()
+  let m = derived.get(kind)
+  if (!m) derived.set(kind, (m = new Map()))
+  let v = m.get(p) as T | undefined
+  if (v === undefined) m.set(p, (v = make()))
   return v
 }
+export function withOvrMemo<T>(fn: () => T): T {
+  if (memo) return fn()
+  memo = new Map()
+  slotMemo = new Map()
+  derived = new Map()
+  try {
+    return fn()
+  } finally {
+    memo = null
+    slotMemo = null
+    derived = null
+  }
+}
 
-/** Overall at a lineup slot: the followed player's Career OVR (his slot fit is penalised by the caller), else the league formula at that slot. */
-export const slotOvr = (p: Player, slot: Position): number => cached(p, p.careerBuild ? '' : slot, () => (p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, slot)))
+/** Runs `fn` with the memo off (it may change ratings); the memo restarts empty afterwards. */
+export function withoutOvrMemo<T>(fn: () => T): T {
+  if (!memo) return fn()
+  memo = null
+  slotMemo = null
+  derived = null
+  try {
+    return fn()
+  } finally {
+    memo = new Map()
+    slotMemo = new Map()
+    derived = new Map()
+  }
+}
 
 /** The single overall seam: the followed player reads his Career OVR, everyone else the league formula. */
-export const ovrOf = (p: Player): number => cached(p, p.careerBuild ? '' : p.pos, () => (p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, p.pos)))
+export function ovrOf(p: Player): number {
+  if (!memo) return p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, p.pos)
+  let v = memo.get(p)
+  if (v === undefined) memo.set(p, (v = p.careerBuild ? careerOvr(p) : computeOvr(p.ratings, p.pos)))
+  return v
+}

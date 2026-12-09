@@ -5,6 +5,7 @@ import { simGame } from '../sim/game'
 import { DEFAULT_MOMENT_RATE, momentOutcome, type MomentPlay, type MomentPrompt } from '../sim/moments'
 import { awardGameSp } from '../career/training'
 import { careerCoachRotation, recordTrustGame } from '../career/trust'
+import { withOvrMemo, withoutOvrMemo } from '../career/careerOvr'
 import { rollSuddenMove } from '../career/contracts'
 import { onCareerOffseasonStart } from '../career/offseason'
 import { storyRng } from '../stories/state'
@@ -55,6 +56,10 @@ function careerMods(league: League, g: Game, mods: GameMods | undefined, auto: b
 }
 
 function playGame(league: League, g: Game, rng: Rng, capture?: Capture, careerAuto = true): void {
+  withOvrMemo(() => playGameInner(league, g, rng, capture, careerAuto))
+}
+
+function playGameInner(league: League, g: Game, rng: Rng, capture?: Capture, careerAuto = true): void {
   let log: PlayEvent[] | undefined = capture && (g.homeId === capture.teamId || g.awayId === capture.teamId) ? [] : undefined
   const mods = careerMods(league, g, buildMods(league, g), careerAuto, capture?.preview)
   // A game he plays by hand always keeps a log, so the moments that went his way can pay out skill points.
@@ -130,10 +135,10 @@ function autoUserRotation(league: League): void {
 
 /** Mutates `league`: plays the current day and advances the calendar. Returns true when the user should look (a trade offer, or All-Star Weekend just got set). */
 export function stepDay(league: League, rng: Rng, capture?: Capture, pause = false, careerAuto = true): boolean {
-  return trustStatIndex(() => stepDayIn(league, rng, capture, pause, careerAuto))
+  return trustStatIndex(() => withOvrMemo(() => stepDayInner(league, rng, capture, pause, careerAuto)))
 }
 
-function stepDayIn(league: League, rng: Rng, capture: Capture | undefined, pause: boolean, careerAuto: boolean): boolean {
+function stepDayInner(league: League, rng: Rng, capture: Capture | undefined, pause: boolean, careerAuto: boolean): boolean {
   if (league.phase === 'offseason') return false
   // MyCareer: a contract decision is waiting on him, so the calendar holds until he answers.
   if (league.career?.offers || league.career?.retirement) return true
@@ -163,7 +168,7 @@ function stepDayIn(league: League, rng: Rng, capture: Capture | undefined, pause
     aiFillRosters(league)
     if (league.day === league.allStarDay && selectAllStars(league)) allStarNow = true
     if (league.day % PROGRESS_EVERY === 0) {
-      const evs = progressTick(league, rng)
+      const evs = withoutOvrMemo(() => progressTick(league, rng))
       league.progress.push(...evs)
       for (const e of evs) if (e.breakout) onBreakout(league, league.players[e.playerId], e.breakout.potFrom)
       pruneTraining(league)
@@ -181,9 +186,11 @@ function stepDayIn(league: League, rng: Rng, capture: Capture | undefined, pause
     advancePlayoffs(league)
     onSeriesDecided(league, (league.playoffs?.series ?? []).filter((x) => x.winnerId && !decided.has(x.id)).map((x) => x.id))
     if ((league.phase as Phase) === 'offseason') {
-      onSeasonEnd(league)
-      startOffseason(league, rng)
-      onCareerOffseasonStart(league)
+      withoutOvrMemo(() => {
+        onSeasonEnd(league)
+        startOffseason(league, rng)
+        onCareerOffseasonStart(league)
+      })
       afterDay(league, played, newsFrom, txFrom)
       return false
     }

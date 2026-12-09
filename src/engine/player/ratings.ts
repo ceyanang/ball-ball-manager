@@ -392,23 +392,38 @@ export function weightsForRatings(r: Ratings, pos: Position): WeightTable {
   return POSITION_WEIGHTS[pos]
 }
 
-function skillOvrFromWeights(r: Ratings, w: WeightTable): number {
+interface PreparedWeights { w: number[]; wSum: number; coreIdx: number[]; coreSum: number }
+const prepared = new WeakMap<WeightTable, PreparedWeights>()
+function prepare(w: WeightTable): PreparedWeights {
+  const arr: number[] = []
+  const coreIdx: number[] = []
   let wSum = 0
-  let wNum = 0
   let coreSum = 0
-  let coreNum = 0
-
   for (let i = 0; i < SKILL_KEYS.length; i++) {
-    const k = SKILL_KEYS[i]
-    const wk = w[k]
-    const rk = r[k]
+    const wk = w[SKILL_KEYS[i]]
+    arr.push(wk)
     wSum += wk
-    wNum += rk * wk
     if (wk >= CORE_WEIGHT_CUTOFF) {
+      coreIdx.push(i)
       coreSum += wk
-      coreNum += rk * wk
     }
   }
+  const out = { w: arr, wSum, coreIdx, coreSum }
+  prepared.set(w, out)
+  return out
+}
+
+function skillOvrFromWeights(r: Ratings, table: WeightTable): number {
+  // Weight totals depend only on the (static) table, so they are summed once, in the same order as before.
+  const pw = prepared.get(table) ?? prepare(table)
+  const w = pw.w
+  const wSum = pw.wSum
+  const coreSum = pw.coreSum
+  let wNum = 0
+  let coreNum = 0
+  for (let i = 0; i < SKILL_KEYS.length; i++) wNum += r[SKILL_KEYS[i]] * w[i]
+  const ci = pw.coreIdx
+  for (let j = 0; j < ci.length; j++) coreNum += r[SKILL_KEYS[ci[j]]] * w[ci[j]]
 
   const wMean = wNum / wSum
   const coreMean = coreSum > 0 ? coreNum / coreSum : wMean
