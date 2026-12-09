@@ -13,6 +13,7 @@ import { simDays } from '../../src/engine/season/advance'
 import type { League } from '../../src/engine/types'
 import { createHandler } from '../../src/worker/handler'
 import { runMutation } from '../../src/worker/mutations'
+import { playerSeasonStats } from '../../src/engine/stats/stats'
 import { applyPatch } from '../../src/worker/patch'
 import type { SimCommand, SimResponse } from '../../src/worker/protocol'
 
@@ -186,4 +187,22 @@ describe('worker moves (mutate)', () => {
     // And a stale key is refused, so the app sends the league again.
     expect(handle({ id: 4, cmd: { type: 'simDays', days: 1 }, keptKey: r.kept })).toMatchObject({ stale: true })
   })
+})
+
+describe('stat index across patches', () => {
+  it('a patched league answers season stats exactly like one indexed from scratch', () => {
+    const handle = createHandler()
+    let mine = simDays(createLeague({ seed: 9, userTeamIndex: 5, name: 'I' }), 20)
+    const ids = Object.keys(mine.players)
+    const stats = (l: League) => ids.map((id) => JSON.stringify([playerSeasonStats(l, id, l.season, false), playerSeasonStats(l, id, l.season, true)]))
+    stats(mine) // builds (and caches) the index of the league the app holds
+    let kept: number | undefined
+    for (let i = 0; i < 6; i++) {
+      const r = ok(handle({ id: i, cmd: { type: 'simDays', days: 2 }, ...(kept === undefined ? { league: structuredClone(mine) } : { keptKey: kept }) }))
+      expect(r.patch).toBeDefined()
+      mine = applyPatch(mine, r.patch!)
+      kept = r.kept
+      expect(stats(mine)).toEqual(stats(structuredClone(mine))) // the clone has a new statLines object: indexed from scratch
+    }
+  }, 60_000)
 })

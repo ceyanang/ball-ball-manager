@@ -1,4 +1,5 @@
 import type { BadgeTally } from '../engine/badges/tally'
+import { carryStatIndex } from '../engine/stats/stats'
 import type { Game, League, Player, StatLine } from '../engine/types'
 
 /**
@@ -32,7 +33,10 @@ const HEAVY = ['games', 'statLines', 'badgeTally'] as const
 export function applyPatch(base: League, p: LeaguePatch): League {
   const next: League = { ...base, ...p.set }
   if (p.players) next.players = { ...base.players, ...p.players }
-  if (p.statLines) next.statLines = { ...base.statLines, ...p.statLines }
+  if (p.statLines) {
+    next.statLines = { ...base.statLines, ...p.statLines }
+    carryStatIndex(base.statLines, next.statLines, Object.keys(p.statLines))
+  }
   if (p.badgeTally) next.badgeTally = { ...base.badgeTally, ...p.badgeTally }
   if (p.tails) for (const k of TAILS) { const t = p.tails[k]; if (t) (next as unknown as Record<string, unknown[]>)[k] = [...(base[k] as unknown[]).slice(0, t.from), ...t.items] }
   if (p.games) {
@@ -43,15 +47,19 @@ export function applyPatch(base: League, p: LeaguePatch): League {
   return next
 }
 
-/** What a day of play can change, in a form cheap to compare: a game's identity and result, a line's games and minutes. */
+/**
+ * What a day of play can change, in a form cheap to compare. Games, stat lines and badge tallies are compared by a
+ * small signature (a game's identity and result, a line's games and minutes); every other key, each player and the
+ * append-only logs by `snapshotOp`, so a day sends only the players and keys it really changed (and the app's
+ * memoised views of the untouched ones keep their identity).
+ */
 export interface SimSnapshot {
   phase: League['phase']
   games: Game[]
   results: (Game['result'])[]
   statLines: Map<string, number>
   badgeTally: Map<string, number>
-  /** Length and last item of each append-only log. */
-  tails: Record<TailKey, { len: number; last: unknown }>
+  light: OpSnapshot
 }
 
 const statSig = (s: StatLine) => s.gp * 1e7 + s.min
@@ -62,8 +70,7 @@ export function snapshotSim(l: League): SimSnapshot {
   for (const k in l.statLines) statLines.set(k, statSig(l.statLines[k]))
   const badgeTally = new Map<string, number>()
   for (const k in l.badgeTally) badgeTally.set(k, tallySig(l.badgeTally[k]))
-  const tails = Object.fromEntries(TAILS.map((k) => [k, { len: l[k].length, last: l[k][l[k].length - 1] }])) as SimSnapshot['tails']
-  return { phase: l.phase, games: l.games.slice(), results: l.games.map((g) => g.result), statLines, badgeTally, tails }
+  return { phase: l.phase, games: l.games.slice(), results: l.games.map((g) => g.result), statLines, badgeTally, light: snapshotOp(l) }
 }
 
 /**
@@ -92,16 +99,9 @@ export function diffSim(before: SimSnapshot, l: League): LeaguePatch | null {
     if (before.badgeTally.get(k) !== tallySig(t)) badgeTally[k] = t
   }
   if (seen < before.statLines.size || seenT < before.badgeTally.size) return null
-  const set: Partial<League> = {}
-  const tails: NonNullable<LeaguePatch['tails']> = {}
-  const logs = new Set<string>(TAILS)
-  for (const k of TAILS) {
-    const arr = l[k] as unknown[], b = before.tails[k]
-    if (arr.length >= b.len && (b.len === 0 || arr[b.len - 1] === b.last)) { if (arr.length > b.len) tails[k] = { from: b.len, items: arr.slice(b.len) } }
-    else (set as Record<string, unknown>)[k] = arr
-  }
-  for (const k of Object.keys(l) as (keyof League)[]) if (!(HEAVY as readonly string[]).includes(k) && !logs.has(k)) (set as Record<string, unknown>)[k] = l[k]
-  return { set, games: { length: l.games.length, changed }, statLines, badgeTally, tails }
+  const light = diffOp(before.light, l, false)
+  if (!light) return null
+  return { ...light, games: { length: l.games.length, changed }, statLines, badgeTally }
 }
 
 /**
@@ -167,9 +167,8 @@ export function snapshotOp(l: League): OpSnapshot {
 }
 
 /** The patch from the league `before` was taken from to `l`, or null when it can't say (players or heavy entries came or went). */
-export function diffOp(before: OpSnapshot, l: League): LeaguePatch | null {
-  const now = heavySizes(l)
-  if (now.some((n, i) => n !== before.heavy[i])) return null
+export function diffOp(before: OpSnapshot, l: League, checkHeavy = true): LeaguePatch | null {
+  if (checkHeavy && heavySizes(l).some((n, i) => n !== before.heavy[i])) return null
   const set: Record<string, unknown> = {}
   const tails: NonNullable<LeaguePatch['tails']> = {}
   const seen = new Set<string>()

@@ -98,6 +98,28 @@ function statIndex(statLines: Record<string, StatLine>): Map<string, StatLine[]>
   return map
 }
 
+/**
+ * `next` is `prev` with the lines under `changed` replaced by new objects (or added at the end), as a worker patch
+ * makes it: hands over `prev`'s index with only those groups redone, so the next lookup doesn't rebuild it from scratch.
+ * The groups it doesn't touch are shared with `prev`'s index (never mutated).
+ */
+export function carryStatIndex(prev: Record<string, StatLine>, next: Record<string, StatLine>, changed: string[]): void {
+  const hit = indexCache.get(prev)
+  if (!hit) return
+  const map = new Map(hit.map)
+  const copied = new Set<string>()
+  for (const k of changed) {
+    const group = k.slice(0, k.lastIndexOf('|'))
+    let arr = map.get(group)
+    if (!copied.has(group)) { arr = arr ? arr.slice() : []; map.set(group, arr); copied.add(group) }
+    const old = prev[k]
+    const i = old ? arr!.indexOf(old) : -1
+    if (i >= 0) arr![i] = next[k]
+    else arr!.push(next[k])
+  }
+  indexCache.set(next, { ...sigOf(Object.keys(next)), epoch: -1, map })
+}
+
 /** All lines for a player's season merged across teams; teamId is his current team when he played for it. */
 export function playerSeasonStats(league: League, playerId: string, season: number, playoffs: boolean): StatLine | null {
   const lines = statIndex(league.statLines).get(`${season}|${playoffs ? 'p' : 'r'}|${playerId}`)
