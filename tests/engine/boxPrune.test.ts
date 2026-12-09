@@ -33,6 +33,10 @@ describe('box score pruning at the start of a season', () => {
     expect(s2.progress.every((e) => e.season >= s2.season)).toBe(true)
     const s3 = nextSeason(s2)
     expect(boxed(s3, 1)).toHaveLength(0)
+    // Games from before last season are gone entirely (nothing reads them), while last season's results stay.
+    expect(s2.games.some((g) => g.season === 1)).toBe(true)
+    expect(s3.games.some((g) => g.season === 1)).toBe(false)
+    expect(s3.games.some((g) => g.season === 2 && g.result)).toBe(true)
     expect(boxed(s3, 2).length).toBeGreaterThan(0)
   }, 120_000)
 })

@@ -20,6 +20,8 @@ export interface BadgeTally {
   season: number; playoffs: boolean; playerId: string
   /** Older seasons keep only what the shot-zone splits read (zone FGM/FGA/assisted makes, clutch); see `compactTallies`. */
   compact?: true
+  /** Seasons `from`..`to` folded into one entry (`foldOldTallies`): career splits keep them, per-season views skip it. `season` is `to`. */
+  span?: { from: number; to: number }
   games: number; min: number
   zone: Record<ShotZone, ZoneTally>
   /** Clutch shots (Q4 close late, or OT). */
@@ -167,5 +169,39 @@ export function compactTallies(l: League, keepFrom: number): void {
     if (t.season >= keepFrom || t.compact) continue
     const zone = Object.fromEntries(TALLY_ZONES.map((z) => [z, { fga: t.zone[z].fga, fgm: t.zone[z].fgm, astM: t.zone[z].astM }]))
     l.badgeTally[k] = { season: t.season, playoffs: t.playoffs, playerId: t.playerId, compact: true, games: t.games, min: t.min, zone, clutchA: t.clutchA, clutchM: t.clutchM } as unknown as BadgeTally
+  }
+}
+
+/** Seasons of per-season tally detail kept; older ones fold into one entry per player (and regular season / playoffs). */
+export const TALLY_DETAIL_SEASONS = 4
+
+/**
+ * Compact tallies older than the detail window fold into a single spanning entry per player and type, so a long save
+ * stops growing by a tally per player per season. Career shot-zone splits sum the same numbers; only the per-season
+ * rows for those old seasons are gone.
+ */
+export function foldOldTallies(l: League, keepFrom: number): void {
+  const groups = new Map<string, { keys: string[]; tallies: BadgeTally[] }>()
+  for (const k in l.badgeTally) {
+    const t = l.badgeTally[k]
+    if (t.season >= keepFrom || !t.compact) continue
+    const g = `${t.playerId}|${t.playoffs ? 'p' : 'r'}`
+    const e = groups.get(g)
+    if (e) { e.keys.push(k); e.tallies.push(t) } else groups.set(g, { keys: [k], tallies: [t] })
+  }
+  for (const { keys, tallies } of groups.values()) {
+    if (keys.length === 1) continue
+    tallies.sort((a, b) => a.season - b.season)
+    const last = tallies[tallies.length - 1]
+    const zone = Object.fromEntries(TALLY_ZONES.map((z) => [z, {
+      fga: tallies.reduce((n, t) => n + t.zone[z].fga, 0), fgm: tallies.reduce((n, t) => n + t.zone[z].fgm, 0), astM: tallies.reduce((n, t) => n + t.zone[z].astM, 0),
+    }]))
+    const merged = {
+      season: last.season, playoffs: last.playoffs, playerId: last.playerId, compact: true, span: { from: tallies[0].span?.from ?? tallies[0].season, to: last.season },
+      games: tallies.reduce((n, t) => n + t.games, 0), min: tallies.reduce((n, t) => n + t.min, 0), zone,
+      clutchA: tallies.reduce((n, t) => n + t.clutchA, 0), clutchM: tallies.reduce((n, t) => n + t.clutchM, 0),
+    } as unknown as BadgeTally
+    for (const k of keys) delete l.badgeTally[k]
+    l.badgeTally[tallyKey(merged.season, merged.playoffs, merged.playerId)] = merged
   }
 }

@@ -23,7 +23,7 @@ function scoresFor(l: League, season: number): SeasonScores {
 
 /** Why he holds a badge: his best recent showing in it ("Top 8% in tightly contested 3P% (S3)"), else when he earned it, else college reputation. */
 export function badgeWhy(l: League, p: Player, id: BadgeId): string {
-  const seasons = [...new Set(Object.values(l.badgeTally).filter((t) => t.playerId === p.id).map((t) => t.season))].sort((a, b) => b - a)
+  const seasons = [...new Set(Object.values(l.badgeTally).filter((t) => t.playerId === p.id && !t.span).map((t) => t.season))].sort((a, b) => b - a)
   for (const s of seasons) {
     const x = scoresFor(l, s)[p.id]?.[id]
     if (x) return `Top ${Math.max(1, Math.round(100 - x.pct))}% in ${BADGES[id].earn.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())} (S${s})`
@@ -41,7 +41,7 @@ export interface ZoneSplits { zones: ZoneSplit[]; clutch: { fgm: number; fga: nu
 
 /** Shot-zone splits for a player from the badge tally (a season or the career; regular season or playoffs). */
 export function zoneSplits(l: League, playerId: string, season: number | 'career', playoffs: boolean): ZoneSplits {
-  const ts = Object.values(l.badgeTally).filter((t) => t.playerId === playerId && t.playoffs === playoffs && (season === 'career' || t.season === season))
+  const ts = Object.values(l.badgeTally).filter((t) => t.playerId === playerId && t.playoffs === playoffs && (season === 'career' || (t.season === season && !t.span)))
   const zones = TALLY_ZONES.map((zone) => {
     let fgm = 0, fga = 0, ast = 0
     for (const t of ts) { fgm += t.zone[zone].fgm; fga += t.zone[zone].fga; ast += t.zone[zone].astM }
@@ -54,7 +54,7 @@ export function zoneSplits(l: League, playerId: string, season: number | 'career
 
 /** Seasons with a tally for this player, newest first. */
 export function seasonsWithTally(l: League, playerId: string, playoffs: boolean): number[] {
-  return [...new Set(Object.values(l.badgeTally).filter((t) => t.playerId === playerId && t.playoffs === playoffs).map((t) => t.season))].sort((a, b) => b - a)
+  return [...new Set(Object.values(l.badgeTally).filter((t) => t.playerId === playerId && t.playoffs === playoffs && !t.span).map((t) => t.season))].sort((a, b) => b - a)
 }
 
 /** NEW: gained this season (in-season checks) or in the offseason that opened it. */
@@ -72,7 +72,7 @@ export function teamZoneSplits(l: League, teamId: string, season: number): ZoneS
   for (const s of Object.values(l.statLines)) {
     if (s.season !== season || s.playoffs || s.teamId !== teamId || !s.gp) continue
     const t = l.badgeTally[`${season}:r:${s.playerId}`]
-    if (!t || !t.games) continue
+    if (!t || !t.games || t.span) continue
     const w = Math.min(1, s.gp / t.games)
     zones.forEach((z) => { z.fgm += t.zone[z.zone].fgm * w; z.fga += t.zone[z.zone].fga * w; z.ast += t.zone[z.zone].astM * w })
     cm += t.clutchM * w; ca += t.clutchA * w

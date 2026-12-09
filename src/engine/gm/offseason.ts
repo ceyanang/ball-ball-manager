@@ -17,7 +17,7 @@ import { rostersChanged, withOvrMemo } from '../career/careerOvr'
 import { applyRivalBumps } from '../rivals/showing'
 import { afterOffseason, onBadgeEarned, onBreakout, onNewSeason, onOffseasonStart, onRetired } from '../stories/hooks'
 import { judgeOffseason } from '../badges/judge'
-import { compactTallies } from '../badges/tally'
+import { TALLY_DETAIL_SEASONS, compactTallies, foldOldTallies } from '../badges/tally'
 import { compactRetired } from '../stats/compact'
 
 /** Offseason rating change: growth toward potential when young, peak plateau 27-29, decline with age, some variance. */
@@ -162,6 +162,7 @@ export function startOffseason(l: League, rng: Rng): void {
   // Badges: the season's full judgment, on end-of-season OVR budgets, before anyone ages.
   onBadgeEarned(l, judgeOffseason(l))
   compactTallies(l, l.season)
+  foldOldTallies(l, l.season - TALLY_DETAIL_SEASONS + 1)
   const mins = seasonMinutes(l)
   const aiDev = aiDevIds(l)
   for (const p of Object.values(l.players)) {
@@ -334,6 +335,9 @@ export function startNewSeason(l: League, rng: Rng): void {
     if (!g.result?.box.length || g.season >= l.season) continue
     if (g.season < l.season - 1 || (g.playoff === null && g.homeId !== l.userTeamId && g.awayId !== l.userTeamId)) g.result.box = []
   }
+  // Older games' results are never read again (standings, streaks, schedules and ladders are all this season), so only
+  // last season's stay; the rest would otherwise grow the save by a season of game stubs every year.
+  l.games = l.games.filter((g) => g.season >= l.season - 1)
   // The pop-up "player progressed" feed on Home only shows the current season.
   l.progress = l.progress.filter((e) => e.season >= l.season)
   const teams = Object.values(l.teams)
