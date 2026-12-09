@@ -54,8 +54,19 @@ describe('versatility bonus', () => {
     expect(vals[2]).toBe(0)
   })
 
-  it('three strong pillars pay one step', () => {
+  it('a flat 78 player maxes it; one step is VERSA.per', () => {
     expect(versatilityBonus(flat(78), 'SF')).toBe(VERSA.cap)
     expect(VERSA.per).toBe(0.8)
+  })
+})
+
+describe('versatility means strengths outside his position\'s core', () => {
+  it('a standard good big (finishing, interior D, boards) gets nothing; a big who also passes and guards the perimeter does', () => {
+    const big = flat(60)
+    for (const k of ['layup', 'drivingDunk', 'standingDunk', 'closeShot', 'drawFoul', 'hands', 'postControl', 'postHook', 'postFade', 'vertical', 'strength', 'interiorDefense', 'block', 'helpDefenseIQ', 'defensiveConsistency', 'offensiveRebound', 'defensiveRebound', 'hustle'] as (keyof Ratings)[]) big[k] = 88
+    expect(versatilityBonus(big, 'C')).toBe(0)
+    const unicorn = { ...big }
+    for (const k of ['passAccuracy', 'passVision', 'passIQ', 'ballHandle', 'speedWithBall', 'perimeterDefense', 'steal', 'passPerception', 'agility', 'speed'] as (keyof Ratings)[]) unicorn[k] = 88
+    expect(versatilityBonus(unicorn, 'C')).toBeGreaterThan(0)
   })
 })

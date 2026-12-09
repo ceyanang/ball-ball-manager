@@ -1,4 +1,4 @@
-import { computePillars, PILLAR_KEYS, RATING_KEYS, RATING_MAX } from '../player/ratings'
+import { computePillars, PILLAR_KEYS, RATING_KEYS, RATING_MAX, type PillarKey } from '../player/ratings'
 import type { Player, Position, Ratings } from '../types'
 
 /**
@@ -31,18 +31,27 @@ export function curveRatings(r: Ratings): Ratings {
 }
 
 /**
- * Versatility: a player strong (≥ `from`) in at least `minPillars` of the six pillars plays every skill `per` points
- * better per extra pillar, up to `cap` (a Barnes/LeBron who does everything well is more than the sum of his 80s).
+ * Versatility: strong (≥ `from`) pillars outside his position's core (`CORE`) — a big who also passes and guards the
+ * perimeter, a wing who also rebounds and protects the rim. From `minExtra` such pillars he plays every non-jumper skill
+ * `per` points better per extra pillar, up to `cap`. A standard good big (finishing, interior D, boards) gets nothing.
  */
-export const VERSA = { from: 78, minPillars: 3, per: 0.8, cap: 2.4 }
+export const VERSA = { from: 78, minExtra: 2, per: 0.8, cap: 2.4 }
+export const CORE: Record<Position, readonly PillarKey[]> = {
+  PG: ['playmaking', 'shooting'],
+  SG: ['shooting', 'perimeterDefense'],
+  SF: ['shooting', 'finishing'],
+  PF: ['finishing', 'interiorDefense', 'rebounding'],
+  C: ['finishing', 'interiorDefense', 'rebounding'],
+}
 /** Jump shots are a shooter's own craft (ratings and shooting badges): versatility never lifts them. */
 const NO_VERSA = new Set<keyof Ratings>(['threePointShot', 'midRangeShot', 'freeThrow', 'shotIQ', 'offensiveConsistency'])
 
 export function versatilityBonus(r: Ratings, pos: Position): number {
   const pillars = computePillars(r, pos)
-  const n = PILLAR_KEYS.filter((k) => pillars[k] >= VERSA.from).length
-  if (n < VERSA.minPillars) return 0
-  return Math.min(VERSA.cap, (n - VERSA.minPillars + 1) * VERSA.per)
+  const core = CORE[pos] ?? []
+  const n = PILLAR_KEYS.filter((k) => !core.includes(k) && pillars[k] >= VERSA.from).length
+  if (n < VERSA.minExtra) return 0
+  return Math.min(VERSA.cap, (n - VERSA.minExtra + 1) * VERSA.per)
 }
 
 /** The ratings `simGame` plays him at: his boosted (play-style) ratings curved, plus his versatility bonus (not on jumpers). */

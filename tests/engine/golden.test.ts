@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('68b93601') // re-recorded for the skill curve + versatility (sim/skillCurve.ts), recalibrated bases, mid-over-three shot lean and defense-leaning OVR weights/archetypes (was ff2b8786, stronger scoring badges)
+    expect(hash).toBe('c46d398a') // re-recorded for the skill curve + versatility (sim/skillCurve.ts), recalibrated bases, mid-over-three shot lean, defense-leaning OVR weights/archetypes, versatility outside a position's core and curved tally thresholds (was ff2b8786, stronger scoring badges)
   })
 })

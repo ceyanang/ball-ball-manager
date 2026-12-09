@@ -55,3 +55,12 @@ describe('defense counts for career score', () => {
     expect(awardPoints(a, 'q')).toBeGreaterThan(0.5)
   })
 })
+
+describe('defense value does not read shot mix as defense', () => {
+  it('a center and a guard with the same box and ratings score the same, though bigs contest higher-percentage shots', () => {
+    // Typical oFG%: bigs ~50% (rim shots), guards ~39% (threes). That is the shot mix, not who defends better.
+    const big = cand('c', 'C', 20, { ...AVERAGE, dfga: 10, dfgm: 5.0 })
+    const guard = cand('g', 'PG', 20, { ...AVERAGE, dfga: 10, dfgm: 3.9 })
+    expect(defenseValue(big)).toBeCloseTo(defenseValue(guard), 6)
+  })
+})

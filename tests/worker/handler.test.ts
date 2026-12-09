@@ -19,7 +19,8 @@ function momentDay(): League {
   for (let i = 0; i < 80; i++) {
     let r = careerPlayDay(l, 'play', undefined, opts)
     let n = 0
-    while (r.kind === 'moment') { n++; r = careerPlayDay(r.league, 'play', r.prompt.options[0].answer, opts) }
+    // Answer as the tests below do (last option): a different answer changes the rest of the game and its moments.
+    while (r.kind === 'moment') { n++; r = careerPlayDay(r.league, 'play', r.prompt.options.at(-1)!.answer, opts) }
     if (n >= 2) return l
     l = careerPlayDay(l, 'sim').league
   }

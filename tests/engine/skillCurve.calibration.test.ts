@@ -77,3 +77,26 @@ describe('skill curve: what ratings are worth', () => {
     expect(impact(a)).toBeGreaterThanOrEqual(impact(s) * 0.85)
   }, 300000)
 })
+
+import type { GameTally } from '../../src/engine/badges/tally'
+
+describe('skill curve: badge evidence keeps its rate', () => {
+  it('the share of tight contests per zone stays where it was before the curve (Deadeye, Acrobat, Posterizer evidence)', () => {
+    // Measured before the curve (seeds 1–2 × 300 games).
+    const BEFORE: Record<string, number> = { layup: 0.473, driveDunk: 0.511, standDunk: 0.586, close: 0.403, post: 0.603, mid: 0.434, three: 0.474 }
+    const a: Record<string, number> = {}, t: Record<string, number> = {}
+    for (const seed of [1, 2]) {
+      const l = createLeague({ seed, userTeamIndex: 0, name: 'T' })
+      const ids = Object.keys(l.teams)
+      for (let s = 1; s <= 300; s++) {
+        const h = s % ids.length
+        let w = (s * 7 + 3) % ids.length
+        if (w === h) w = (h + 1) % ids.length
+        const tally: Record<string, GameTally> = {}
+        simGame(l.teams[ids[h]], l.teams[ids[w]], l.players, l.coaches, Rng.fromSeed(seed * 1000 + s), undefined, undefined, tally)
+        for (const g of Object.values(tally)) for (const [z, zt] of Object.entries(g.zone)) { a[z] = (a[z] ?? 0) + zt.fga; t[z] = (t[z] ?? 0) + zt.tightA }
+      }
+    }
+    for (const z of Object.keys(BEFORE)) expect(Math.abs(t[z] / a[z] - BEFORE[z]), z).toBeLessThan(0.04)
+  }, 300000)
+})

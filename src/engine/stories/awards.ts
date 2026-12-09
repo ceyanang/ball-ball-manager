@@ -30,21 +30,20 @@ function candidatesRaw(l: League, season: number): Cand[] {
 
 /**
  * Award weights (spec: docs/superpowers/specs/2026-12-09-skill-curve-design.md). `def` turns defensive value into
- * game-score points for MVP / All-League / ROY; `dpoyDef` weighs it for DPOY; `stopAt` is the opponent FG% a contest
- * is judged against (each shot held under it counts `stop`).
+ * game-score points for MVP / All-League / ROY; `dpoyDef` weighs it for DPOY.
  */
-export const AWARD_W = { def: 0.45, dpoyDef: 1, stopAt: 0.46, stop: 1.6 }
+export const AWARD_W = { def: 0.45, dpoyDef: 1 }
 
 /**
- * Defensive value per game: steals, blocks and boards, his defensive ratings, and (when the season has matchup data)
- * the shots he contested held under `AWARD_W.stopAt`. Seasons from before matchup defence have no `dfga`: that part is 0.
+ * Defensive value per game: steals, blocks and boards, plus his defensive ratings. Contested-shot oFG% is left out on
+ * purpose: bigs contest rim shots and guards threes, so a flat oFG% line reads shot mix as defense (rim protectors
+ * scored worst). Add it back only judged per shot zone.
  */
 export function defenseValue(c: Cand): number {
   const s = c.s, r = c.p.ratings, gp = Math.max(1, s.gp)
   const box = (s.stl * 2.6 + s.blk * 3 + s.dreb * 0.25) / gp
   const rated = (r.perimeterDefense + r.interiorDefense + r.helpDefenseIQ * 0.3) * 0.06
-  const stops = s.dfga ? ((s.dfga * AWARD_W.stopAt - (s.dfgm ?? 0)) / gp) * AWARD_W.stop : 0
-  return box + rated + stops
+  return box + rated
 }
 
 /** MVP / All-League / ROY: offense (game score per game, available) plus defense, plus winning. */

@@ -16,7 +16,7 @@ import { SITUATIONS, optionsFor, rollSituation, situationWeights } from './situa
 import { chargeChance, coverageFor, passRisk, stealChance, stripChance } from './situationPlay'
 import { emptyGameTally, type GameTally } from '../badges/tally'
 import { badgeEffects, badgeUsageMult } from '../badges/effects'
-import { curveRating, simRatings, versatilityBonus } from './skillCurve'
+import { CURVE, curveRating, simRatings, versatilityBonus } from './skillCurve'
 import type { BadgeId } from '../badges/catalog'
 
 /** Tuning constants (calibrated by the realism tests). */
@@ -307,13 +307,18 @@ const newDefView = (): DefView => ({ stamp: -1, per: [], int: [], iq: [], perD: 
  * jumpers) / `tightIn` (interior rating inside) is tight; help at or above `helpStrong` is strong help; a stint past
  * `lateStint` minutes is late; clutch is the last `clutchMin` minutes of Q4 within `clutchPts`, or overtime.
  */
-export const TALLY = { tight: 78, tightIn: 84, helpStrong: 3, lateStint: 6, clutchMin: 5, clutchPts: 5 }
+/** 76.5 / 81.5 (were 78 / 84): contests read curved ratings (`sim/skillCurve.ts`); these keep the tight share per zone where it was. */
+export const TALLY = { tight: 76.5, tightIn: 81.5, helpStrong: 3, lateStint: 6, clutchMin: 5, clutchPts: 5 }
 
 /** Badge constants used beyond `UNIT`: team rebound edge per Rebound Chaser unit, block chance per Rim Protector unit. */
 export const BADGE = { rebEdge: 0.03, rimBlock: 0.4, pickPocketShare: 10 }
 
 const SIDES: readonly Side[] = ['home', 'away']
 const ZONES: ShotZone[] = ['layup', 'driveDunk', 'standDunk', 'close', 'post', 'mid', 'three']
+
+/** Synergy thresholds on in-game (curved) ratings: the same stored 82 dunk / 84 block+help as before the curve. */
+const SYN_DUNK = curveRating(82)
+const SYN_ANCHOR = (curveRating(84, CURVE.keySlope.block) + curveRating(84)) / 2
 
 /** Everything the sim reads about one player for a game (ratings `r` are his in-game ones: stored plus his style boost). */
 function buildProf(p: Player, r: Ratings): PlayerSim {
@@ -392,7 +397,7 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
         arch.baseRole === 'Glass-Cleaning Finisher' ||
         arch.baseRole === 'Interior Force' ||
         arch.baseRole === 'Slasher' ||
-        Math.max(r.standingDunk, r.drivingDunk) >= 82),
+        Math.max(r.standingDunk, r.drivingDunk) >= SYN_DUNK),
     synShooter80: arch.pillars.shooting >= 80,
     synNonShooter: r.threePointShot < 70,
     synStretchBig:
@@ -419,10 +424,10 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
         arch.baseRole === 'Glass-Cleaning Finisher' ||
         arch.baseRole === 'Interior Force' ||
         arch.baseRole === 'Slasher' ||
-        Math.max(r.standingDunk, r.drivingDunk) >= 82),
+        Math.max(r.standingDunk, r.drivingDunk) >= SYN_DUNK),
     synRimProtector:
       (arch.baseRole === 'Rim Protector' && (r.block + r.helpDefenseIQ) / 2 >= 80) ||
-      (r.block + r.helpDefenseIQ) / 2 >= 84,
+      (r.block + r.helpDefenseIQ) / 2 >= SYN_ANCHOR,
     synWeakPerim: r.perimeterDefense < 72 || arch.pillars.perimeterDefense < 72,
     synLockdown:
       arch.baseRole === 'Perimeter Lockdown' ||
