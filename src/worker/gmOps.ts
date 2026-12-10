@@ -1,4 +1,5 @@
 import type { BadgeId } from '../engine/badges/catalog'
+import { enterPrime } from '../engine/career/prime'
 import { playAllStarEvent } from '../engine/allstar/allstar'
 import { buyBadge } from '../engine/career/badgeStore'
 import { declareLoyal, declineTradeOffers, pickTradeOffer, requestTeammateTrade, requestTrade, retractLoyalty, setAvailable, setPreferred } from '../engine/career/agent'
@@ -58,6 +59,7 @@ export type GmMutation =
   | { op: 'careerDraftResolve' }
   | { op: 'careerBuyBadge'; id: BadgeId }
   | { op: 'careerBuyTraining'; group: TrainingGroupId; tier: TrainingTier }
+  | { op: 'careerEnterPrime' }
   | { op: 'careerDeclareLoyal' }
   | { op: 'careerRetractLoyalty' }
   | { op: 'careerSetAvailable'; on: boolean }
@@ -74,7 +76,7 @@ const GM_OPS: ReadonlySet<string> = new Set<GmMutation['op']>([
   'autoMoves', 'rebuild', 'trade', 'claimWaiver', 'offerFa', 'offerResign', 'hireCoach', 'startTraining', 'stopTraining', 'release',
   'draftPick', 'draftAuto', 'draftSim', 'signRights', 'releaseRights', 'inboxMark', 'inboxReadAll', 'respondOffer', 'setRotation',
   'playAllStar', 'careerChooseOffer', 'careerRetire', 'careerRebirth', 'careerRename', 'careerAlertClear', 'careerDraftAnswer',
-  'careerDraftResolve', 'careerBuyBadge', 'careerBuyTraining',
+  'careerDraftResolve', 'careerBuyBadge', 'careerBuyTraining', 'careerEnterPrime',
   'careerDeclareLoyal', 'careerRetractLoyalty', 'careerSetAvailable', 'careerRequestTrade', 'careerRequestTeammateTrade',
   'careerPickTradeOffer', 'careerDeclineTradeOffers', 'careerSetPreferred',
 ])
@@ -146,6 +148,7 @@ export function runGm(l: League, m: GmMutation): GmReply {
     case 'careerDraftResolve': resolveCareerDraft(l, rng()); return {}
     case 'careerBuyBadge': return { data: buyBadge(l, m.id) }
     case 'careerBuyTraining': return { data: buyTraining(l, m.group, m.tier) }
+    case 'careerEnterPrime': return { data: enterPrime(l) }
     case 'careerDeclareLoyal': return noticeOf(declareLoyal(l))
     case 'careerRetractLoyalty': retractLoyalty(l); return {}
     case 'careerSetAvailable': return noticeOf(setAvailable(l, m.on))

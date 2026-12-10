@@ -3,6 +3,7 @@ import type { ShotZone } from '../sim/game'
 import type { GameSp } from './training'
 import type { RoleId } from './trust'
 import type { Asset } from '../gm/trade'
+import type { PrimeState } from './prime'
 
 export type CareerStatus = 'building' | 'draftNight' | 'active' | 'retired'
 /** One answer to an in-game "you're open" moment. */
@@ -64,6 +65,8 @@ export interface CareerState {
   spEarned?: number
   spLog?: { season: number; day: number; amount: number; source: string }[]
   trainings?: number
+  /** Enter your prime (missing = never used). */
+  prime?: PrimeState
   /** Badge store: tiers bought and SP spent on them (missing on older saves = 0). */
   badgesBought?: number
   badgeSpSpent?: number
