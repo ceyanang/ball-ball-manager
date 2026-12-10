@@ -1,7 +1,7 @@
 import { FA_DAYS } from '../gm/roster'
 import { advanceOffseason, simFreeAgency, startNewSeason } from '../gm/offseason'
 import { contractOffers } from './contracts'
-import { refreshScouting } from './agent'
+import { agentWaiting, refreshScouting } from './agent'
 import { retirementPrompt } from './retirement'
 import { awardSp } from './training'
 import { snapshotSummer } from './summer'
@@ -39,7 +39,7 @@ export function careerAdvanceOffseason(l: League, opts: { stopAtReady?: boolean;
   const r = new Rng(next.rng)
   snapshotSummer(next)
   for (let guard = 0; guard < 30; guard++) {
-    if (next.career?.offers || next.career?.retirement) return { status: 'paused', league: next }
+    if (next.career?.offers || next.career?.retirement || agentWaiting(next)) return { status: 'paused', league: next }
     // A reborn rookie waits for his own draft night: the real draft does not start without him.
     if (next.career?.status === 'draftNight') return { status: 'paused', league: next }
     const os = next.offseason

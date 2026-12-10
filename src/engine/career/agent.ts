@@ -1,6 +1,10 @@
-import { capProblem, tradesOpen } from '../gm/cap'
+import { capProblem, teamPlayers, tradesOpen } from '../gm/cap'
 import { askSalary, playerValue, standingsOf } from '../gm/value'
 import type { Rng } from '../rng'
+import { assetLabel, tradeProblem } from '../gm/trade'
+import { fairTrades, moveHim, type HisTrade } from './contracts'
+import { log, pname, tname } from '../gm/cap'
+import { ping } from '../stories/inbox'
 import { suitorReason, teamLabel, projectRole } from './agentTeams'
 import { clamp } from '../stories/state'
 import { buzzOf, fanOf } from '../stories/sentiment'
@@ -57,7 +61,7 @@ export function agentBlocked(l: League, opts: { request?: boolean } = {}): strin
   if (c.retirement) return 'Answer the retirement prompt first.'
   if (c.agent?.tradeOffers?.length) return 'You have trade offers waiting.'
   if (opts.request) {
-    if (!tradesOpen(l)) return 'The trade window is closed.'
+    if (l.phase !== 'regular' || !tradesOpen(l)) return 'The trade window is closed.'
     if (c.agent?.request) return 'You already have a request open.'
     if (c.agent?.cooldownUntil !== undefined && l.day < c.agent.cooldownUntil) return `Your agent needs a break — try again in ${c.agent.cooldownUntil - l.day} days.`
   }
@@ -133,11 +137,117 @@ export function agentSituation(l: League): { record: string; morale: number; rol
   }
 }
 
+/** He is no longer where the agent state was about: loyalty, requests, availability and waiting offers all lapse (cooldown and scouting stay). */
+export function leftTeam(l: League): void {
+  const a = l.career?.agent
+  if (!a) return
+  a.loyal = null
+  a.request = null
+  delete a.availableSince
+  a.tradeOffers = null
+  a.tradeOffersFor = null
+}
+
+/** Says he is open to moving: the weekly trade chance goes up and a fair offer may arrive. */
+export function setAvailable(l: League, on: boolean): string | null {
+  const why = agentBlocked(l)
+  if (why) return why
+  const a = agentOf(l)
+  if (on) a.availableSince = l.day
+  else delete a.availableSince
+  return null
+}
+
+/** A formal demand to be traded, optionally naming up to three teams; resolved at the next weekly step. */
+export function requestTrade(l: League, shortlist?: string[]): string | null {
+  const why = agentBlocked(l, { request: true })
+  if (why) return why
+  const mine = followed(l).teamId
+  agentOf(l).request = { kind: 'self', since: l.day, shortlist: [...new Set(shortlist ?? [])].filter((id) => l.teams[id] && id !== mine).slice(0, 3) }
+  return null
+}
+
+/** 0..1: how likely his own request is granted (stars always get it). Low morale, low trust, a losing team and a crowded roster raise it. */
+export function requestOdds(l: League, p: Player): number {
+  if (isStar(l, p)) return 1
+  const lowMorale = clamp((55 - p.morale) / 55, 0, 1)
+  const lowTrust = 1 - clamp((l.career?.trust?.score ?? 40) / 100, 0, 1)
+  const label = p.teamId ? teamLabel(l, p.teamId) : 'competitive'
+  const losing = label === 'rebuilding' ? 1 : label === 'competitive' ? 0.4 : 0
+  const crowded = p.teamId ? clamp((teamPlayers(l, p.teamId).length - 13) / 2, 0, 1) : 0
+  return clamp(0.1 + 0.35 * lowMorale + 0.25 * lowTrust + 0.2 * losing + 0.1 * crowded, 0.05, 0.9)
+}
+
+const offerText = (l: League, o: HisTrade): string => `${tname(l, o.to)} would send ${o.back.length ? o.back.map((a) => assetLabel(l, a)).join(', ') : 'nothing'}.`
+const toOffers = (l: League, ts: HisTrade[]) => ts.map((o) => ({ toTeamId: o.to, back: o.back, text: offerText(l, o) }))
+const setCooldown = (l: League, days: number): void => { agentOf(l).cooldownUntil = l.day + days }
+
+/** The weekly resolution of his own open request: a star is moved, anyone else rolls `requestOdds`. */
+function resolveOwnRequest(l: League, rng: Rng): 'offers' | 'denied' | null {
+  const a = agentOf(l)
+  const req = a.request!
+  const p = followed(l)
+  a.request = null
+  if (!tradesOpen(l) || !p.teamId) return null
+  const star = isStar(l, p)
+  if (star || rng.next() < requestOdds(l, p)) {
+    const found = fairTrades(l, p.teamId, p, rng, AGENT.offersMax, { only: req.shortlist, relaxed: star })
+    if (found.length) {
+      a.tradeOffers = toOffers(l, found)
+      a.tradeOffersFor = { kind: 'self', targetId: p.id }
+      setCooldown(l, AGENT.cooldown)
+      if (star) { nudgeTrust(l, -AGENT.starCost.trust); bumpBuzz(l, p.id, -AGENT.starCost.fans); p.morale = Math.max(p.morale, 60) }
+      else nudgeTrust(l, -AGENT.plainCost.trust)
+      ping(l, 'tradeRequest', `agent-offers-${l.season}-${l.day}`, 'Your agent has trade offers', 'The front office will move you. Pick where you want to go.')
+      return 'offers'
+    }
+  }
+  p.morale = clamp(p.morale + AGENT.deniedMorale, 0, 100)
+  setCooldown(l, AGENT.deniedCooldown)
+  l.career!.log.push({ season: l.season, text: 'Asked for a trade; the front office said no.' })
+  ping(l, 'tradeRequest', `agent-denied-${l.season}-${l.day}`, 'Trade request denied', `${tname(l, p.teamId)} aren’t moving you right now.`)
+  return 'denied'
+}
+
 /**
- * The weekly Agent step (same day as the sudden-move roll). Returns true when it changed his team or created offers,
- * so the caller skips the sudden roll that week.
+ * The weekly Agent step (same day as the sudden-move roll): refreshes the scouting report, resolves his open request,
+ * and lets an "available" player hear a fair offer. `'offers'` means a choice is waiting; `'denied'` that a request
+ * was settled (the caller skips the sudden roll for both).
  */
-export function weeklyAgent(l: League, _rng: Rng): boolean {
+export function weeklyAgent(l: League, rng: Rng): 'offers' | 'denied' | null {
   refreshScouting(l)
-  return false
+  const a = agentOf(l)
+  if (a.tradeOffers?.length) return null
+  if (a.request) return resolveOwnRequest(l, rng)
+  const p = followed(l)
+  if (a.availableSince !== undefined && p.teamId && tradesOpen(l) && rng.next() < 0.4) {
+    const found = fairTrades(l, p.teamId, p, rng, AGENT.offersMax)
+    if (found.length) {
+      a.tradeOffers = toOffers(l, found)
+      a.tradeOffersFor = { kind: 'self', targetId: p.id }
+      ping(l, 'tradeRequest', `agent-offers-${l.season}-${l.day}`, 'Teams are calling', 'Your agent has trade offers on the table.')
+      return 'offers'
+    }
+  }
+  return null
+}
+
+/** He takes one of the waiting offers: the same move a sudden trade makes, with the agent's name on it. */
+export function pickTradeOffer(l: League, index: number): string | null {
+  const a = agentOf(l)
+  const o = a.tradeOffers?.[index]
+  const p = followed(l)
+  if (!o || !p.teamId) return 'That offer is gone.'
+  const bad = tradeProblem(l, { a: o.toTeamId, b: p.teamId, aGives: o.back, bGives: [{ kind: 'player', id: p.id }] })
+  if (bad) { a.tradeOffers = a.tradeOffers!.filter((_, i) => i !== index); if (!a.tradeOffers.length) a.tradeOffers = null; return bad }
+  const from = p.teamId
+  moveHim(l, from, o.toTeamId, o.back, 'Your agent got you where you wanted to go.')
+  return null
+}
+
+/** He turns them all down; the cooldown stays. */
+export function declineTradeOffers(l: League): void {
+  const a = agentOf(l)
+  a.tradeOffers = null
+  a.tradeOffersFor = null
 }

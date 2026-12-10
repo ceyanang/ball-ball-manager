@@ -7,7 +7,7 @@ import { awardGameSp } from '../career/training'
 import { careerCoachRotation, recordTrustGame } from '../career/trust'
 import { scopedPlayersOf, scopedRoster, withOvrMemo, withoutOvrMemo } from '../career/careerOvr'
 import { rollSuddenMove } from '../career/contracts'
-import { weeklyAgent } from '../career/agent'
+import { agentWaiting, weeklyAgent } from '../career/agent'
 import { onCareerOffseasonStart } from '../career/offseason'
 import { storyRng } from '../stories/state'
 import type { PlayEvent } from '../sim/playlog'
@@ -143,7 +143,7 @@ export function stepDay(league: League, rng: Rng, capture?: Capture, pause = fal
 function stepDayInner(league: League, rng: Rng, capture: Capture | undefined, pause: boolean, careerAuto: boolean): boolean {
   if (league.phase === 'offseason') return false
   // MyCareer: a contract decision is waiting on him, so the calendar holds until he answers.
-  if (league.career?.offers || league.career?.retirement) return true
+  if (league.career?.offers || league.career?.retirement || agentWaiting(league)) return true
   const userGameToday = league.games.find(
     (g) => g.day === league.day && !g.result && (league.phase === 'playoffs') === (g.playoff !== null) && (g.homeId === league.userTeamId || g.awayId === league.userTeamId),
   )
@@ -200,7 +200,11 @@ function stepDayInner(league: League, rng: Rng, capture: Capture | undefined, pa
   const offer = afterDay(league, played, newsFrom, txFrom)
   const popup = pause && !!userGameToday && afterUserGame(league, userGameToday)
   // MyCareer: once a week the league may trade or cut him (weighted by how he is playing).
-  const moved = league.career?.status === 'active' && league.phase === 'regular' && league.day % 7 === 3 && (weeklyAgent(league, storyRng(league, 823)) || !!rollSuddenMove(league, storyRng(league, 811)))
+  let moved = false
+  if (league.career?.status === 'active' && league.phase === 'regular' && league.day % 7 === 3) {
+    const agent = weeklyAgent(league, storyRng(league, 823))
+    moved = agent === 'offers' || (!agent && !!rollSuddenMove(league, storyRng(league, 811)))
+  }
   league.day++
   return offer || allStarNow || popup || moved
 }
@@ -220,7 +224,7 @@ export function simDays(league: League, days: number, opts: SimOpts = {}): Leagu
   const rng = new Rng(next.rng)
   const phase = next.phase
   inDaysScope(next, () => {
-    for (let i = 0; i < days && next.phase === phase && !next.career?.offers && !next.career?.retirement; i++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
+    for (let i = 0; i < days && next.phase === phase && !next.career?.offers && !next.career?.retirement && !agentWaiting(next); i++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
   })
   return next
 }
@@ -264,7 +268,7 @@ export function simUntil(league: League, target: 'regularEnd' | 'playoffsEnd' | 
     : target === 'regularEnd' ? next.phase !== 'regular' : next.phase === 'offseason'
   // A trade offer for the user pauses the sim so they can answer it.
   inDaysScope(next, () => {
-    for (let guard = 0; !done() && !next.career?.offers && !next.career?.retirement && guard < 1000; guard++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
+    for (let guard = 0; !done() && !next.career?.offers && !next.career?.retirement && !agentWaiting(next) && guard < 1000; guard++) if (stepDay(next, rng, undefined, opts.pauseForEvents) && (opts.stopOnOffer || next.events.pending)) break
   })
   return next
 }

@@ -186,3 +186,123 @@ describe('scouting', () => {
     expect(agentSituation(l).leverage).toBe('high')
   })
 })
+
+// ---- Task 5: his own trade request and "available" ----
+import { AGENT, declineTradeOffers, pickTradeOffer, requestOdds, requestTrade, setAvailable, weeklyAgent } from '../../src/engine/career/agent'
+
+const fakeRng = (next: number) => ({ next: () => next, shuffle: <T,>(a: T[]) => [...a], int: (a: number) => a }) as unknown as Rng
+const makeStar = (l: League) => { const t = ensureTrust(l)!; t.role = 'star'; t.score = 95 }
+
+describe('own trade request', () => {
+  it('is refused after the deadline, with offers pending, in cooldown, or without a team', () => {
+    const l = active()
+    l.day = l.tradeDeadlineDay + 1
+    expect(requestTrade(l)).toMatch(/closed/)
+    const l2 = active()
+    l2.career!.offers = contractOffers(l2)
+    expect(requestTrade(l2)).toMatch(/\S/)
+    const l3 = active()
+    agentOf(l3).cooldownUntil = l3.day + 10
+    expect(requestTrade(l3)).toMatch(/break/)
+    const l4 = active()
+    me(l4).teamId = null
+    expect(requestTrade(l4)).toMatch(/\S/)
+    const l5 = active()
+    expect(requestTrade(l5)).toBeNull()
+    expect(requestTrade(l5)).toMatch(/already/)
+  })
+  it('a star request ends in 1-3 trade offers within one weekly step, and sets the cooldown', () => {
+    let l = active()
+    makeStar(l)
+    expect(requestTrade(l)).toBeNull()
+    l.day = 3
+    l = simDays(l, 1)
+    const a = l.career!.agent!
+    expect(a.tradeOffers!.length).toBeGreaterThanOrEqual(1)
+    expect(a.tradeOffers!.length).toBeLessThanOrEqual(AGENT.offersMax)
+    expect(a.request).toBeNull()
+    expect(a.cooldownUntil).toBe(3 + AGENT.cooldown)
+  })
+  it('a star request still gets an offer when nobody can pay by value', () => {
+    const l = active()
+    makeStar(l)
+    const mine = me(l).teamId!
+    for (const q of Object.values(l.players)) if (q.teamId && q.teamId !== mine) q.ratings = Object.fromEntries(Object.keys(q.ratings).map((k) => [k, 40])) as typeof q.ratings
+    for (const pk of l.picks) pk.ownerId = mine
+    requestTrade(l)
+    expect(weeklyAgent(l, fakeRng(0.5))).toBe('offers')
+    expect(agentOf(l).tradeOffers!.length).toBeGreaterThanOrEqual(1)
+  })
+  it('picking an offer moves him, the league follows, and the offers and loyalty clear', () => {
+    const l = active()
+    makeStar(l)
+    declareLoyal(l)
+    requestTrade(l)
+    weeklyAgent(l, fakeRng(0.5))
+    const to = agentOf(l).tradeOffers![0].toTeamId
+    expect(pickTradeOffer(l, 0)).toBeNull()
+    expect(me(l).teamId).toBe(to)
+    expect(l.userTeamId).toBe(to)
+    expect(agentOf(l).tradeOffers).toBeNull()
+    expect(agentOf(l).loyal).toBeNull()
+  })
+  it('declining clears the offers and keeps the cooldown', () => {
+    const l = active()
+    makeStar(l)
+    requestTrade(l)
+    weeklyAgent(l, fakeRng(0.5))
+    declineTradeOffers(l)
+    expect(agentOf(l).tradeOffers).toBeNull()
+    expect(agentOf(l).cooldownUntil).toBeGreaterThan(l.day)
+  })
+  it('request odds rise with low morale and low trust', () => {
+    const l = active()
+    const p = me(l)
+    p.morale = 90
+    const calm = requestOdds(l, p)
+    p.morale = 10
+    expect(requestOdds(l, p)).toBeGreaterThan(calm)
+    ensureTrust(l)!.score = 90
+    const trusted = requestOdds(l, p)
+    ensureTrust(l)!.score = 10
+    expect(requestOdds(l, p)).toBeGreaterThan(trusted)
+  })
+  it('a denied request costs morale and sets the longer cooldown', () => {
+    const l = active()
+    me(l).morale = 80
+    requestTrade(l)
+    expect(weeklyAgent(l, fakeRng(0.999))).toBe('denied')
+    expect(me(l).morale).toBe(80 + AGENT.deniedMorale)
+    expect(agentOf(l).cooldownUntil).toBe(l.day + AGENT.deniedCooldown)
+    expect(agentOf(l).request).toBeNull()
+  })
+  it('a granted non-star request produces offers', () => {
+    const l = active()
+    requestTrade(l)
+    expect(weeklyAgent(l, fakeRng(0))).toBe('offers')
+  })
+  it('setAvailable raises the weekly trade chance and sets availableSince', () => {
+    const l = active()
+    vet(l)
+    weakTeammates(l)
+    const before = suddenMoveChance(l).trade
+    expect(setAvailable(l, true)).toBeNull()
+    expect(agentOf(l).availableSince).toBe(l.day)
+    expect(suddenMoveChance(l).trade).toBeCloseTo(before * AGENT.availableOdds, 9)
+  })
+  it('the calendar stops while trade offers are waiting', () => {
+    const l = active()
+    makeStar(l)
+    requestTrade(l)
+    weeklyAgent(l, fakeRng(0.5))
+    const day = l.day
+    expect(simDays(l, 3).day).toBe(day)
+  })
+  it('an open request lapses if he leaves the team another way', () => {
+    const l = active()
+    requestTrade(l)
+    const other = Object.keys(l.teams).find((id) => id !== me(l).teamId)!
+    acceptOffer(l, { teamId: other, salary: 2000, years: 2, note: 'x' })
+    expect(agentOf(l).request).toBeNull()
+  })
+})
