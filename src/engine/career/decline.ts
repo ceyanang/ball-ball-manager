@@ -65,3 +65,12 @@ export function ageDecline(l: League, p: Player, rng: Rng): void {
     if (n) applyLoss(l, p, k, n, 'aging')
   }
 }
+
+/** Points lost per prime year he spent past 29, when that prime ends. */
+export const EXIT_PER_YEAR = 2
+
+/** Exit hit for `k` after a prime with `years` seasons past 29: 2 a year, athletic more, softened by durability. */
+export function exitHit(years: number, k: keyof Ratings, durability: number): number {
+  if (years <= 0 || k === 'intangibles') return 0
+  return EXIT_PER_YEAR * years * (ATHLETIC.has(k) ? DECLINE.athletic : 1) * durabilityFactor(durability)
+}
