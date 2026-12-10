@@ -22,6 +22,14 @@ export function progressOf(cur: Ratings, max: Ratings, pos: Position): number {
   return den > 1e-9 ? num / den : 1
 }
 
+/** His max build before age took anything off: today's ceiling (`max`) plus the points lost for good (`lost`). */
+export function refMax(b: { max: Ratings; lost?: Partial<Record<keyof Ratings, number>> }): Ratings {
+  if (!b.lost) return b.max
+  const out = { ...b.max }
+  for (const [k, n] of Object.entries(b.lost)) out[k as keyof Ratings] += n ?? 0
+  return out
+}
+
 /**
  * The followed player's Career OVR, anchored to the real league formula: it is `computeOvr` of his ratings, rescaled
  * linearly so his draft-night ratings read START_OVR and his max build reads exactly 99. So a displayed 80 plays like an
@@ -30,10 +38,11 @@ export function progressOf(cur: Ratings, max: Ratings, pos: Position): number {
 export function careerOvr(p: Player): number {
   const b = p.careerBuild
   if (!b) return computeOvr(p.ratings, p.pos)
+  const max = refMax(b)
   const start = {} as Ratings
-  for (const k of RATING_KEYS) start[k] = k === 'intangibles' ? b.max[k] : Math.round(CAREER_FLOOR + b.startFraction * (b.max[k] - CAREER_FLOOR))
-  const real0 = computeOvr(start, p.pos), real1 = computeOvr(b.max, p.pos), real = computeOvr(p.ratings, p.pos)
-  if (real1 - real0 < 1) return progressOf(p.ratings, b.max, p.pos) >= 0.999 ? RATING_MAX : START_OVR
+  for (const k of RATING_KEYS) start[k] = k === 'intangibles' ? max[k] : Math.round(CAREER_FLOOR + b.startFraction * (max[k] - CAREER_FLOOR))
+  const real0 = computeOvr(start, p.pos), real1 = computeOvr(max, p.pos), real = computeOvr(p.ratings, p.pos)
+  if (real1 - real0 < 1) return progressOf(p.ratings, max, p.pos) >= 0.999 ? RATING_MAX : START_OVR
   const v = START_OVR + (RATING_MAX - START_OVR) * ((real - real0) / (real1 - real0))
   return Math.round(clamp(v, START_OVR - 10, RATING_MAX))
 }

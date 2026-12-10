@@ -12,8 +12,8 @@ export const DECLINE = {
   /** Age the first loss lands (the offseason he turns this age). */
   start: 30,
   /** Points a year at `start`, and how much more each year after. */
-  base: 0.6,
-  ramp: 0.3,
+  base: 0.4,
+  ramp: 0.2,
   /** Athletic ratings lose this many times as much. */
   athletic: 1.6,
   /** Durability at or above `durFrom` slows loss, down to `durMin` × at 99. */

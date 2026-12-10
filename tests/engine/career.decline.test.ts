@@ -48,3 +48,44 @@ describe('age decline', () => {
     expect(p.ratings.block).toBeLessThanOrEqual(p.careerBuild!.max.block)
   })
 })
+
+import { ageCareerPlayer } from '../../src/engine/career/growth'
+import { ovrOf } from '../../src/engine/career/careerOvr'
+
+function maxed(dur: number) {
+  const l = active(), p = me(l)
+  p.careerBuild!.max.overallDurability = dur
+  p.ratings = { ...p.careerBuild!.max }
+  p.age = 29
+  return { l, p }
+}
+function ageTo(l: League, p: ReturnType<typeof me>, age: number, seed = 3): Record<number, number> {
+  const out: Record<number, number> = { [p.age]: ovrOf(p) }
+  const rng = new Rng({ s: seed })
+  while (p.age < age) {
+    p.age++
+    ageCareerPlayer(l, p, rng)
+    p.ratings = { ...p.careerBuild!.max } // he re-trains everything he can
+    out[p.age] = ovrOf(p)
+  }
+  return out
+}
+
+describe('OVR and the decline curve', () => {
+  it('lost points lower his OVR even when he is at his (lowered) max', () => {
+    const { l, p } = maxed(50)
+    expect(ovrOf(p)).toBe(99)
+    for (const k of RATING_KEYS) if (k !== 'intangibles') applyLoss(l, p, k, 3, 'aging')
+    expect(ovrOf(p)).toBeLessThan(99)
+  })
+  it('a 99 is about 89 at 36', () => {
+    const avg = (age: number) => { let s = 0; for (let i = 1; i <= 8; i++) { const { l, p } = maxed(50); s += ageTo(l, p, 36, i)[age] } return s / 8 }
+    expect(avg(30)).toBeGreaterThanOrEqual(97)
+    expect(avg(36)).toBeGreaterThanOrEqual(88)
+    expect(avg(36)).toBeLessThanOrEqual(90)
+  })
+  it('durability 85 ages better than 50', () => {
+    const a = maxed(50), b = maxed(85)
+    expect(ageTo(b.l, b.p, 36)[36]).toBeGreaterThan(ageTo(a.l, a.p, 36)[36])
+  })
+})
