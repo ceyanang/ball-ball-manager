@@ -42,17 +42,7 @@ export const ROLE_MARKS: number[] = ROLE_ORDER.slice(1).map((id) => ROLE_INFO[id
 /** "12-20 min" band label. */
 export const bandText = (role: RoleId): string => `${ROLE_INFO[role].band[0]}–${ROLE_INFO[role].band[1]} min`
 
-/** The role he is likely to land in on a team: his OVR against the two nearest players above him at his spot. */
-export function projectRole(l: League, p: Player, teamId: string): RoleId {
-  const peers = Object.values(l.players)
-    .filter((q) => q.teamId === teamId && q.id !== p.id && !q.retired && Math.abs(SLOT_IDX[q.pos] - SLOT_IDX[p.pos]) <= 1)
-    .sort((a, b) => ovrOf(b) - ovrOf(a))
-  const mine = ovrOf(p)
-  const ahead = peers.filter((q) => ovrOf(q) > mine).slice(-TRUST.aheadN)
-  const ref = ahead.length ? ahead.reduce((s, q) => s + ovrOf(q), 0) / ahead.length : peers.length ? ovrOf(peers[0]) : mine
-  const base = Math.max(TRUST.baseMin, Math.min(TRUST.baseMax, TRUST.start + TRUST.ovrGain * (mine - ref)))
-  return roleAt(base)
-}
+export { projectRole } from '../../../engine/career/agentTeams'
 
 /** His OVR at the start of each season (oldest first) plus today's, for a "growth by season" row. */
 export function ovrBySeason(p: Player, season: number): { season: number; ovr: number }[] {

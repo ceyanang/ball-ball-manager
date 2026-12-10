@@ -7,6 +7,7 @@ import { awardGameSp } from '../career/training'
 import { careerCoachRotation, recordTrustGame } from '../career/trust'
 import { scopedPlayersOf, scopedRoster, withOvrMemo, withoutOvrMemo } from '../career/careerOvr'
 import { rollSuddenMove } from '../career/contracts'
+import { weeklyAgent } from '../career/agent'
 import { onCareerOffseasonStart } from '../career/offseason'
 import { storyRng } from '../stories/state'
 import type { PlayEvent } from '../sim/playlog'
@@ -199,7 +200,7 @@ function stepDayInner(league: League, rng: Rng, capture: Capture | undefined, pa
   const offer = afterDay(league, played, newsFrom, txFrom)
   const popup = pause && !!userGameToday && afterUserGame(league, userGameToday)
   // MyCareer: once a week the league may trade or cut him (weighted by how he is playing).
-  const moved = league.career?.status === 'active' && league.phase === 'regular' && league.day % 7 === 3 && !!rollSuddenMove(league, storyRng(league, 811))
+  const moved = league.career?.status === 'active' && league.phase === 'regular' && league.day % 7 === 3 && (weeklyAgent(league, storyRng(league, 823)) || !!rollSuddenMove(league, storyRng(league, 811)))
   league.day++
   return offer || allStarNow || popup || moved
 }

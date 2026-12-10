@@ -1,6 +1,8 @@
 import { capProblem, teamPlayers } from '../gm/cap'
 import { askSalary, standingsOf, strengthOrder } from '../gm/value'
+import { SLOT_IDX } from '../sim/rotation'
 import { ovrOf } from './careerOvr'
+import { TRUST, roleAt, type RoleId } from './trust'
 import type { League, Player } from '../types'
 import type { ReasonId, TeamLabel } from './types'
 
@@ -42,4 +44,16 @@ export function suitorReason(l: League, teamId: string, p: Player): { id: Reason
   if (label === 'rebuilding' && avgAge < 24 && p.age >= 27) return pick('vetForKids')
   if (label === 'contender' && top8.filter((q) => ovrOf(q) > mine).length < 6) return pick('contenderPiece')
   return null
+}
+
+/** The role he is likely to land in on a team: his OVR against the two nearest players above him at his spot. */
+export function projectRole(l: League, p: Player, teamId: string): RoleId {
+  const peers = Object.values(l.players)
+    .filter((q) => q.teamId === teamId && q.id !== p.id && !q.retired && Math.abs(SLOT_IDX[q.pos] - SLOT_IDX[p.pos]) <= 1)
+    .sort((a, b) => ovrOf(b) - ovrOf(a))
+  const mine = ovrOf(p)
+  const ahead = peers.filter((q) => ovrOf(q) > mine).slice(-TRUST.aheadN)
+  const ref = ahead.length ? ahead.reduce((s, q) => s + ovrOf(q), 0) / ahead.length : peers.length ? ovrOf(peers[0]) : mine
+  const base = Math.max(TRUST.baseMin, Math.min(TRUST.baseMax, TRUST.start + TRUST.ovrGain * (mine - ref)))
+  return roleAt(base)
 }

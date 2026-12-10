@@ -50,7 +50,7 @@ export function contractOffers(l: League): CareerOffer[] {
     const why = suitorReason(l, teamId, p)
     scored.push({
       o: { teamId, salary, years: yrs, note: `${mine ? 'Re-sign' : 'Offer'} · ${role}`, label: teamLabel(l, teamId), ...(why ? { reason: why.id, reasonText: why.text } : {}) },
-      v: salary * (1 + 0.15 * quality + (role === 'starter minutes' ? 0.1 : 0) + (why ? 0.12 : mine ? 0 : -0.1)) + (mine ? 250 : 0),
+      v: salary * (1 + 0.15 * quality + (role === 'starter minutes' ? 0.1 : 0) + (why ? 0.12 : mine ? 0 : -0.1) + (l.career?.agent?.preferred?.includes(teamId) ? 0.05 : 0)) + (mine ? 250 : 0),
     })
   }
   const ranked = scored.sort((a, b) => b.v - a.v)

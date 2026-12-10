@@ -1,6 +1,7 @@
 import { FA_DAYS } from '../gm/roster'
 import { advanceOffseason, simFreeAgency, startNewSeason } from '../gm/offseason'
 import { contractOffers } from './contracts'
+import { refreshScouting } from './agent'
 import { retirementPrompt } from './retirement'
 import { awardSp } from './training'
 import { snapshotSummer } from './summer'
@@ -24,7 +25,7 @@ export function onCareerOffseasonStart(l: League): void {
     awardSp(l, campSp(p.age), 'Training camp')
   }
   if (r) c.retirement = r
-  else if (p.contract && p.contract.expires <= l.season) c.offers = contractOffers(l)
+  else if (p.contract && p.contract.expires <= l.season) { refreshScouting(l); c.offers = contractOffers(l) }
 }
 
 /**

@@ -122,3 +122,67 @@ describe('loyalty', () => {
     expect(ensureTrust(l)!.score).toBe(t0 - 3)
   })
 })
+
+// ---- Task 4: scouting and preferred teams ----
+import { agentSituation, refreshScouting, setPreferred } from '../../src/engine/career/agent'
+import { simDays } from '../../src/engine/season/advance'
+
+describe('scouting', () => {
+  it('lists up to 6 suitors with reasons, none from his own team, best first', () => {
+    const l = active()
+    refreshScouting(l)
+    const s = agentOf(l).scouting!
+    expect(s.length).toBeGreaterThan(0)
+    expect(s.length).toBeLessThanOrEqual(6)
+    expect(s.every((x) => x.teamId !== me(l).teamId && x.reasonText.length > 0)).toBe(true)
+    expect(s.map((x) => x.interest)).toEqual([...s.map((x) => x.interest)].sort((a, b) => b - a))
+    expect(s.every((x) => x.interest > 0)).toBe(true)
+  })
+  it('is deterministic for the same save', () => {
+    const l = active()
+    refreshScouting(l)
+    const a = JSON.stringify(agentOf(l).scouting)
+    refreshScouting(l)
+    expect(JSON.stringify(agentOf(l).scouting)).toBe(a)
+  })
+  it('refreshes weekly in season', () => {
+    const l = simDays(active(), 8)
+    expect(l.career!.agent?.scoutedAt).toBeGreaterThanOrEqual(1)
+    expect(l.career!.agent?.scouting?.length).toBeGreaterThan(0)
+  })
+  it('a preferred team gets more interest, without removing the others', () => {
+    const l = active()
+    refreshScouting(l)
+    const before = agentOf(l).scouting!
+    const t = before.at(-1)!.teamId
+    setPreferred(l, [t])
+    refreshScouting(l)
+    const after = agentOf(l).scouting!
+    expect(after.find((x) => x.teamId === t)!.interest).toBeGreaterThan(before.find((x) => x.teamId === t)!.interest)
+    expect(after.length).toBe(before.length)
+  })
+  it('setPreferred keeps at most 3 and drops his own team and unknown ids', () => {
+    const l = active()
+    const ids = Object.keys(l.teams).filter((id) => id !== me(l).teamId)
+    setPreferred(l, [me(l).teamId!, 'nope', ids[0], ids[1], ids[2], ids[3]])
+    expect(agentOf(l).preferred).toEqual([ids[0], ids[1], ids[2]])
+  })
+  it('a preferred team is never pushed down the contract offers', () => {
+    const l = active()
+    expiring(l)
+    const base = contractOffers(l)
+    const t = base[Math.min(2, base.length - 2)].teamId
+    setPreferred(l, [t])
+    const after = contractOffers(l)
+    expect(after.findIndex((o) => o.teamId === t)).toBeGreaterThanOrEqual(0)
+    expect(after.findIndex((o) => o.teamId === t)).toBeLessThanOrEqual(base.findIndex((o) => o.teamId === t))
+  })
+  it('agentSituation reads his record, role, label and leverage', () => {
+    const l = active()
+    const s = agentSituation(l)
+    expect(s.record).toMatch(/^\d+-\d+$/)
+    expect(['high', 'medium', 'low']).toContain(s.leverage)
+    ensureTrust(l)!.role = 'star'
+    expect(agentSituation(l).leverage).toBe('high')
+  })
+})

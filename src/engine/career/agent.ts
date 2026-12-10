@@ -1,9 +1,13 @@
-import { tradesOpen } from '../gm/cap'
+import { capProblem, tradesOpen } from '../gm/cap'
+import { askSalary, playerValue, standingsOf } from '../gm/value'
+import type { Rng } from '../rng'
+import { suitorReason, teamLabel, projectRole } from './agentTeams'
 import { clamp } from '../stories/state'
 import { buzzOf, fanOf } from '../stories/sentiment'
 import { ensureTrust } from './trust'
 import type { League, Player } from '../types'
-import type { AgentState } from './types'
+import type { AgentState, Suitor, TeamLabel } from './types'
+import type { RoleId } from './trust'
 
 /** Tunables for the Agent. */
 export const AGENT = {
@@ -84,4 +88,56 @@ export function retractLoyalty(l: League): void {
   a.loyal = null
   nudgeTrust(l, -AGENT.retractTrust)
   bumpBuzz(l, followed(l).id, -AGENT.retractFans)
+}
+
+const NEED: Record<Suitor['reason'], number> = { needsRole: 1, buildAround: 0.7, contenderPiece: 0.6, vetForKids: 0.5 }
+const PREFERRED_BUMP = 0.15
+
+/** Up to 6 teams that might want him, best first: need, what he is worth to them, cap room, and a nudge for preferred teams. */
+export function refreshScouting(l: League): void {
+  const p = followed(l)
+  const a = agentOf(l)
+  const pref = new Set(a.preferred ?? [])
+  const ask = askSalary(l, p)
+  const worth = (mode: 'contend' | 'rebuild') => playerValue(l, p, mode)
+  const top = Math.max(worth('contend'), worth('rebuild'), 1e-9)
+  const out: Suitor[] = []
+  for (const teamId of Object.keys(l.teams)) {
+    if (teamId === p.teamId) continue
+    const why = suitorReason(l, teamId, p)
+    if (!why) continue
+    const label = teamLabel(l, teamId)
+    const capRoom = !capProblem(l, teamId, { addSalary: ask, addCount: 1 })
+    const mode = label === 'contender' ? 'contend' : 'rebuild'
+    const interest = NEED[why.id] + 0.5 * (worth(mode) / top) + (capRoom ? 0.2 : 0) + (pref.has(teamId) ? PREFERRED_BUMP : 0)
+    out.push({ teamId, label, reason: why.id, reasonText: why.text, interest: Math.round(interest * 1000) / 1000, role: projectRole(l, p, teamId), capRoom })
+  }
+  a.scouting = out.sort((x, y) => y.interest - x.interest || (x.teamId < y.teamId ? -1 : 1)).slice(0, 6)
+  a.scoutedAt = l.day
+}
+
+/** Up to three teams he'd rather go to: a nudge for scouting and offers, never a guarantee. */
+export function setPreferred(l: League, teamIds: string[]): void {
+  const mine = followed(l).teamId
+  agentOf(l).preferred = [...new Set(teamIds)].filter((id) => l.teams[id] && id !== mine).slice(0, 3)
+}
+
+/** What the Agent screen shows first: where his team stands and how much leverage he has. */
+export function agentSituation(l: League): { record: string; morale: number; role: RoleId; label: TeamLabel; leverage: 'high' | 'medium' | 'low' } {
+  const p = followed(l)
+  const row = p.teamId ? standingsOf(l).find((r) => r.teamId === p.teamId) : undefined
+  const role = l.career?.trust?.role ?? 'rotation'
+  return {
+    record: `${row?.w ?? 0}-${row?.l ?? 0}`, morale: p.morale, role, label: p.teamId ? teamLabel(l, p.teamId) : 'competitive',
+    leverage: isStar(l, p) ? 'high' : role === 'starter' || role === 'sixthMan' ? 'medium' : 'low',
+  }
+}
+
+/**
+ * The weekly Agent step (same day as the sudden-move roll). Returns true when it changed his team or created offers,
+ * so the caller skips the sudden roll that week.
+ */
+export function weeklyAgent(l: League, _rng: Rng): boolean {
+  refreshScouting(l)
+  return false
 }
