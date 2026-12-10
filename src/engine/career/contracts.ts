@@ -9,6 +9,7 @@ import type { Rng } from '../rng'
 import type { League, Player } from '../types'
 import type { CareerOffer } from './types'
 import { impactScore } from './impact'
+import { suitorReason, teamLabel } from './agentTeams'
 
 export type { CareerOffer }
 
@@ -40,16 +41,17 @@ export function contractOffers(l: League): CareerOffer[] {
     const yrs = clamp(years + rng.int(-1, 1), 1, 5)
     if (capProblem(l, teamId, { addSalary: salary, addCount: mine ? 0 : 1 })) continue
     const role = roleNote(l, teamId, p)
+    const why = suitorReason(l, teamId, p)
     scored.push({
-      o: { teamId, salary, years: yrs, note: `${mine ? 'Re-sign' : 'Offer'} · ${role}` },
-      v: salary * (1 + 0.15 * quality + (role === 'starter minutes' ? 0.1 : 0)) + (mine ? 250 : 0),
+      o: { teamId, salary, years: yrs, note: `${mine ? 'Re-sign' : 'Offer'} · ${role}`, label: teamLabel(l, teamId), ...(why ? { reason: why.id, reasonText: why.text } : {}) },
+      v: salary * (1 + 0.15 * quality + (role === 'starter minutes' ? 0.1 : 0) + (why ? 0.12 : mine ? 0 : -0.1)) + (mine ? 250 : 0),
     })
   }
   const best = scored.sort((a, b) => b.v - a.v).slice(0, 3).map((x) => x.o)
   // The floor: a minimum deal from whichever team is shortest of players (cap exception; a spot is cleared on signing).
   const shortest = Object.keys(l.teams).sort((a, b) => teamPlayers(l, a).length - teamPlayers(l, b).length || (a < b ? -1 : 1))[0]
   const minTeam = current && room(l, current) ? current : shortest
-  return [...best, { teamId: minTeam, salary: MIN_SALARY, years: 1, note: 'Minimum deal · prove yourself' }]
+  return [...best, { teamId: minTeam, salary: MIN_SALARY, years: 1, note: 'Minimum deal · prove yourself', label: teamLabel(l, minTeam) }]
 }
 
 /** Signs him with the chosen team: the league follows him (`userTeamId`), and a full roster loses its weakest man. */

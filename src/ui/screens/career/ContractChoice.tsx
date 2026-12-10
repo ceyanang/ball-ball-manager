@@ -3,12 +3,19 @@ import { money, teamFull } from '../../util'
 import { useStore } from '../../store'
 import { ROLE_INFO } from '../../../engine/career/trust'
 import { projectRole } from './careerUi'
+import type { League } from '../../../engine/types'
+import { LABEL_TEXT } from '../../../engine/career/agentTeams'
 
 /** The contract decision: shown over everything, and nothing moves until he picks. */
 export function ContractChoice() {
   const league = useStore((s) => s.league)
   const choose = useStore((s) => s.chooseOffer)
   const busy = useStore((s) => s.busy)
+  return <ContractChoiceView league={league} choose={choose} busy={busy} />
+}
+
+/** The pop-up itself, with its inputs passed in (so it renders without the store). */
+export function ContractChoiceView({ league, choose, busy }: { league: League | null; choose: (i: number) => void; busy: boolean }) {
   const offers = league?.career?.offers
   if (!league || !offers?.length) return null
   const p = league.players[league.career!.playerId]
@@ -20,7 +27,7 @@ export function ContractChoice() {
         <div className="stack">
           {offers.map((o, i) => (
             <button key={i} className="btn" disabled={busy} onClick={() => choose(i)} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', textAlign: 'left' }}>
-              <span><b>{teamFull(league.teams[o.teamId])}</b><br /><span className="muted">{o.note}</span><br /><span className="cd-contract-role" title="A projection from your OVR against the players ahead of you at your spot">Likely role: {ROLE_INFO[projectRole(league, p, o.teamId)].emoji} {ROLE_INFO[projectRole(league, p, o.teamId)].label}</span></span>
+              <span><b>{teamFull(league.teams[o.teamId])}</b>{o.label && <span className="muted"> · {LABEL_TEXT[o.label]}</span>}<br /><span className="muted">{o.note}</span><br />{o.reasonText && <><span>{o.reasonText}</span><br /></>}<span className="cd-contract-role" title="A projection from your OVR against the players ahead of you at your spot">Likely role: {ROLE_INFO[projectRole(league, p, o.teamId)].emoji} {ROLE_INFO[projectRole(league, p, o.teamId)].label}</span></span>
               <span className="num">{money(Math.min(o.salary, MAX_SALARY))}/yr<br /><span className="muted">{o.years} yr{o.years > 1 ? 's' : ''}</span></span>
             </button>
           ))}
