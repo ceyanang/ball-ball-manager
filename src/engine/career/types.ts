@@ -1,6 +1,8 @@
 import type { Ratings } from '../types'
 import type { ShotZone } from '../sim/game'
 import type { GameSp } from './training'
+import type { RoleId } from './trust'
+import type { Asset } from '../gm/trade'
 
 export type CareerStatus = 'building' | 'draftNight' | 'active' | 'retired'
 /** One answer to an in-game "you're open" moment. */
@@ -12,7 +14,25 @@ export interface CareerBuild { max: Ratings; startFraction: number; startProgres
 export interface GrowthEntry { season: number; day: number; key: keyof Ratings; delta: number; source: string }
 /** The game being played right now: saved so a reload asks the same moment again (Task 7 fills `rngState`). */
 export interface PendingGame { gameId: string; answers: MomentAnswer[]; rngState?: number }
-export interface CareerOffer { teamId: string; salary: number; years: number; note: string }
+export type TeamLabel = 'rebuilding' | 'competitive' | 'contender'
+export type ReasonId = 'needsRole' | 'buildAround' | 'vetForKids' | 'contenderPiece'
+export interface CareerOffer { teamId: string; salary: number; years: number; note: string; label?: TeamLabel; reason?: ReasonId; reasonText?: string }
+/** A team that might want him: why, how much, and the role he'd likely get. */
+export interface Suitor { teamId: string; label: TeamLabel; reason: ReasonId; reasonText: string; interest: number; role: RoleId; capRoom: boolean }
+/** A package a CPU team offers for the player in `AgentState.tradeOffersFor` (`back` is what his team receives). */
+export interface AgentTradeOffer { toTeamId: string; back: Asset[]; text: string }
+/** MyCareer Agent state (missing on older saves = no loyalty, no request). */
+export interface AgentState {
+  loyal: { teamId: string; since: number } | null
+  availableSince?: number
+  preferred?: string[]
+  request?: { kind: 'self' | 'teammate'; targetId?: string; since: number; shortlist?: string[] } | null
+  cooldownUntil?: number
+  scouting?: Suitor[]
+  scoutedAt?: number
+  tradeOffers?: AgentTradeOffer[] | null
+  tradeOffersFor?: { kind: 'self' | 'teammate'; targetId: string } | null
+}
 /** A big move that should pop up over everything until he dismisses it. */
 export interface CareerAlert { kind: 'trade' | 'cut'; title: string; lines: string[]; fromTeamId: string; toTeamId: string | null; season: number; day: number }
 export interface CareerState {
@@ -34,6 +54,8 @@ export interface CareerState {
   retiredEarly?: boolean
   /** The latest trade/cut, shown as a pop-up until dismissed. */
   alert?: CareerAlert | null
+  /** The Agent: loyalty, requests, scouting (missing = none). */
+  agent?: AgentState
   ending: { id: string; title: string; lines: string[] } | null
   /** Skill points in the bank (missing on older saves = 0), lifetime earned, recent earnings, trainings bought. */
   sp?: number
