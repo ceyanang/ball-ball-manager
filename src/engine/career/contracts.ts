@@ -173,6 +173,8 @@ export function fairTrades(l: League, from: string, p: Player, rng: Rng, max: nu
     if (packageValue(l, to, wanted, back, mode) >= assetsValue(l, back, mode) * AI_AI_MARGIN + AI_AI_FLOOR) out.push({ to, back })
   }
   if (out.length || !opts.relaxed) return out
+  // Relaxed searches every team (a hard cap can rule out most of them), `only` teams first.
+  const everyone = [...first, ...shuffled.filter((id) => !first.includes(id))]
   // Relaxed: every legal package the buyer would still accept (it must not lose more than 15%), scored by what his team gets.
   const sMode = teamMode(l, from)
   const worth = assetsValue(l, wanted, sMode)
@@ -196,7 +198,7 @@ export function fairTrades(l: League, from: string, p: Player, rng: Rng, max: nu
     return ok
   }
   for (const floor of opts.floors ?? [0.7, 0.5, 0.3, 0]) {
-    for (const to of teams) {
+    for (const to of everyone) {
       if (out.length >= max) break
       const best = candidates(to).filter((c) => c.sv >= floor * worth).sort((x, y) => y.sv - x.sv)[0]
       if (best) out.push({ to, back: best.back })

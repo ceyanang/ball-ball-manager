@@ -390,3 +390,51 @@ describe('teammate trade requests', () => {
     expect(agentOf(l).request).toBeNull()
   })
 })
+
+// ---- Final review fixes ----
+describe('review fixes', () => {
+  it('no offers (and no cost) on the last day the window is open: they could never be picked', () => {
+    const l = active()
+    makeStar(l)
+    expect(requestTrade(l)).toBeNull()
+    l.day = l.tradeDeadlineDay
+    const t0 = ensureTrust(l)!.score
+    expect(weeklyAgent(l, fakeRng(0.5))).not.toBe('offers')
+    expect(agentOf(l).tradeOffers ?? null).toBeNull()
+    expect(ensureTrust(l)!.score).toBe(t0)
+    expect(agentOf(l).request).toBeNull()
+    expect(agentOf(l).cooldownUntil).toBeUndefined()
+  })
+  it('a request that outlives the window ends with an explanation and no penalty', () => {
+    const l = active()
+    requestTrade(l)
+    l.day = l.tradeDeadlineDay + 1
+    const t0 = ensureTrust(l)!.score
+    const m0 = me(l).morale
+    weeklyAgent(l, fakeRng(0.5))
+    expect(agentOf(l).request).toBeNull()
+    expect(l.career!.log.at(-1)!.text).toMatch(/window/i)
+    expect(ensureTrust(l)!.score).toBe(t0)
+    expect(me(l).morale).toBe(m0)
+  })
+  it('a star whose request finds no legal package keeps it open without a penalty', () => {
+    const l = active()
+    makeStar(l)
+    requestTrade(l)
+    const t0 = ensureTrust(l)!.score
+    const m0 = me(l).morale
+    expect(weeklyAgent(l, fakeRng(0.5), () => [])).toBeNull()
+    expect(agentOf(l).request).not.toBeNull()
+    expect(agentOf(l).cooldownUntil).toBeUndefined()
+    expect(ensureTrust(l)!.score).toBe(t0)
+    expect(me(l).morale).toBe(m0)
+  })
+  it('a granted teammate request costs trust too', () => {
+    const l = active()
+    const target = mates(l)[3]
+    ensureTrust(l)!.score = 50
+    requestTeammateTrade(l, target.id)
+    expect(weeklyAgent(l, fakeRng(0))).toBe('done')
+    expect(ensureTrust(l)!.score).toBe(50 - AGENT.plainCost.trust)
+  })
+})

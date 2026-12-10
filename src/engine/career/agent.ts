@@ -182,18 +182,30 @@ export function requestOdds(l: League, p: Player): number {
 
 const offerText = (l: League, o: HisTrade): string => `${tname(l, o.to)} would send ${o.back.length ? o.back.map((a) => assetLabel(l, a)).join(', ') : 'nothing'}.`
 const toOffers = (l: League, ts: HisTrade[]) => ts.map((o) => ({ toTeamId: o.to, back: o.back, text: offerText(l, o) }))
+/** Offers made today are picked tomorrow at the earliest, so they need the window open then too. */
+const windowOpenNext = (l: League): boolean => l.phase === 'regular' && l.day + 1 <= l.tradeDeadlineDay
+
+/** The window closed before the front office could act: the request ends with a note, not a penalty. */
+function lapse(l: League): 'denied' {
+  l.career!.log.push({ season: l.season, text: 'The trade window closed before your request could be answered.' })
+  ping(l, 'tradeRequest', `agent-lapse-${l.season}-${l.day}`, 'Trade request lapsed', 'The trade window closed before the front office could act. Nothing was lost.')
+  return 'denied'
+}
 const setCooldown = (l: League, days: number): void => { agentOf(l).cooldownUntil = l.day + days }
 
 /** The weekly resolution of his own open request: a star is moved, anyone else rolls `requestOdds`. */
-function resolveOwnRequest(l: League, rng: Rng): 'offers' | 'denied' | null {
+function resolveOwnRequest(l: League, rng: Rng, find: typeof fairTrades): 'offers' | 'denied' | null {
   const a = agentOf(l)
   const req = a.request!
   const p = followed(l)
   a.request = null
-  if (!tradesOpen(l) || !p.teamId) return null
+  if (!p.teamId) return null
+  if (!windowOpenNext(l)) return lapse(l)
   const star = isStar(l, p)
   if (star || rng.next() < requestOdds(l, p)) {
-    const found = fairTrades(l, p.teamId, p, rng, AGENT.offersMax, { only: req.shortlist, relaxed: star })
+    const found = find(l, p.teamId, p, rng, AGENT.offersMax, { only: req.shortlist, relaxed: star })
+    // A star must be moved: when nothing fits yet the request stays open (no cost) and is tried again next week.
+    if (!found.length && star) { a.request = req; return null }
     if (found.length) {
       a.tradeOffers = toOffers(l, found)
       a.tradeOffersFor = { kind: 'self', targetId: p.id }
@@ -236,20 +248,22 @@ export function requestTeammateTrade(l: League, targetId: string): string | null
   return null
 }
 
-function resolveTeammateRequest(l: League, rng: Rng): 'denied' | 'done' | null {
+function resolveTeammateRequest(l: League, rng: Rng, find: typeof fairTrades): 'denied' | 'done' | null {
   const a = agentOf(l)
   const req = a.request!
   const p = followed(l)
   a.request = null
   const t = req.targetId ? l.players[req.targetId] : undefined
   const from = p.teamId
-  if (!from || !tradesOpen(l)) return null
+  if (!from) return null
+  if (!tradesOpen(l)) return lapse(l)
   if (t && t.teamId === from && rng.next() < teammateOdds(l, t.id)) {
-    const deal = fairTrades(l, from, t, rng, 1, { relaxed: true, floors: [0.7, 0.5] })[0]
+    const deal = find(l, from, t, rng, 1, { relaxed: true, floors: [0.7, 0.5] })[0]
     if (deal) {
       const got = deal.back.length ? deal.back.map((x) => assetLabel(l, x)).join(', ') : 'nothing'
       executeTrade(l, { a: from, b: deal.to, aGives: [{ kind: 'player', id: t.id }], bGives: deal.back })
       setCooldown(l, AGENT.cooldown)
+      nudgeTrust(l, -AGENT.plainCost.trust)
       l.career!.log.push({ season: l.season, text: `The front office traded ${pname(t)} to ${tname(l, deal.to)}.` })
       ping(l, 'tradeRequest', `agent-mate-${l.season}-${l.day}`, `${pname(t)} was traded`, `${tname(l, from)} sent ${pname(t)} to ${tname(l, deal.to)} for ${got}.`)
       return 'done'
@@ -268,14 +282,14 @@ function resolveTeammateRequest(l: League, rng: Rng): 'denied' | 'done' | null {
  * and lets an "available" player hear a fair offer. `'offers'` means a choice is waiting; `'denied'` that a request
  * was settled and `'done'` that a teammate was moved (the caller skips the sudden roll for all three; only `'offers'` pauses).
  */
-export function weeklyAgent(l: League, rng: Rng): 'offers' | 'denied' | 'done' | null {
+export function weeklyAgent(l: League, rng: Rng, find: typeof fairTrades = fairTrades): 'offers' | 'denied' | 'done' | null {
   refreshScouting(l)
   const a = agentOf(l)
   if (a.tradeOffers?.length) return null
-  if (a.request) return a.request.kind === 'teammate' ? resolveTeammateRequest(l, rng) : resolveOwnRequest(l, rng)
+  if (a.request) return a.request.kind === 'teammate' ? resolveTeammateRequest(l, rng, find) : resolveOwnRequest(l, rng, find)
   const p = followed(l)
-  if (a.availableSince !== undefined && p.teamId && tradesOpen(l) && rng.next() < 0.4) {
-    const found = fairTrades(l, p.teamId, p, rng, AGENT.offersMax)
+  if (a.availableSince !== undefined && p.teamId && windowOpenNext(l) && rng.next() < 0.4) {
+    const found = find(l, p.teamId, p, rng, AGENT.offersMax)
     if (found.length) {
       a.tradeOffers = toOffers(l, found)
       a.tradeOffersFor = { kind: 'self', targetId: p.id }
