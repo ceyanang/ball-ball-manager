@@ -10,6 +10,7 @@ import type { League, Player } from '../types'
 import type { CareerOffer } from './types'
 import { impactScore } from './impact'
 import { suitorReason, teamLabel } from './agentTeams'
+import { AGENT, stardomOf } from './agent'
 
 export type { CareerOffer }
 
@@ -34,12 +35,17 @@ export function contractOffers(l: League): CareerOffer[] {
   const order = strengthOrder(l)
   const current = p.teamId
   const scored: { o: CareerOffer; v: number }[] = []
+  const loyalTeam = l.career?.status === 'active' && current && l.career.agent?.loyal?.teamId === current ? current : null
   for (const teamId of Object.keys(l.teams)) {
     const quality = 1 - order.indexOf(teamId) / Math.max(1, order.length - 1)
     const mine = teamId === current
-    const salary = clamp(Math.round((ask * (0.88 + 0.22 * rng.next() + (mine ? 0.04 : 0))) / 100) * 100, MIN_SALARY, MAX_SALARY)
+    const roll = rng.next()
+    const loyalHere = teamId === loyalTeam
+    const salary = loyalHere
+      ? clamp(Math.round((ask * (1 + AGENT.loyalPay * stardomOf(l, p))) / 100) * 100, MIN_SALARY, MAX_SALARY)
+      : clamp(Math.round((ask * (0.88 + 0.22 * roll + (mine ? 0.04 : 0))) / 100) * 100, MIN_SALARY, MAX_SALARY)
     const yrs = clamp(years + rng.int(-1, 1), 1, 5)
-    if (capProblem(l, teamId, { addSalary: salary, addCount: mine ? 0 : 1 })) continue
+    if (!loyalHere && capProblem(l, teamId, { addSalary: salary, addCount: mine ? 0 : 1 })) continue
     const role = roleNote(l, teamId, p)
     const why = suitorReason(l, teamId, p)
     scored.push({
@@ -47,7 +53,11 @@ export function contractOffers(l: League): CareerOffer[] {
       v: salary * (1 + 0.15 * quality + (role === 'starter minutes' ? 0.1 : 0) + (why ? 0.12 : mine ? 0 : -0.1)) + (mine ? 250 : 0),
     })
   }
-  const best = scored.sort((a, b) => b.v - a.v).slice(0, 3).map((x) => x.o)
+  const ranked = scored.sort((a, b) => b.v - a.v)
+  // A loyal player keeps his team's offer first and gives up leverage: at most one other suitor calls.
+  const best = (loyalTeam
+    ? [...ranked.filter((x) => x.o.teamId === loyalTeam), ...ranked.filter((x) => x.o.teamId !== loyalTeam).slice(0, 1)]
+    : ranked.slice(0, 3)).map((x) => x.o)
   // The floor: a minimum deal from whichever team is shortest of players (cap exception; a spot is cleared on signing).
   const shortest = Object.keys(l.teams).sort((a, b) => teamPlayers(l, a).length - teamPlayers(l, b).length || (a < b ? -1 : 1))[0]
   const minTeam = current && room(l, current) ? current : shortest
@@ -68,6 +78,7 @@ export function acceptOffer(l: League, offer: CareerOffer): void {
     worst.contract = null
     log(l, 'release', [offer.teamId], [worst.id], `${tname(l, offer.teamId)} cleared a roster spot for ${pname(p)} by releasing ${pname(worst)}.`)
   }
+  if (old !== offer.teamId && c.agent) c.agent.loyal = null
   p.teamId = offer.teamId
   rostersChanged()
   p.contract = { salary: offer.salary, expires: capSeason(l) + offer.years - 1 }
@@ -131,9 +142,10 @@ export function suddenMoveChance(l: League): { trade: number; cut: number } {
   const since = d ? l.season - d.season : Infinity
   const protect = d?.round === 1 && since < MOVE.guaranteedSeasons ? 0
     : (p.age < MOVE.youngAge ? MOVE.youngCut : 1) * (d?.round === 2 && since < 1 ? MOVE.secondRoundRookieCut : 1)
+  const protectedStar = l.career?.agent?.loyal?.teamId === p.teamId && rank < AGENT.loyalRank
   return {
-    trade: (0.012 + 0.05 * bad + 0.02 * morale + 0.015 * pay + 0.01 * crowded) * (1 - 0.8 * core),
-    cut: (0.001 + 0.03 * bad * bad + 0.01 * morale * bad) * protect,
+    trade: (0.012 + 0.05 * bad + 0.02 * morale + 0.015 * pay + 0.01 * crowded) * (1 - 0.8 * core) * (protectedStar ? AGENT.loyalTrade : 1),
+    cut: protectedStar ? 0 : (0.001 + 0.03 * bad * bad + 0.01 * morale * bad) * protect,
   }
 }
 
@@ -169,6 +181,7 @@ export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
   // A team ready to let him go shops him first: a cut only happens when nobody will give anything for him.
   const deal = r < chance.cut + chance.trade && tradesOpen(l) ? fairTrade(l, from, p, rng) : null
   if (r < chance.cut && !deal) {
+    if (c.agent) c.agent.loyal = null
     p.teamId = null
     rostersChanged()
     p.contract = null
@@ -184,6 +197,7 @@ export function rollSuddenMove(l: League, rng: Rng): 'trade' | 'cut' | null {
     const { to, back } = deal
     const got = back.map((a) => assetLabel(l, a)).join(', ')
     executeTrade(l, { a: from, b: to, aGives: [{ kind: 'player', id: p.id }], bGives: back })
+    if (c.agent) c.agent.loyal = null
     l.userTeamId = to
     l.teams[to].rotation.auto = true
     refreshRotation(l, to)
