@@ -306,3 +306,87 @@ describe('own trade request', () => {
     expect(agentOf(l).request).toBeNull()
   })
 })
+
+// ---- Task 6: teammate trade requests ----
+import { requestTeammateTrade, teammateOdds } from '../../src/engine/career/agent'
+import { ovr } from '../../src/engine/gm/cap'
+
+const mates = (l: League) => teamPlayers(l, me(l).teamId!).filter((q) => q.id !== me(l).id).sort((a, b) => ovr(b) - ovr(a))
+const setAll = (q: { ratings: Record<string, number> }, v: number) => { for (const k of Object.keys(q.ratings)) q.ratings[k] = v }
+
+describe('teammate trade requests', () => {
+  it('odds rise with his trust', () => {
+    const l = active()
+    const target = mates(l).at(-1)!
+    ensureTrust(l)!.score = 10
+    const low = teammateOdds(l, target.id)
+    ensureTrust(l)!.score = 90
+    expect(teammateOdds(l, target.id)).toBeGreaterThan(low)
+  })
+  it('odds rise with his stardom', () => {
+    const l = active()
+    const target = mates(l).at(-1)!
+    l.fans.players[me(l).id] = -100
+    ensureTrust(l)!.role = 'starter'
+    const low = teammateOdds(l, target.id)
+    ensureTrust(l)!.role = 'star'
+    expect(teammateOdds(l, target.id)).toBeGreaterThan(low)
+  })
+  it('odds rise with his importance on the team', () => {
+    const build = (v: number) => {
+      const l = active()
+      const target = mates(l).at(-1)!
+      setAll(target, 20)
+      for (const q of mates(l)) if (q.id !== target.id) setAll(q, v)
+      return teammateOdds(l, target.id)
+    }
+    expect(build(40)).toBeGreaterThan(build(99))
+  })
+  it('odds fall when the target is a top-3 player', () => {
+    const l = active()
+    const ms = mates(l)
+    expect(teammateOdds(l, ms[0].id)).toBeLessThan(teammateOdds(l, ms.at(-1)!.id))
+  })
+  it('refuses himself, a player not on his team, a cooldown, and a blocked state', () => {
+    const l = active()
+    expect(requestTeammateTrade(l, me(l).id)).toMatch(/\S/)
+    const stranger = Object.values(l.players).find((q) => q.teamId && q.teamId !== me(l).teamId)!
+    expect(requestTeammateTrade(l, stranger.id)).toMatch(/teammate/i)
+    agentOf(l).cooldownUntil = l.day + 5
+    expect(requestTeammateTrade(l, mates(l)[0].id)).toMatch(/break/)
+    const l2 = active()
+    l2.career!.offers = contractOffers(l2)
+    expect(requestTeammateTrade(l2, mates(l2)[0].id)).toMatch(/\S/)
+  })
+  it('a granted request trades the teammate away and refreshes the roster', () => {
+    const l = active()
+    const target = mates(l)[3]
+    const from = me(l).teamId!
+    expect(requestTeammateTrade(l, target.id)).toBeNull()
+    expect(weeklyAgent(l, fakeRng(0))).toBe('done')
+    expect(target.teamId).not.toBe(from)
+    expect(teamPlayers(l, from).length).toBeLessThanOrEqual(15)
+    expect(agentOf(l).request).toBeNull()
+    expect(agentOf(l).cooldownUntil).toBeGreaterThan(l.day)
+  })
+  it('a denied request costs a little trust and morale and sets the cooldown', () => {
+    const l = active()
+    const target = mates(l)[0]
+    me(l).morale = 80
+    ensureTrust(l)!.score = 50
+    requestTeammateTrade(l, target.id)
+    expect(weeklyAgent(l, fakeRng(0.999))).toBe('denied')
+    expect(me(l).morale).toBeLessThan(80)
+    expect(ensureTrust(l)!.score).toBeLessThan(50)
+    expect(target.teamId).toBe(me(l).teamId)
+    expect(agentOf(l).cooldownUntil).toBe(l.day + AGENT.deniedCooldown)
+  })
+  it('a target who left the team before resolution is denied without throwing', () => {
+    const l = active()
+    const target = mates(l)[0]
+    requestTeammateTrade(l, target.id)
+    target.teamId = Object.keys(l.teams).find((id) => id !== me(l).teamId)!
+    expect(() => weeklyAgent(l, fakeRng(0))).not.toThrow()
+    expect(agentOf(l).request).toBeNull()
+  })
+})

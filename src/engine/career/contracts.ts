@@ -158,7 +158,7 @@ export interface HisTrade { to: string; back: Asset[] }
  * (`only` teams first); at most `max`. With `relaxed` (a star demanding out) and no strict deal, his team's bar drops in
  * steps (70% / 50% / 30% / anything legal) until at least one package exists.
  */
-export function fairTrades(l: League, from: string, p: Player, rng: Rng, max: number, opts: { only?: string[]; relaxed?: boolean } = {}): HisTrade[] {
+export function fairTrades(l: League, from: string, p: Player, rng: Rng, max: number, opts: { only?: string[]; relaxed?: boolean; floors?: number[] } = {}): HisTrade[] {
   const wanted: Asset[] = [{ kind: 'player', id: p.id }]
   const shuffled = rng.shuffle(Object.keys(l.teams).filter((id) => id !== from))
   const first = (opts.only ?? []).filter((id) => id !== from && l.teams[id])
@@ -195,7 +195,7 @@ export function fairTrades(l: League, from: string, p: Player, rng: Rng, max: nu
     legal.set(buyer, ok)
     return ok
   }
-  for (const floor of [0.7, 0.5, 0.3, 0]) {
+  for (const floor of opts.floors ?? [0.7, 0.5, 0.3, 0]) {
     for (const to of teams) {
       if (out.length >= max) break
       const best = candidates(to).filter((c) => c.sv >= floor * worth).sort((x, y) => y.sv - x.sv)[0]
