@@ -30,7 +30,9 @@ export function enterPrime(l: League): PrimeState {
   const c = l.career!
   const p = l.players[c.playerId]
   c.sp = spOf(c) - PRIME.cost
-  c.prime = { startSeason: l.season, endSeason: l.season + PRIME.years - 1, startAge: p.age }
+  // In the offseason the season just played is still `l.season` (and he has already aged): start with the next one.
+  const start = l.phase === 'offseason' ? l.season + 1 : l.season
+  c.prime = { startSeason: start, endSeason: start + PRIME.years - 1, startAge: p.age }
   c.log.push({ season: l.season, text: `Entered his prime at ${p.age}.` })
   return c.prime
 }

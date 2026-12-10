@@ -35,3 +35,14 @@ describe('enter your prime', () => {
   })
   it('a new career has no prime', () => { expect(active().career!.prime).toBeUndefined() })
 })
+
+describe('prime bought in the offseason', () => {
+  it('starts with next season, so he still gets four', () => {
+    const l = at(26); l.phase = 'offseason'
+    const s = enterPrime(l)
+    expect(s.startSeason).toBe(l.season + 1)
+    expect(s.endSeason).toBe(l.season + 4)
+    expect(primeActive(l, l.season)).toBe(false)
+    expect(primeActive(l, l.season + 4)).toBe(true)
+  })
+})

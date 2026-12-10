@@ -53,7 +53,7 @@ export function applyLoss(l: League, p: Player, k: keyof Ratings, points: number
   b.lost = { ...(b.lost ?? {}), [k]: (b.lost?.[k] ?? 0) + n }
   const drop = Math.min(n, Math.max(0, p.ratings[k] - CAREER_FLOOR))
   p.ratings[k] = Math.min(p.ratings[k] - drop, b.max[k])
-  l.career?.growth.push({ season: l.season, day: l.day, key: k, delta: -drop, source })
+  if (drop) l.career?.growth.push({ season: l.season, day: l.day, key: k, delta: -drop, source })
   return n
 }
 
