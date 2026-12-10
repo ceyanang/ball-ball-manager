@@ -89,3 +89,29 @@ describe('OVR and the decline curve', () => {
     expect(ageTo(b.l, b.p, 36)[36]).toBeGreaterThan(ageTo(a.l, a.p, 36)[36])
   })
 })
+
+import { buyTraining, canTrain, TRAINING_TIERS } from '../../src/engine/career/training'
+import { badgeBudget } from '../../src/engine/badges/budget'
+import { scoutedPot } from '../../src/engine/career/scouting'
+
+describe('ceilings cap everything he can buy', () => {
+  it('training stops at the lowered ceiling and never passes it', () => {
+    const { l, p } = maxed(50)
+    l.career!.sp = 10_000
+    for (const k of RATING_KEYS) if (k !== 'intangibles') applyLoss(l, p, k, 3, 'aging')
+    expect(canTrain(l, 'shooting', TRAINING_TIERS[0])).toEqual({ ok: false, reason: 'Shooting is maxed out.' })
+    p.ratings.threePointShot -= 2
+    buyTraining(l, 'shooting', TRAINING_TIERS[0]); buyTraining(l, 'shooting', TRAINING_TIERS[0])
+    expect(canTrain(l, 'shooting', TRAINING_TIERS[0]).ok).toBe(false)
+    for (const k of RATING_KEYS) expect(p.ratings[k]).toBeLessThanOrEqual(p.careerBuild!.max[k])
+  })
+  it('a lower OVR shrinks the badge budget; scouting reads POT past 30', () => {
+    const { l, p } = maxed(50)
+    const before = badgeBudget(ovrOf(p))
+    p.age = 36
+    ageTo(l, p, 36)
+    for (let a = 30; a <= 36; a++) { p.age = a; ageCareerPlayer(l, p, new Rng({ s: a })) }
+    expect(badgeBudget(ovrOf(p))).toBeLessThan(before)
+    expect(scoutedPot(l, p)).toBe(p.pot)
+  })
+})
