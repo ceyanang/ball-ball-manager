@@ -16,6 +16,7 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 
 function atOvr(p: Player, target: number) {
   const max = p.careerBuild!.max
+  if (target >= 99) { p.ratings = { ...max }; return }
   let lo = 0, hi = 1
   for (let i = 0; i < 30; i++) {
     const f = (lo + hi) / 2
@@ -49,10 +50,10 @@ function seasonAt(s: Snap, prime: boolean, seed: number) {
   if (prime) l.career!.prime = { startSeason: l.season, endSeason: l.season + 3, startAge: s.age }
   const out = simUntil(l, 'regularEnd')
   const q = me(out)
-  let gp = 0, pts = 0, reb = 0, ast = 0
-  for (const x of Object.values(out.statLines)) if (x.playerId === q.id && x.season === out.season && !x.playoffs) { gp += x.gp; pts += x.pts; reb += x.oreb + x.dreb; ast += x.ast }
+  let gp = 0, pts = 0, reb = 0, ast = 0, min = 0
+  for (const x of Object.values(out.statLines)) if (x.playerId === q.id && x.season === out.season && !x.playoffs) { gp += x.gp; pts += x.pts; min += x.min; reb += x.oreb + x.dreb; ast += x.ast }
   const a = computeAwards(out)
-  return { ppg: pts / Math.max(1, gp), rpg: reb / Math.max(1, gp), apg: ast / Math.max(1, gp), mvp: a.mvp === q.id }
+  return { ppg: pts / Math.max(1, gp), rpg: reb / Math.max(1, gp), apg: ast / Math.max(1, gp), mvp: a.mvp === q.id, mpg: min / Math.max(1, gp) }
 }
 
 describe.runIf(process.env.REPORT)('prime and decline report', () => {
@@ -67,14 +68,14 @@ describe.runIf(process.env.REPORT)('prime and decline report', () => {
       runs[`${t}|${name}`] = rs[0]
       lines.push(`| ${t} | ${name} | ${ages.map((a) => (rs.reduce((s, r) => s + r.find((x) => x.age === a)!.ovr, 0) / rs.length).toFixed(0)).join(' | ')} |`)
     }
-    lines.push('', '## One regular season at each age (seed 21): ppg / rpg / apg, ★ = league MVP', '')
+    lines.push('', '## One regular season at each age (seed 21): min, ppg / rpg / apg, ★ = league MVP', '')
     const sAges = [26, 30, 33, 36, 37]
     lines.push(`| start | plan | ${sAges.join(' | ')} |`, `|---|---|${sAges.map(() => '---').join('|')}|`)
     for (const t of [80, 85, 90, 99]) for (const [name, at] of plans) {
       const snaps = runs[`${t}|${name}`]
       const cells = sAges.map((age) => {
         const r = seasonAt(snaps.find((x) => x.age === age)!, at !== null && age >= at && age < at + 4, 21)
-        return `${r.ppg.toFixed(1)}/${r.rpg.toFixed(1)}/${r.apg.toFixed(1)}${r.mvp ? ' ★' : ''}`
+        return `${r.mpg.toFixed(0)}m ${r.ppg.toFixed(1)}/${r.rpg.toFixed(1)}/${r.apg.toFixed(1)}${r.mvp ? ' ★' : ''}`
       })
       lines.push(`| ${t} | ${name} | ${cells.join(' | ')} |`)
     }
