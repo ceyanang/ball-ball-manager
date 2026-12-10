@@ -211,6 +211,27 @@ describe('GM moves on the worker equal the same moves done locally', () => {
     check(active, { op: 'careerRetire', choice: 'refuse' })
     check(active, { op: 'careerRetire', choice: 'force' })
 
+    // The Agent: loyalty, availability, requests and the offers they bring.
+    check(active, { op: 'careerDeclareLoyal' })
+    const loyal = structuredClone(active)
+    runGm(loyal, { op: 'careerDeclareLoyal' })
+    check(loyal, { op: 'careerDeclareLoyal' }) // already loyal: a notice
+    check(loyal, { op: 'careerRetractLoyalty' })
+    check(active, { op: 'careerSetAvailable', on: true })
+    check(active, { op: 'careerSetPreferred', teamIds: Object.keys(active.teams).slice(0, 2) })
+    check(active, { op: 'careerRequestTrade', shortlist: Object.keys(active.teams).slice(1, 3) })
+    const asked = structuredClone(active)
+    runGm(asked, { op: 'careerRequestTrade' })
+    check(asked, { op: 'careerRequestTrade' }) // one open request at a time: a notice
+    const mates = Object.values(active.players).filter((p) => p.teamId === active.userTeamId && p.id !== active.career!.playerId)
+    check(active, { op: 'careerRequestTeammateTrade', targetId: mates[0].id })
+    check(active, { op: 'careerRequestTeammateTrade', targetId: 'nobody' })
+    const withOffers = structuredClone(active)
+    withOffers.career!.agent = { loyal: null, tradeOffers: [{ toTeamId: Object.keys(active.teams).find((id) => id !== active.userTeamId)!, back: [], text: 'x' }], tradeOffersFor: { kind: 'self', targetId: active.career!.playerId } }
+    check(withOffers, { op: 'careerPickTradeOffer', index: 0 })
+    check(withOffers, { op: 'careerPickTradeOffer', index: 7 }) // no such offer: a notice
+    check(withOffers, { op: 'careerDeclineTradeOffers' })
+
     const off = retiredCareer()
     check(off, { op: 'careerRebirth', build: NEW_BUILD })
     check(retiredCareer(11, false), { op: 'careerRebirth', build: NEW_BUILD }) // mid-season: refused
@@ -222,6 +243,8 @@ describe('GM moves on the worker equal the same moves done locally', () => {
       'draftPick', 'draftAuto', 'draftSim', 'signRights', 'releaseRights', 'inboxMark', 'inboxReadAll', 'respondOffer', 'setRotation',
       'playAllStar', 'careerChooseOffer', 'careerRetire', 'careerRebirth', 'careerRename', 'careerAlertClear', 'careerDraftAnswer',
       'careerDraftResolve', 'careerBuyBadge', 'careerBuyTraining',
+      'careerDeclareLoyal', 'careerRetractLoyalty', 'careerSetAvailable', 'careerRequestTrade', 'careerRequestTeammateTrade',
+      'careerPickTradeOffer', 'careerDeclineTradeOffers', 'careerSetPreferred',
     ]
     for (const op of all) expect(isGmMutation({ op }), op).toBe(true)
     expect(isGmMutation({ op: 'answerEvent' })).toBe(false)

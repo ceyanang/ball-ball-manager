@@ -1,6 +1,7 @@
 import type { BadgeId } from '../engine/badges/catalog'
 import { playAllStarEvent } from '../engine/allstar/allstar'
 import { buyBadge } from '../engine/career/badgeStore'
+import { declareLoyal, declineTradeOffers, pickTradeOffer, requestTeammateTrade, requestTrade, retractLoyalty, setAvailable, setPreferred } from '../engine/career/agent'
 import { acceptOffer } from '../engine/career/contracts'
 import type { CareerBuildInput } from '../engine/career/create'
 import { answerDraftPrompt, resolveCareerDraft } from '../engine/career/draftNight'
@@ -57,6 +58,14 @@ export type GmMutation =
   | { op: 'careerDraftResolve' }
   | { op: 'careerBuyBadge'; id: BadgeId }
   | { op: 'careerBuyTraining'; group: TrainingGroupId; tier: TrainingTier }
+  | { op: 'careerDeclareLoyal' }
+  | { op: 'careerRetractLoyalty' }
+  | { op: 'careerSetAvailable'; on: boolean }
+  | { op: 'careerRequestTrade'; shortlist?: string[] }
+  | { op: 'careerRequestTeammateTrade'; targetId: string }
+  | { op: 'careerPickTradeOffer'; index: number }
+  | { op: 'careerDeclineTradeOffers' }
+  | { op: 'careerSetPreferred'; teamIds: string[] }
 
 /** What a move says back: a message for the notice line (when the engine words it) and whatever the caller needs to show. */
 export interface GmReply { notice?: string; data?: unknown }
@@ -66,8 +75,13 @@ const GM_OPS: ReadonlySet<string> = new Set<GmMutation['op']>([
   'draftPick', 'draftAuto', 'draftSim', 'signRights', 'releaseRights', 'inboxMark', 'inboxReadAll', 'respondOffer', 'setRotation',
   'playAllStar', 'careerChooseOffer', 'careerRetire', 'careerRebirth', 'careerRename', 'careerAlertClear', 'careerDraftAnswer',
   'careerDraftResolve', 'careerBuyBadge', 'careerBuyTraining',
+  'careerDeclareLoyal', 'careerRetractLoyalty', 'careerSetAvailable', 'careerRequestTrade', 'careerRequestTeammateTrade',
+  'careerPickTradeOffer', 'careerDeclineTradeOffers', 'careerSetPreferred',
 ])
 export const isGmMutation = (m: { op: string }): m is GmMutation => GM_OPS.has(m.op)
+
+/** An engine refusal (text) becomes the notice line; null means it worked. */
+const noticeOf = (refusal: string | null): GmReply => (refusal ? { notice: refusal } : {})
 
 /** Runs `m` on `l` in place (the engine's own calls). Throws GmError when the move is refused. */
 export function runGm(l: League, m: GmMutation): GmReply {
@@ -132,6 +146,14 @@ export function runGm(l: League, m: GmMutation): GmReply {
     case 'careerDraftResolve': resolveCareerDraft(l, rng()); return {}
     case 'careerBuyBadge': return { data: buyBadge(l, m.id) }
     case 'careerBuyTraining': return { data: buyTraining(l, m.group, m.tier) }
+    case 'careerDeclareLoyal': return noticeOf(declareLoyal(l))
+    case 'careerRetractLoyalty': retractLoyalty(l); return {}
+    case 'careerSetAvailable': return noticeOf(setAvailable(l, m.on))
+    case 'careerRequestTrade': return noticeOf(requestTrade(l, m.shortlist))
+    case 'careerRequestTeammateTrade': return noticeOf(requestTeammateTrade(l, m.targetId))
+    case 'careerPickTradeOffer': return noticeOf(pickTradeOffer(l, m.index))
+    case 'careerDeclineTradeOffers': declineTradeOffers(l); return {}
+    case 'careerSetPreferred': if (l.career) setPreferred(l, m.teamIds); return {}
   }
 }
 
