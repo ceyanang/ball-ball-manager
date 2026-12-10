@@ -1,4 +1,4 @@
-import { withOvrMemo } from '../career/careerOvr'
+import { ovrOf, withOvrMemo } from '../career/careerOvr'
 import { OT_MIN, QUARTER_MIN, STARTERS } from '../constants'
 import type { Rng } from '../rng'
 import type { BoxLine, Coach, CoachStyle, GameResult, Player, Ratings, Team } from '../types'
@@ -88,6 +88,9 @@ export const K = {
   starWhistle: 0.28,
   /** Usage points per versatility-bonus point (`sim/skillCurve.ts`): an all-around player is a real option. */
   versaUsage: 4.5,
+  /** OVR where the star usage lift starts (0 → 1 at 99) and how much of the gap to a 99 scorer's usage a 99 OVR closes. */
+  ovrStarFrom: 82,
+  ovrStarShare: 1,
 }
 
 /** 0 for an ordinary scorer, rising to 1 at a 99 `scoring` composite. */
@@ -334,11 +337,16 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
   // option is the style's `usageMult` alone (otherwise Offense's shooting boost doubled as a usage boost).
   const scoring = scoringOf(p.ratings)
   const iqTilt = (r.shotIQ - K.pivot) * 0.004
-  const star = starOf(scoring)
+  // A true star (high OVR) is the go-to option even when his OVR comes from passing/defense: a 99 dimer or rebounder
+  // still scores like a star. `ovrStar` lifts his usage composite and star factor toward a real scorer's (stored OVR only
+  // reads here, inside the sim).
+  const ovrStar = Math.max(0, Math.min(1, (ovrOf(p) - K.ovrStarFrom) / (99 - K.ovrStarFrom)))
+  const star = Math.max(starOf(scoring), ovrStar * K.ovrStarShare)
   // Usage reads the scorer composite through the skill curve (a 99 is an edge over an 80, not 2.5x the touches), plus
   // the versatility bonus scaled by `K.versaUsage`, capped at a curved 99 (never lifts a superstar past go-to touches).
   // The star factor (usage + whistle) still reads the stored composite: it is for true scorers.
-  const usageScore = Math.min(curveRating(99), curveRating(scoring) + versatilityBonus(p.ratings, p.pos) * K.versaUsage)
+  const ownScore = Math.min(curveRating(99), curveRating(scoring) + versatilityBonus(p.ratings, p.pos) * K.versaUsage)
+  const usageScore = ownScore + (curveRating(99) - ownScore) * ovrStar * K.ovrStarShare
 
   // Shot-zone weights: 3PT, mid, layup, drivingDunk, standingDunk, closeShot, post
   const wLayup = Math.max(1, r.layup * 0.65 + r.speedWithBall * 0.2 + r.agility * 0.15 - 24) * 0.52
