@@ -1,5 +1,6 @@
 import type { BoxLine, Game, League, StatLine } from '../types'
-import { mvpScore } from './awards'
+import { tallyKey } from '../badges/tally'
+import { contestSaved, leagueContestRates, mvpScore } from './awards'
 import { isRookie } from './highlights'
 import { gameScore } from './sentiment'
 
@@ -50,6 +51,7 @@ export function ladderAt(l: League, kind: LadderKind, day: number, limit = 10): 
   const teamGames = Math.max(0, ...Object.values(played))
   const minGp = teamGames < 10 ? 1 : 0.5 * teamGames
   const rows: Omit<LadderRow, 'rank' | 'move'>[] = []
+  const lg = leagueContestRates(l, season)
   for (const [id, t] of tot) {
     const p = l.players[id]
     if (!p || t.gp < minGp) continue
@@ -57,7 +59,7 @@ export function ladderAt(l: League, kind: LadderKind, day: number, limit = 10): 
     const pct = (wins[t.teamId] ?? 0) / Math.max(1, played[t.teamId] ?? 0)
     // The season MVP / ROY formula itself (`awards.ts`), so the ladder leader on the last day is the real winner.
     const line = { ...t.box, gp: t.gp, min: t.min, dfga: t.dfga, dfgm: t.dfgm } as unknown as StatLine
-    const s = mvpScore({ p, s: line, teamId: t.teamId, gsPg: gameScore(t.box) / t.gp, avail: Math.min(1, t.gp / (0.85 * teamGames)), pct })
+    const s = mvpScore({ p, s: line, teamId: t.teamId, gsPg: gameScore(t.box) / t.gp, avail: Math.min(1, t.gp / (0.85 * teamGames)), pct, contest: contestSaved(l.badgeTally[tallyKey(season, false, id)], lg, t.gp) })
     const rec = `${wins[t.teamId] ?? 0}-${(played[t.teamId] ?? 0) - (wins[t.teamId] ?? 0)}`
     rows.push({ playerId: id, teamId: t.teamId, score: s, line: `${(t.pts / t.gp).toFixed(1)} pts · ${(t.reb / t.gp).toFixed(1)} reb · ${(t.ast / t.gp).toFixed(1)} ast · team ${rec}` })
   }

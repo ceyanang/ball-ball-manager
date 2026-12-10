@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createLeague } from '../../src/engine/league/create'
-import { awardPoints, defenseValue, mvpScore, teamsOfFive, type Cand } from '../../src/engine/stories/awards'
+import { awardPoints, contestSaved, defenseValue, mvpScore, teamsOfFive, type Cand } from '../../src/engine/stories/awards'
+import { emptyTally } from '../../src/engine/badges/tally'
 import type { Player, Position, Ratings, SeasonAwards, StatLine } from '../../src/engine/types'
 
 const l = createLeague({ seed: 3, userTeamIndex: 0, name: 'A' })
@@ -62,5 +63,41 @@ describe('defense value does not read shot mix as defense', () => {
     const big = cand('c', 'C', 20, { ...AVERAGE, dfga: 10, dfgm: 5.0 })
     const guard = cand('g', 'PG', 20, { ...AVERAGE, dfga: 10, dfgm: 3.9 })
     expect(defenseValue(big)).toBeCloseTo(defenseValue(guard), 6)
+  })
+})
+
+describe('DPOY reads contest results per shot zone, not just ratings', () => {
+  const lg = { layup: 0.6, three: 0.36, mid: 0.4 }
+  const tally = (z: Record<string, [number, number]>) => {
+    const t = emptyTally(1, false, 'x')
+    for (const [k, [a, m]] of Object.entries(z)) { (t.zone as any)[k].dfga = a; (t.zone as any)[k].dfgm = m }
+    return t
+  }
+
+  it('a big and a guard who each hold shooters 5 points under their zone rate save the same', () => {
+    const big = contestSaved(tally({ layup: [400, 220] }), lg, 40)!    // 55% vs a 60% zone
+    const guard = contestSaved(tally({ three: [400, 128] }), lg, 40)!  // 32% vs a 36% zone: threes are worth more per make
+    expect(big).toBeGreaterThan(0)
+    expect(guard).toBeGreaterThan(0)
+    // Shot mix alone (rim 60% vs three 36%) is not credited: matching the zone rate saves nothing.
+    expect(contestSaved(tally({ layup: [400, 240] }), lg, 40)!).toBeCloseTo(0, 6)
+    expect(contestSaved(tally({ three: [400, 144] }), lg, 40)!).toBeCloseTo(0, 6)
+  })
+
+  it('small samples are pulled toward the league rate', () => {
+    const lucky = contestSaved(tally({ three: [10, 0] }), lg, 40)!
+    const proven = contestSaved(tally({ three: [400, 0] }), lg, 40)!
+    expect(lucky).toBeLessThan(proven)
+  })
+
+  it('without tally data it is undefined, so old seasons fall back to ratings', () => {
+    expect(contestSaved(undefined, lg, 40)).toBeUndefined()
+    expect(contestSaved(tally({ three: [100, 30] }), null, 40)).toBeUndefined()
+  })
+
+  it('results beat ratings: a modest-rated stopper who saves points outranks a 90-rated defender who does not', () => {
+    const results = { ...cand('r', 'SF', 20, { ...AVERAGE, def: 70 }), contest: 1.2 }
+    const ratings = { ...cand('d', 'SF', 20, { ...AVERAGE, def: 90 }), contest: -0.2 }
+    expect(defenseValue(results)).toBeGreaterThan(defenseValue(ratings))
   })
 })

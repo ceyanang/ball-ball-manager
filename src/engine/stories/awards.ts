@@ -1,12 +1,16 @@
 import { pname, teamPlayers } from '../gm/cap'
 import { strengthOrder } from '../gm/value'
+import { tallyKey, TALLY_ZONES } from '../badges/tally'
+import type { ShotZone } from '../sim/game'
 import { computeStandings } from '../standings'
 import { leaders, perGame, playerSeasonStats, trustStatIndex, type LeaderStat } from '../stats/stats'
 import type { League, Player, Position, SeasonAwards, SeasonHistory, StatLine } from '../types'
+import type { BadgeTally } from '../badges/tally'
 import { addNews, isRookie } from './highlights'
 import { gameScore } from './sentiment'
 
-export interface Cand { p: Player; s: StatLine; teamId: string; gsPg: number; avail: number; pct: number }
+/** `contest`: points per game his contests saved vs the league rate in each shot zone (see `contestSaved`); absent without tally data. */
+export interface Cand { p: Player; s: StatLine; teamId: string; gsPg: number; avail: number; pct: number; contest?: number }
 
 function candidates(l: League, season: number): Cand[] {
   return trustStatIndex(() => candidatesRaw(l, season))
@@ -19,11 +23,12 @@ function candidatesRaw(l: League, season: number): Cand[] {
   const games = Math.max(1, ...rows.map((r) => r.w + r.l))
   const ids = new Set(Object.values(l.statLines).filter((s) => s.season === season && !s.playoffs).map((s) => s.playerId))
   const out: Cand[] = []
+  const lg = leagueContestRates(l, season)
   for (const id of ids) {
     const p = l.players[id]
     const s = playerSeasonStats(l, id, season, false)
     if (!p || !s || s.gp < 0.5 * games) continue
-    out.push({ p, s, teamId: s.teamId, gsPg: gameScore(s) / s.gp, avail: Math.min(1, s.gp / (0.85 * games)), pct: pct[s.teamId] ?? 0.5 })
+    out.push({ p, s, teamId: s.teamId, gsPg: gameScore(s) / s.gp, avail: Math.min(1, s.gp / (0.85 * games)), pct: pct[s.teamId] ?? 0.5, contest: contestSaved(l.badgeTally[tallyKey(season, false, id)], lg, s.gp) })
   }
   return out
 }
@@ -32,18 +37,66 @@ function candidatesRaw(l: League, season: number): Cand[] {
  * Award weights (spec: docs/superpowers/specs/2026-12-09-skill-curve-design.md). `def` turns defensive value into
  * game-score points for MVP / All-League / ROY; `dpoyDef` weighs it for DPOY.
  */
-export const AWARD_W = { def: 0.45, dpoyDef: 1 }
+export const AWARD_W = {
+  def: 0.45, dpoyDef: 1,
+  /** Game-score-ish points per point saved per game by contests (an elite stopper saves ~1, a sieve costs ~1). */
+  contest: 4,
+  /** Ratings weight in `defenseValue` once he has contest results: ratings only break ties, results decide. */
+  ratedWithResults: 0.02,
+}
+
+/** Shrinkage for contest results: this many league-average contests are mixed in so a small sample can't swing an award. */
+const CONTEST_PRIOR = 25
+type ZoneRates = Partial<Record<ShotZone, number>>
+
+/** The league's regular-season FG% against contests, per shot zone (null without tally data). */
+export function leagueContestRates(l: League, season: number): ZoneRates | null {
+  const a: Partial<Record<ShotZone, number>> = {}, m: Partial<Record<ShotZone, number>> = {}
+  let any = false
+  for (const t of Object.values(l.badgeTally)) {
+    if (t.season !== season || t.playoffs || t.compact || t.span) continue
+    for (const z of TALLY_ZONES) {
+      const zt = t.zone[z]
+      if (!zt.dfga) continue
+      any = true
+      a[z] = (a[z] ?? 0) + zt.dfga
+      m[z] = (m[z] ?? 0) + (zt.dfgm ?? 0)
+    }
+  }
+  if (!any) return null
+  const out: ZoneRates = {}
+  for (const z of TALLY_ZONES) if (a[z]) out[z] = (m[z] ?? 0) / a[z]!
+  return out
+}
 
 /**
- * Defensive value per game: steals, blocks and boards, plus his defensive ratings. Contested-shot oFG% is left out on
- * purpose: bigs contest rim shots and guards threes, so a flat oFG% line reads shot mix as defense (rim protectors
- * scored worst). Add it back only judged per shot zone.
+ * Points per game his contests saved against what the league allows from the same zone: judged per shot zone so
+ * rim protectors and perimeter stoppers compete on equal terms. Each zone's rate is shrunk toward the league's.
+ */
+export function contestSaved(t: BadgeTally | undefined, lg: ZoneRates | null, gp: number): number | undefined {
+  if (!t || t.compact || !lg || gp <= 0) return undefined
+  let saved = 0, seen = 0
+  for (const z of TALLY_ZONES) {
+    const zt = t.zone[z], rate = lg[z]
+    if (!zt.dfga || rate === undefined) continue
+    seen += zt.dfga
+    const mine = ((zt.dfgm ?? 0) + CONTEST_PRIOR * rate) / (zt.dfga + CONTEST_PRIOR)
+    saved += (rate - mine) * zt.dfga * (z === 'three' ? 3 : 2)
+  }
+  return seen ? saved / gp : undefined
+}
+
+/**
+ * Defensive value per game, from results: steals, blocks and boards, plus the points his contests saved against the
+ * league rate in each shot zone (`contest`). A flat oFG% would read shot mix as defense (bigs contest rim shots, guards
+ * threes), hence the per-zone comparison. His ratings only count for a little once he has contest results (they
+ * stay the main signal for a season with no tally data).
  */
 export function defenseValue(c: Cand): number {
   const s = c.s, r = c.p.ratings, gp = Math.max(1, s.gp)
   const box = (s.stl * 2.6 + s.blk * 3 + s.dreb * 0.25) / gp
-  const rated = (r.perimeterDefense + r.interiorDefense + r.helpDefenseIQ * 0.3) * 0.06
-  return box + rated
+  const rated = (r.perimeterDefense + r.interiorDefense + r.helpDefenseIQ * 0.3) * (c.contest === undefined ? 0.06 : AWARD_W.ratedWithResults)
+  return box + rated + (c.contest ?? 0) * AWARD_W.contest
 }
 
 /** MVP / All-League / ROY: offense (game score per game, available) plus defense, plus winning. */
