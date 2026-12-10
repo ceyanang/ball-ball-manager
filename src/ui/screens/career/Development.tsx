@@ -12,6 +12,7 @@ import { useStore } from '../../store'
 import { ratingColor } from '../../ratingColor'
 import { ovrBySeason } from './careerUi'
 import { BadgeStore } from './BadgeStore'
+import { CeilingNote, PrimeCard } from './PrimeCard'
 
 /** MyCareer: spend skill points on trainings. Each training adds random points to skills in its group that still have room. */
 export function Development() {
@@ -63,6 +64,8 @@ export function Development() {
         ))}
       </div>
 
+      <PrimeCard />
+
       <div className="seg" role="group" aria-label="Spend SP on">
         <button className="btn" aria-pressed={tab === 'train'} onClick={() => setTab('train')}>Trainings</button>
         <button className="btn" aria-pressed={tab === 'badges'} onClick={() => setTab('badges')}>🏅 Badge Store</button>
@@ -109,7 +112,7 @@ export function Development() {
                       <span className="dev-bar" aria-hidden>
                         <span style={{ width: `${(max[k] ? p.ratings[k] / max[k] : 1) * 100}%`, background: ratingColor(p.ratings[k]) }} />
                       </span>
-                      <span className="num">{p.ratings[k]}<span className="muted">/{max[k]}</span></span>
+                      <span className="num">{p.ratings[k]}<span className="muted">/{max[k]}</span><CeilingNote lost={p.careerBuild?.lost?.[k] ?? 0} /></span>
                     </li>
                   ))}
                 </ul>
