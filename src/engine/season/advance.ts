@@ -1,4 +1,5 @@
 import { playPendingAllStar, selectAllStars } from '../allstar/allstar'
+import { primeActive } from '../career/prime'
 import { progressTick } from '../player/progress'
 import { Rng } from '../rng'
 import { simGame } from '../sim/game'
@@ -53,7 +54,7 @@ function careerMods(league: League, g: Game, mods: GameMods | undefined, auto: b
   const answers = c.pending?.gameId === g.id ? c.pending.answers : []
   const base: GameMods = mods ?? { shooting: {}, defense: {}, energy: {}, sit: [], chemistry: {} }
   const onPrompt = preview && ((prompt: MomentPrompt) => { preview.prompt ??= prompt })
-  return { ...base, career: { playerId: p.id, rate: DEFAULT_MOMENT_RATE, answers, auto, playoffs: g.playoff !== null, ...(onPrompt && { onPrompt }) } }
+  return { ...base, career: { playerId: p.id, rate: DEFAULT_MOMENT_RATE, answers, auto, playoffs: g.playoff !== null, ...(primeActive(league) && { prime: true }), ...(onPrompt && { onPrompt }) } }
 }
 
 function playGame(league: League, g: Game, rng: Rng, capture?: Capture, careerAuto = true): void {

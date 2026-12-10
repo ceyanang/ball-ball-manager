@@ -41,6 +41,8 @@ export interface CareerMods {
   /** Never pause: take the best-looking option at every moment (a simmed game). */
   auto: boolean
   playoffs?: boolean
+  /** His prime is running (`career/prime.ts`): `PRIME_FX` lifts his output in this game only. */
+  prime?: boolean
   /**
    * Instead of pausing on a moment with no answer, report it and take the best-looking option (as `auto` would):
    * one run gives both the prompt and a preview of the rest of the game that is exact up to that moment.
