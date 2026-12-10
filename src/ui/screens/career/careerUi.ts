@@ -1,8 +1,7 @@
 import { ovrOf } from '../../../engine/career/careerOvr'
-import { ROLE_INFO, ROLE_ORDER, TRUST, roleAt, type RoleId } from '../../../engine/career/trust'
+import { ROLE_INFO, ROLE_ORDER, type RoleId } from '../../../engine/career/trust'
 import type { GameSp } from '../../../engine/career/training'
-import { SLOT_IDX } from '../../../engine/sim/rotation'
-import type { League, Player } from '../../../engine/types'
+import type { Player } from '../../../engine/types'
 
 /** Pure view helpers for the MyCareer role / minutes / "your game" UI. */
 

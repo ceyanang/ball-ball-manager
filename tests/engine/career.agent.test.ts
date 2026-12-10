@@ -35,10 +35,10 @@ import type { Rng } from '../../src/engine/rng'
 
 const vet = (l: League) => { me(l).age = 27; me(l).draft = { ...me(l).draft!, season: l.season - 6, round: 2 } }
 const weakTeammates = (l: League) => {
-  for (const q of teamPlayers(l, me(l).teamId!)) if (q.id !== me(l).id) q.ratings = Object.fromEntries(Object.keys(q.ratings).map((k) => [k, 40])) as typeof q.ratings
+  for (const q of teamPlayers(l, me(l).teamId!)) if (q.id !== me(l).id) q.ratings = Object.fromEntries(Object.keys(q.ratings).map((k) => [k, 40])) as unknown as typeof q.ratings
 }
 const strongTeammates = (l: League) => {
-  for (const q of teamPlayers(l, me(l).teamId!)) if (q.id !== me(l).id) q.ratings = Object.fromEntries(Object.keys(q.ratings).map((k) => [k, 99])) as typeof q.ratings
+  for (const q of teamPlayers(l, me(l).teamId!)) if (q.id !== me(l).id) q.ratings = Object.fromEntries(Object.keys(q.ratings).map((k) => [k, 99])) as unknown as typeof q.ratings
 }
 const expiring = (l: League) => { me(l).contract!.expires = l.season }
 
@@ -227,7 +227,7 @@ describe('own trade request', () => {
     const l = active()
     makeStar(l)
     const mine = me(l).teamId!
-    for (const q of Object.values(l.players)) if (q.teamId && q.teamId !== mine) q.ratings = Object.fromEntries(Object.keys(q.ratings).map((k) => [k, 40])) as typeof q.ratings
+    for (const q of Object.values(l.players)) if (q.teamId && q.teamId !== mine) q.ratings = Object.fromEntries(Object.keys(q.ratings).map((k) => [k, 40])) as unknown as typeof q.ratings
     for (const pk of l.picks) pk.ownerId = mine
     requestTrade(l)
     expect(weeklyAgent(l, fakeRng(0.5))).toBe('offers')
@@ -312,7 +312,7 @@ import { requestTeammateTrade, teammateOdds } from '../../src/engine/career/agen
 import { ovr } from '../../src/engine/gm/cap'
 
 const mates = (l: League) => teamPlayers(l, me(l).teamId!).filter((q) => q.id !== me(l).id).sort((a, b) => ovr(b) - ovr(a))
-const setAll = (q: { ratings: Record<string, number> }, v: number) => { for (const k of Object.keys(q.ratings)) q.ratings[k] = v }
+const setAll = (q: { ratings: object }, v: number) => { const r = q.ratings as Record<string, number>; for (const k of Object.keys(r)) r[k] = v }
 
 describe('teammate trade requests', () => {
   it('odds rise with his trust', () => {

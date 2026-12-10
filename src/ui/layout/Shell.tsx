@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { RosterPeek } from '../components/RosterPeek'
 import { ErrorBoundary } from '../ErrorBoundary'
-import { activeTab, careerTabs, DEVELOPMENT, matchesNav, MORE_GROUPS, OFFSEASON, SAVES, SIDEBAR_GROUPS, TABS, withCareerGroups, withoutGmGroups } from '../nav'
+import { activeTab, careerTabs, DEVELOPMENT, matchesNav, MORE_GROUPS, OFFSEASON, SAVES, SIDEBAR_GROUPS, TABS, withCareerGroups, withCareerMore, withoutGmGroups } from '../nav'
 import { isCareer } from '../../engine/career/state'
 const WatchGame = lazy(() => import('../watch/WatchGame').then((m) => ({ default: m.WatchGame })))
 const WAIT = <div className="route-wait" role="status" aria-label="Loading"><span className="spinner" /></div>
@@ -61,7 +61,7 @@ export function Shell() {
       : SIDEBAR_GROUPS
   const sidebarGroups = career ? withCareerGroups(withoutGmGroups(sidebarGroupsAll)) : sidebarGroupsAll
   const moreGroupsAll = offseason ? [{ title: 'Now', items: [OFFSEASON] }, ...MORE_GROUPS] : MORE_GROUPS
-  const moreGroups = career ? withoutGmGroups(moreGroupsAll) : moreGroupsAll
+  const moreGroups = career ? withCareerMore(withoutGmGroups(moreGroupsAll)) : moreGroupsAll
   const tabs = career ? careerTabs(TABS) : TABS
   const tab = career && matchesNav(pathname, DEVELOPMENT) ? DEVELOPMENT.to : activeTab(pathname)
   const inboxBadge = unread > 0 && <span className="nav-count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>

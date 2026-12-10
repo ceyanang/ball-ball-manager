@@ -34,8 +34,10 @@ const Builder = lazy(() => import('./screens/career/Builder').then((m) => ({ def
 const Ending = lazy(() => import('./screens/career/Ending').then((m) => ({ default: m.Ending })))
 import { RetirementPrompt } from './screens/career/RetirementPrompt'
 import { ContractChoice } from './screens/career/ContractChoice'
+import { AgentOffers } from './screens/career/AgentOffers'
 import { Moment } from './screens/career/Moment'
 const DraftNight = lazy(() => import('./screens/career/DraftNight').then((m) => ({ default: m.DraftNight })))
+const Agent = lazy(() => import('./screens/career/Agent').then((m) => ({ default: m.Agent })))
 const Development = lazy(() => import('./screens/career/Development').then((m) => ({ default: m.Development })))
 import { isCareer } from '../engine/career/state'
 import { CareerAlert } from './screens/career/CareerAlert'
@@ -82,6 +84,7 @@ export default function App() {
       <Moment />
       <CareerAlert />
       <ContractChoice />
+      <AgentOffers />
       <RetirementPrompt />
       <Routes>
         <Route path="/dev/faces" element={<FaceGallery />} />
@@ -93,6 +96,7 @@ export default function App() {
           <Route path="/career/draft" element={guarded(<DraftNight />)} />
           <Route path="/career/ending" element={guarded(<Ending />)} />
           <Route path="/career/dev" element={guarded(<Development />)} />
+          <Route path="/career/agent" element={guarded(<Agent />)} />
           <Route path="/my-team" element={guarded(<MyTeam />)} />
           <Route path="/roster" element={guarded(<Roster />)} />
           <Route path="/team/:id" element={guarded(<TeamPage />)} />

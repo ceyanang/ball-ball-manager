@@ -24,6 +24,8 @@ export const EVENTS: NavItem = { to: '/events', label: 'Events', icon: 'star', m
 export const SAVES: NavItem = { to: '/saves', label: 'Saves', icon: 'save', match: ['/saves', '/new'] }
 /** MyCareer only: spend skill points on trainings. */
 export const DEVELOPMENT: NavItem = { to: '/career/dev', label: 'Development', icon: 'dumbbell', match: ['/career/dev'] }
+/** MyCareer only: the Agent (loyalty, trade requests, scouting). */
+export const AGENT: NavItem = { to: '/career/agent', label: 'Agent', icon: 'chat', match: ['/career/agent'] }
 export const OFFSEASON: NavItem = { to: '/offseason', label: 'Offseason', icon: 'sun', match: ['/offseason'] }
 
 /** Grouped destinations for the desktop sidebar. */
@@ -88,5 +90,7 @@ export const withoutGmGroups = (groups: { title: string; items: NavItem[] }[]) =
 
 /** MyCareer: Development sits right under Home in the sidebar and takes the GM Office slot in the mobile tab bar. */
 export const withCareerGroups = (groups: { title: string; items: NavItem[] }[]) =>
-  groups.map((g, i) => (i === 0 ? { ...g, items: [g.items[0], DEVELOPMENT, ...g.items.slice(1)] } : g))
+  groups.map((g, i) => (i === 0 ? { ...g, items: [g.items[0], DEVELOPMENT, AGENT, ...g.items.slice(1)] } : g))
+/** MyCareer: the Agent lives in the mobile More sheet (the bottom bar is full). */
+export const withCareerMore = (groups: { title: string; items: NavItem[] }[]) => [{ title: 'Career', items: [AGENT] }, ...groups]
 export const careerTabs = (tabs: (NavItem & { match: string[] })[]) => [...withoutGm(tabs), { ...DEVELOPMENT, label: 'Train', match: ['/career/dev'] }]

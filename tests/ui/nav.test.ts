@@ -26,3 +26,13 @@ describe('mobile nav model', () => {
     for (const s of SIDEBAR) expect(reachable.has(s.to)).toBe(true)
   })
 })
+
+import { AGENT, SIDEBAR_GROUPS, withCareerGroups, withCareerMore } from '../../src/ui/nav'
+describe('Agent nav', () => {
+  it('is in the career sidebar and More sheet only', () => {
+    const career = withCareerGroups(SIDEBAR_GROUPS).flatMap((g) => g.items)
+    expect(career.some((i) => i.to === '/career/agent')).toBe(true)
+    expect(SIDEBAR_GROUPS.flatMap((g) => g.items).some((i) => i.to === AGENT.to)).toBe(false)
+    expect(withCareerMore(MORE_GROUPS).flatMap((g) => g.items).some((i) => i.to === AGENT.to)).toBe(true)
+  })
+})
