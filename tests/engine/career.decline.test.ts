@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { BUILD_TEMPLATES } from '../../src/engine/career/build'
+import { createCareerLeague } from '../../src/engine/career/create'
+import { answerDraftPrompt, pickPrompts, resolveCareerDraft } from '../../src/engine/career/draftNight'
+import { applyLoss, declineLoss } from '../../src/engine/career/decline'
+import { CAREER_FLOOR } from '../../src/engine/career/careerOvr'
+import { groupRoom, TRAINING_GROUPS } from '../../src/engine/career/training'
+import { RATING_KEYS } from '../../src/engine/player/ratings'
+import { Rng } from '../../src/engine/rng'
+import type { League } from '../../src/engine/types'
+
+const t = BUILD_TEMPLATES[0]
+export function active(seed = 5): League {
+  const l = createCareerLeague({ seed, name: 'G', build: { max: t.max, pos: t.pos, first: 'A', last: 'B', heightIn: 76 } })
+  pickPrompts(l).forEach((p, i) => answerDraftPrompt(l, p.id, i % p.choices.length))
+  resolveCareerDraft(l, new Rng(l.rng))
+  return l
+}
+const me = (l: League) => l.players[l.career!.playerId]
+
+describe('age decline', () => {
+  it('nothing through 29', () => {
+    for (const k of RATING_KEYS) expect(declineLoss(29, k, 50)).toBe(0)
+  })
+  it('athletic faster, durability 70+ slower', () => {
+    expect(declineLoss(34, 'speed', 50)).toBeGreaterThan(declineLoss(34, 'closeShot', 50))
+    expect(declineLoss(34, 'closeShot', 80)).toBeLessThan(declineLoss(34, 'closeShot', 50))
+    expect(declineLoss(34, 'closeShot', 69)).toBe(declineLoss(34, 'closeShot', 50))
+  })
+  it('applyLoss lowers rating and ceiling alike, records it, and adds no room', () => {
+    const l = active(), p = me(l)
+    p.ratings.threePointShot = p.careerBuild!.max.threePointShot
+    const g = TRAINING_GROUPS.find((x) => x.id === 'shooting')!
+    const room = groupRoom(p, g), r0 = p.ratings.threePointShot, m0 = p.careerBuild!.max.threePointShot
+    applyLoss(l, p, 'threePointShot', 4, 'aging')
+    expect(p.ratings.threePointShot).toBe(r0 - 4)
+    expect(p.careerBuild!.max.threePointShot).toBe(m0 - 4)
+    expect(p.careerBuild!.lost!.threePointShot).toBe(4)
+    expect(groupRoom(p, g)).toBe(room)
+  })
+  it('never below the floor', () => {
+    const l = active(), p = me(l)
+    p.ratings.block = CAREER_FLOOR + 1
+    p.careerBuild!.max.block = CAREER_FLOOR + 2
+    applyLoss(l, p, 'block', 10, 'aging')
+    expect(p.ratings.block).toBeGreaterThanOrEqual(CAREER_FLOOR)
+    expect(p.careerBuild!.max.block).toBe(CAREER_FLOOR)
+    expect(p.ratings.block).toBeLessThanOrEqual(p.careerBuild!.max.block)
+  })
+})

@@ -32,7 +32,7 @@ describe('career growth', () => {
     expect(me(l).retired).toBeFalsy()
   })
 
-  it('ageCareerPlayer: POT 99 through 29, follows his ceiling from 30, and decline begins after 31', () => {
+  it('ageCareerPlayer: POT 99 through 29, follows his ceiling from 30, and decline begins at 30', () => {
     const l = active()
     const p = me(l)
     p.age = 29
