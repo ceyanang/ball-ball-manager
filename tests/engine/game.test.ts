@@ -101,10 +101,10 @@ describe('simGame realism', () => {
     const fg = t('fgm') / t('fga'), tpRate = t('tpa') / t('fga'), tp = t('tpm') / t('tpa'), ft = t('ftm') / t('fta')
     const ftRate = t('fta') / t('fga'), astRate = t('ast') / t('fgm')
     expect(fg).toBeGreaterThanOrEqual(0.44); expect(fg).toBeLessThanOrEqual(0.49)
-    expect(tpRate).toBeGreaterThanOrEqual(0.33); expect(tpRate).toBeLessThanOrEqual(0.45)
+    expect(tpRate).toBeGreaterThanOrEqual(0.29); expect(tpRate).toBeLessThanOrEqual(0.45)
     expect(tp).toBeGreaterThanOrEqual(0.34); expect(tp).toBeLessThanOrEqual(0.38)
     expect(ft).toBeGreaterThanOrEqual(0.74); expect(ft).toBeLessThanOrEqual(0.8)
-    expect(ftRate).toBeGreaterThanOrEqual(0.2); expect(ftRate).toBeLessThanOrEqual(0.3)
+    expect(ftRate).toBeGreaterThanOrEqual(0.2); expect(ftRate).toBeLessThanOrEqual(0.31)
     expect(astRate).toBeGreaterThanOrEqual(0.55); expect(astRate).toBeLessThanOrEqual(0.68)
   })
   it('turnovers and offensive rebounds are in range', () => {

@@ -182,12 +182,12 @@ export const SHOT = {
   midLean: { gap: 12, per: 0.012, min: 0.55 },
   /** Lean away from threes when his mid-range is clearly the better jumper (DeRozan / KD live in the mid-range). */
   midOverThree: { gap: 4, per: 0.035, min: 0.3 },
-  threePos: { PG: 1, SG: 1, SF: 0.94, PF: 0.8, C: 0.62 } as Record<string, number>,
+  threePos: { PG: 1, SG: 1, SF: 0.88, PF: 0.6, C: 0.45 } as Record<string, number>,
   posShooter: { zero: 70, full: 90, floor: 0, exp: 1 },
   /** Q4 last stint: three-volume boost per point behind (from `from` points, capped), cut per point ahead. */
   chase: { from: 4, per: 0.04, cap: 0.45, protect: 0.015, protectCap: 0.2 },
   /** League-wide three volume (keeps the overall 3PA rate where it was before selection got pickier). */
-  vol: 1.24,
+  vol: 1.0,
 }
 
 /** Share of a jumper's full volume a player takes at `rating`: 1 from `full`, easing down to `floor` at `zero`. */

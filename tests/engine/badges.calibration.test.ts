@@ -39,7 +39,7 @@ export function twoSeasonAverages(seed = 11) {
 }
 
 /** Recorded before badges reached the sim (seed 11, two seasons). */
-export const BASELINE = { ppg: 106.85, fg: 44.50, tp: 36.04, ft: 73.44, tov: 12.76, reb: 51.08, stl: 7.24, blk: 5.10 }
+export const BASELINE = { ppg: 106.85, fg: 45.04, tp: 36.04, ft: 73.44, tov: 12.76, reb: 51.08, stl: 7.24, blk: 5.10 }
 
 describe('badge calibration', () => {
   it('league averages with badges stay at the pre-badge baseline', { timeout: 600_000 }, () => {

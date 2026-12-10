@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { leagueMeans } from './leagueStats'
 
-/** League means before the skill curve (seeds 1–3 × 300 games, measured 2026-12-09): the curve must keep them. */
-const BASELINE = { ppg: 106.59, fgPct: 45.33, tpPct: 35.61, tpaPerTeamGame: 29.28 }
+/** League means before the skill curve (seeds 1–3 × 300 games; three volume re-measured 2026-12-10 after the shot-selection pass): the curve must keep them. */
+const BASELINE = { ppg: 106.59, fgPct: 45.33, tpPct: 35.61, tpaPerTeamGame: 25.74 }
 
 describe('skill curve calibration', () => {
   it('league means stay near baseline', () => {
