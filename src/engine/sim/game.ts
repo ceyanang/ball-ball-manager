@@ -39,7 +39,7 @@ export const K = {
   tovBase: 0.1295,
   stealShare: 0.56,
   commonFoul: 0.07,
-  rimBase: 0.574,
+  rimBase: 0.58,
   closeBase: 0.4744,
   postBase: 0.4603,
   midBase: 0.3558,
@@ -47,7 +47,7 @@ export const K = {
   /** Three-point make-probability per rating point (steeper than `shooterK`: picky shot selection leaves the good shooters taking them). */
   threeK: 0.0055,
   /** Three-point shot-zone volume weight per point above 32 (lower = fewer threes taken). */
-  threeVol: 1.3,
+  threeVol: 1.36,
   shooterK: 0.0038,
   defK: 0.003,
   defenseStyle: 0.015,
@@ -95,6 +95,12 @@ export const K = {
   starWhistle: 0.28,
   /** Usage points per versatility-bonus point (`sim/skillCurve.ts`): an all-around player is a real option. */
   versaUsage: 4.5,
+  /**
+   * Position usage lift: bigs finish at the rim and in the post, the most efficient shots, but the usage composite never
+   * credited them for it (no three-level or versatility bonus, thinner shot menu), so even 80+ OVR centers took the fewest
+   * shots per minute and almost never led a team in scoring. Measured 2026-12-11: centers led ~5% of teams, ~11% after (3 leagues × 2400 games).
+   */
+  posUsage: { PG: 1, SG: 1, SF: 1, PF: 1.04, C: 1.14 } as Record<string, number>,
   /** OVR where the star usage lift starts (0 → 1 at 99) and how much of the gap to a 99 scorer's usage a 99 OVR closes. */
   ovrStarFrom: 82,
   ovrStarShare: 1,
@@ -371,7 +377,7 @@ function buildProf(p: Player, r: Ratings): PlayerSim {
   const zm = t.zoneMult
 
   return {
-    usage: Math.pow(usageScore / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * badgeUsageMult(p),
+    usage: Math.pow(usageScore / K.pivot, K.usageExp) * t.usageMult * (1 + K.starUsage * star) * (K.posUsage[p.pos] ?? 1) * badgeUsageMult(p),
     handlerW: Math.pow(usageScore / K.pivot, K.usageExp) * (0.45 * r.ballHandle + 0.35 * r.speedWithBall + 0.2 * r.passVision) * t.handlerMult,
     rebOffW: (0.62 * r.offensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebOffMult,
     rebDefW: (0.62 * r.defensiveRebound + 0.15 * r.vertical + 0.13 * r.strength + 0.1 * r.hustle) ** 2 * style.rebDefMult,
