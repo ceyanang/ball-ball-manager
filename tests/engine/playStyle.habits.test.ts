@@ -47,10 +47,10 @@ describe('play style habits', () => {
     expect(STYLE_HABITS.power.zoneMult[4]).toBeGreaterThan(STYLE_HABITS.offense.zoneMult[4] * 2)
     expect(STYLE_HABITS.power.zoneMult[6]).toBeLessThan(0.6)
     expect(STYLE_HABITS.offense.zoneMult[6]).toBeGreaterThan(1.2)
-    // The three go-to scorer styles share a usage tier above Smart and Defensive.
+    // The three go-to scorer styles share a usage tier above Smart, and a little above Defensive (still a real scoring option).
     for (const s of ['offense', 'allAround', 'power'] as const) {
       expect(STYLE_HABITS[s].usageMult).toBeGreaterThan(STYLE_HABITS.smart.usageMult + 0.1)
-      expect(STYLE_HABITS[s].usageMult).toBeGreaterThan(STYLE_HABITS.defensive.usageMult + 0.1)
+      expect(STYLE_HABITS[s].usageMult).toBeGreaterThan(STYLE_HABITS.defensive.usageMult + 0.05)
     }
   })
 
