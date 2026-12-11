@@ -26,6 +26,6 @@ describe('golden sim snapshot', () => {
       acc += fnv(JSON.stringify(r))
     }
     const hash = fnv(acc)
-    expect(hash).toBe('ac72dd1d') // re-recorded for the 3PA volume/position pass + star-OVR usage floor (was 334471f7, c46d398a before the 3PA pass); earlier: skill curve + versatility (sim/skillCurve.ts), recalibrated bases, mid-over-three shot lean, defense-leaning OVR weights/archetypes, versatility outside a position's core and curved tally thresholds (was ff2b8786, stronger scoring badges)
+    expect(hash).toBe('1c0f88db') // re-recorded for the center usage lift + elite defensive-usage fade (was ac72dd1d); before: the 3PA volume/position pass + star-OVR usage floor (was 334471f7, c46d398a before the 3PA pass); earlier: skill curve + versatility (sim/skillCurve.ts), recalibrated bases, mid-over-three shot lean, defense-leaning OVR weights/archetypes, versatility outside a position's core and curved tally thresholds (was ff2b8786, stronger scoring badges)
   })
 })

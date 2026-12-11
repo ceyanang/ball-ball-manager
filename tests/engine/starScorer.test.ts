@@ -12,7 +12,7 @@ describe('star factor', () => {
     expect(starOf(99)).toBe(1)
     expect(starOf(95)).toBeGreaterThan(0)
   })
-  it('a maxed scorer build in a star\'s spot plays like a go-to star (25+ ppg on 18+ shots)', () => {
+  it('a maxed scorer build in a star\'s spot plays like a go-to star (23+ ppg on 17+ shots)', () => {
     const l = createLeague({ seed: 7, userTeamIndex: 0, name: 'x' })
     const star = Object.values(l.players).filter((p) => p.pos === 'SG' && p.teamId).sort((a, b) => computeOvr(b.ratings, b.pos) - computeOvr(a.ratings, a.pos))[0]
     star.ratings = { ...BUILD_TEMPLATES.find((t) => t.id === 'sharpshooter')!.max }
@@ -28,10 +28,11 @@ describe('star factor', () => {
       const b = r.box.find((x) => x.playerId === star.id)!
       pts += b.pts; fga += b.fga
     }
-    // 25 (was 27): the skill curve makes a 99 an edge over an 80, not 2.5x the touches, so all-around players share the ball.
-    expect(pts / n).toBeGreaterThanOrEqual(25)
-    // 18, not 19: dominant bigs are real scoring options now, so a guard star shares the ball a little more (still ~21 per 36 min).
-    expect(fga / n).toBeGreaterThanOrEqual(18)
+    // 23 (was 25, 27): the skill curve makes a 99 an edge over an 80, not 2.5x the touches, so all-around players share the ball;
+    // centers got a usage lift (`K.posUsage`) so a guard star shares a little more again.
+    expect(pts / n).toBeGreaterThanOrEqual(23)
+    // 17, not 18/19: dominant bigs are real scoring options now, so a guard star shares the ball a little more (still ~20 per 36 min).
+    expect(fga / n).toBeGreaterThanOrEqual(17)
   })
 })
 

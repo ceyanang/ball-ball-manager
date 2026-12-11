@@ -183,7 +183,7 @@ export interface StyleHabits {
  * creating for others); they differ in where the shots
  * come from (`zoneMult`): Offense hunts threes and pull-ups, Power bullies inside (post-ups, dunks, few threes) and
  * All-Around takes what the defence gives (a balanced mix, a little more mid-range and post) while still creating for
- * others. Smart passes first; Defensive stays a real option (a bit under the go-to tier) and adds its edge at the other end.
+ * others. Smart passes first; Defensive is a neutral option that climbs to the go-to tier as his OVR nears 99 (see `buildProf`).
  */
 export const STYLE_HABITS: Record<PlayStyle, StyleHabits> = {
   smart: {
@@ -203,7 +203,7 @@ export const STYLE_HABITS: Record<PlayStyle, StyleHabits> = {
     assistShareDelta: 0, foulDrawMult: 1.08, stealMult: 0.97, blockMult: 1.08, rebOffMult: 1.15, rebDefMult: 1.05, paceDelta: -8,
   },
   defensive: {
-    zoneMult: [1, 1, 1.15, 1.1, 1, 0.95, 0.88], usageMult: 1.12, handlerMult: 0.96, passerMult: 1, tovDelta: 0,
+    zoneMult: [1, 1, 1.15, 1.1, 1, 0.95, 0.88], usageMult: 1, handlerMult: 0.96, passerMult: 1, tovDelta: 0,
     assistShareDelta: 0, foulDrawMult: 1, stealMult: 1.2, blockMult: 1.2, rebOffMult: 1.1, rebDefMult: 1.2, paceDelta: 0,
   },
 }

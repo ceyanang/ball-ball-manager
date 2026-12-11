@@ -332,7 +332,7 @@ export const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
   },
   'Perimeter Lockdown': {
     zoneMult: [1.02, 1.02, 0.92, 0.98, 0.85, 0.95, 1.06],
-    usageMult: 1.02,
+    usageMult: 0.94,
     handlerMult: 0.94,
     passerMult: 0.98,
     foulDrawMult: 0.96,
@@ -365,7 +365,7 @@ export const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
   },
   '3&D Wing': {
     zoneMult: [0.96, 0.98, 0.92, 0.94, 0.82, 0.94, 1.32],
-    usageMult: 1.0,
+    usageMult: 0.96,
     handlerMult: 0.88,
     passerMult: 0.96,
     foulDrawMult: 0.94,
@@ -398,7 +398,7 @@ export const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
   },
   'Wing Stopper': {
     zoneMult: [1.04, 1.06, 1.02, 1.0, 0.88, 0.94, 1.02],
-    usageMult: 1.02,
+    usageMult: 0.94,
     handlerMult: 0.9,
     passerMult: 0.96,
     foulDrawMult: 0.96,
@@ -453,7 +453,7 @@ export const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
   },
   'Glass-Cleaning Finisher': {
     zoneMult: [1.1, 1.14, 1.28, 1.18, 1.06, 0.82, 0.76],
-    usageMult: 1.02,
+    usageMult: 0.96,
     handlerMult: 0.86,
     passerMult: 0.94,
     foulDrawMult: 1.0,
@@ -464,7 +464,7 @@ export const BASE_TENDENCIES: Record<BaseRole, ArchetypeTendencies> = {
   },
   'Rim Protector': {
     zoneMult: [0.98, 1.02, 1.2, 1.1, 0.94, 0.8, 0.76],
-    usageMult: 1.0,
+    usageMult: 0.88,
     handlerMult: 0.84,
     passerMult: 0.94,
     foulDrawMult: 0.96,
