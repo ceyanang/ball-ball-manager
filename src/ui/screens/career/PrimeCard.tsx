@@ -1,4 +1,4 @@
-import { canEnterPrime, PRIME } from '../../../engine/career/prime'
+import { canEnterPrime, PRIME, primeStrength } from '../../../engine/career/prime'
 import type { League } from '../../../engine/types'
 import { useStore } from '../../store'
 
@@ -16,9 +16,10 @@ export function PrimeCardView({ league, busy, enter }: { league: League; busy: b
   const s = c.prime
   if (s) {
     const over = s.ended || league.season > s.endSeason
+    const fading = over && primeStrength(league) > 0
     return (
       <div className="panel row" style={{ justifyContent: 'space-between', gap: '0.5rem' }}>
-        <span>🔥 <b>{over ? 'Prime ended' : `Prime until season ${s.endSeason}`}</b>
+        <span>🔥 <b>{fading ? `Prime easing off (${Math.round(primeStrength(league) * 100)}% boost)` : over ? 'Prime ended' : `Prime until season ${s.endSeason}`}</b>
           <span className="muted"> · entered at {s.startAge}{!over && s.startAge + PRIME.years - 1 >= 30 ? ' · leaving it after 29 costs you' : ''}</span></span>
       </div>
     )

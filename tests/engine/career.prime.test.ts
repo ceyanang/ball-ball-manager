@@ -46,3 +46,22 @@ describe('prime bought in the offseason', () => {
     expect(primeActive(l, l.season + 4)).toBe(true)
   })
 })
+
+import { primeStrength } from '../../src/engine/career/prime'
+
+describe('prime eases off over two seasons', () => {
+  it('full, then 2/3, then 1/3, then gone', () => {
+    const l = at(24); const s = enterPrime(l)
+    expect(primeStrength(l, s.endSeason)).toBe(1)
+    expect(primeStrength(l, s.endSeason + 1)).toBeCloseTo(2 / 3)
+    expect(primeStrength(l, s.endSeason + 2)).toBeCloseTo(1 / 3)
+    expect(primeStrength(l, s.endSeason + 3)).toBe(0)
+    expect(primeStrength(l, s.startSeason - 1)).toBe(0)
+  })
+  it('a late prime (past 29) drops at once', () => {
+    const l = at(28); const s = enterPrime(l)
+    expect(primeStrength(l, s.endSeason)).toBe(1)
+    expect(primeStrength(l, s.endSeason + 1)).toBe(0)
+  })
+  it('no prime, no strength', () => { expect(primeStrength(at(24))).toBe(0) })
+})

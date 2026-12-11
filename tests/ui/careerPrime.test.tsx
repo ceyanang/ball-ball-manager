@@ -22,7 +22,7 @@ describe('Prime card', () => {
     const l = active(); me(l).age = 25
     l.career!.prime = { startSeason: l.season, endSeason: l.season + 3, startAge: 25 }
     expect(html(l)).toContain(`Prime until season ${l.season + 3}`)
-    l.career!.prime = { startSeason: l.season - 4, endSeason: l.season - 1, startAge: 25, ended: true }
+    l.career!.prime = { startSeason: l.season - 6, endSeason: l.season - 3, startAge: 25, ended: true }
     expect(html(l)).toContain('Prime ended')
     const y = active(); me(y).age = 20
     expect(html(y)).toBe('')
@@ -30,5 +30,15 @@ describe('Prime card', () => {
   it('ceiling note shows points lost to age', () => {
     expect(renderToStaticMarkup(<CeilingNote lost={3} />)).toContain('−3 age')
     expect(renderToStaticMarkup(<CeilingNote lost={0} />)).toBe('')
+  })
+})
+
+describe('Prime card fade', () => {
+  it('says the prime is easing off in the two seasons after', () => {
+    const l = active(); me(l).age = 27
+    l.career!.prime = { startSeason: l.season - 4, endSeason: l.season - 1, startAge: 22, ended: true }
+    expect(html(l)).toContain('Prime easing off')
+    l.career!.prime = { startSeason: l.season - 6, endSeason: l.season - 3, startAge: 22, ended: true }
+    expect(html(l)).toContain('Prime ended')
   })
 })

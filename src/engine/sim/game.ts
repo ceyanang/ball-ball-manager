@@ -21,7 +21,8 @@ import type { BadgeId } from '../badges/catalog'
 
 /** Tuning constants (calibrated by the realism tests). */
 /**
- * MyCareer prime (`career/prime.ts`): for the followed player only, while his prime runs. More of the offence (usage),
+ * MyCareer prime (`career/prime.ts`): for the followed player only, while his prime runs (scaled by `CareerMods.prime`,
+ * which eases from 1 to 0 over two seasons after a prime that ended before 30). More of the offence (usage),
  * a better make rate (percentage points, like `GameMods.shooting`), and more of the boards and dimes. Sim-only.
  */
 export const PRIME_FX = { usage: 1.2, shooting: 3, reb: 1.2, pass: 1.8 }
@@ -634,8 +635,8 @@ function simGameRaw(
       }
       prof[id] = pc.v
       if (mods?.career?.prime && id === mods.career.playerId) {
-        const v = pc.v
-        prof[id] = { ...v, usage: v.usage * PRIME_FX.usage, rebOffW: v.rebOffW * PRIME_FX.reb, rebDefW: v.rebDefW * PRIME_FX.reb, passerW: v.passerW * PRIME_FX.pass }
+        const v = pc.v, f = mods.career.prime, x = (m: number) => 1 + (m - 1) * f
+        prof[id] = { ...v, usage: v.usage * x(PRIME_FX.usage), rebOffW: v.rebOffW * x(PRIME_FX.reb), rebDefW: v.rebDefW * x(PRIME_FX.reb), passerW: v.passerW * x(PRIME_FX.pass) }
       }
       if (tallyOut) tallyOut[id] = emptyGameTally()
       // Energy lost per minute on the floor (before the hot discount): stamina, and a rest/fatigue modifier from events.
@@ -1145,7 +1146,7 @@ function simGameRaw(
     p -= (oc.pen[shooter] ?? 0) * K.oopShot
     p -= fatigueCost(tired(shooter)) * FATIGUE.shot * (zone === 'mid' || zone === 'three' ? 1 - Math.min(0.8, B(shooter, 'volumeShooter')) : 1)
     p += ((players[shooter].morale ?? 60) - 60) * K.morale
-    p += ((mods?.shooting[shooter] ?? 0) + (mods?.career?.prime && shooter === mods.career.playerId ? PRIME_FX.shooting : 0)) * 0.01 + ((mods?.chemistry[oc.team.id] ?? 50) - 50) * K.chemistry
+    p += ((mods?.shooting[shooter] ?? 0) + (mods?.career?.prime && shooter === mods.career.playerId ? PRIME_FX.shooting * mods.career.prime : 0)) * 0.01 + ((mods?.chemistry[oc.team.id] ?? 50) - 50) * K.chemistry
     if (cDc.style === 'defense') p -= K.defenseStyle
     if (cOff === 'home') p += K.home
     p += Math.min(K.rubberCap, Math.max(0, score[other(cOff)] - score[cOff])) * K.rubber

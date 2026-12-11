@@ -43,6 +43,22 @@ export function primeActive(l: League, season = l.season): boolean {
   return !!s && l.career!.status === 'active' && season >= s.startSeason && season <= s.endSeason
 }
 
+/** Seasons the boost takes to ease off after a prime that ended before 30 (a late prime drops at once). */
+export const PRIME_FADE = 2
+
+/**
+ * How much of the prime boost he has in `season` (0-1): 1 during the prime, then easing off over `PRIME_FADE` seasons
+ * (2/3, 1/3) so he doesn't fall off a cliff, unless the prime ran past 29: then it is gone the season after.
+ */
+export function primeStrength(l: League, season = l.season): number {
+  const s = l.career?.prime
+  if (!s || l.career!.status !== 'active' || season < s.startSeason) return 0
+  if (season <= s.endSeason) return 1
+  if (primeYearsPast29(s) > 0) return 0
+  const after = season - s.endSeason
+  return after <= PRIME_FADE ? 1 - after / (PRIME_FADE + 1) : 0
+}
+
 /** Prime seasons he played aged 30 or older. */
 export const primeYearsPast29 = (s: PrimeState): number => {
   let n = 0
